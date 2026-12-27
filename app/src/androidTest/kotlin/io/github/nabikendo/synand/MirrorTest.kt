@@ -1,0 +1,311 @@
+package io.github.nabikendo.synand
+
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Log
+import android.view.MotionEvent
+import android.view.PixelCopy
+import android.view.Surface
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.nabikendo.synand.host.ControlService
+import io.github.nabikendo.synand.host.HostController
+import io.github.nabikendo.synand.host.screenSize
+import io.github.nabikendo.synand.viewer.VideoDecoder
+import io.github.nabikendo.synand.viewer.ViewerActivity
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import synand.core.EndReason
+import synand.core.Endpoint
+import synand.core.Identity
+import synand.core.Link
+import synand.core.LinkClient
+import synand.core.LinkServer
+import synand.core.Message
+import synand.core.Peer
+import synand.core.RemoteButton
+import synand.core.TouchAction
+import synand.core.TrustPolicy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/** Testa os dois lados do app num Android de verdade, com um "outro aparelho" simulado pelo próprio teste. */
+@RunWith(AndroidJUnit4::class)
+class MirrorTest {
+    private val graph = Device.context.graph
+    private lateinit var control: ControlService
+    private lateinit var pattern: Pattern
+    private val links = mutableListOf<Link>()
+
+    @Before
+    fun prepare() {
+        Device.shell("input keyevent KEYCODE_WAKEUP")
+        Device.shell("wm dismiss-keyguard")
+        // Equivale a tocar em "Iniciar" na pergunta do Android.
+        Device.shell("appops set ${Device.context.packageName} PROJECT_MEDIA allow")
+        // Aviso que o Android mostra na primeira vez que um app ocupa a tela inteira.
+        Device.shell("settings put secure immersive_mode_confirmations confirmed")
+        control = Device.enableControl()
+        pattern = Pattern.show(control)
+    }
+
+    @After
+    fun cleanUp() {
+        links.forEach(Link::close)
+        graph.peers.all.value.forEach { graph.peers.remove(it.fingerprint) }
+        Device.waitFor("fim da sessão") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
+        Device.automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+        if (::pattern.isInitialized) Pattern.hide(control, pattern)
+    }
+
+    private fun startMirror(): Pair<Link, Inbox> {
+        val phone = LinkClient(Identity.generate(), { "Celular de teste" })
+        val link = phone.connect(
+            listOf(Endpoint("127.0.0.1", graph.server.port)), graph.identity.fingerprint, 1, graph.pairingTokens.issue(),
+        )
+        links += link
+        val inbox = Inbox()
+        link.start(inbox)
+        link.send(Message.StartMirror(1280, 720))
+        val state = inbox.next<Message.HostState> { !it.awaitingConsent }
+        assertTrue("o controle deveria estar ligado", state.controlEnabled)
+        return link to inbox
+    }
+
+    /** Um quadro completo e os que vierem logo depois: há decodificadores que só mostram um após receber outros. */
+    private fun Inbox.nextFrames(): List<Message.VideoFrame> {
+        val frames = mutableListOf(next<Message.VideoFrame> { it.key })
+        while (frames.size < 10) {
+            val message = messages.poll(1, TimeUnit.SECONDS) ?: break
+            if (message is Message.VideoFrame) frames += message
+        }
+        return frames
+    }
+
+    private fun decode(config: Message.VideoConfig, frames: List<Message.VideoFrame>): Bitmap {
+        val thread = HandlerThread("teste").apply { start() }
+        val handler = Handler(thread.looper)
+        val shown = CountDownLatch(1)
+        val texture = SurfaceTexture(false).apply {
+            setDefaultBufferSize(config.width, config.height)
+            setOnFrameAvailableListener({ shown.countDown() }, handler)
+        }
+        val surface = Surface(texture)
+        val decoder = VideoDecoder(requestKeyFrame = {}, onFailure = { Log.e("SynandTest", "decodificador falhou") })
+        try {
+            decoder.configure(config)
+            decoder.attach(surface)
+            frames.forEach(decoder::submit)
+            assertTrue("nenhuma imagem decodificada", shown.await(10, TimeUnit.SECONDS))
+            val bitmap = Bitmap.createBitmap(config.width, config.height, Bitmap.Config.ARGB_8888)
+            val copied = LinkedBlockingQueue<Int>()
+            PixelCopy.request(surface, bitmap, { copied += it }, handler)
+            assertEquals(PixelCopy.SUCCESS, copied.poll(10, TimeUnit.SECONDS))
+            return bitmap
+        } finally {
+            decoder.release()
+            thread.quitSafely()
+        }
+    }
+
+    private fun openApp() {
+        val intent = Device.context.packageManager.getLaunchIntentForPackage(Device.context.packageName)!!
+        Device.context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(3_000)
+    }
+
+    private fun Link.touch(action: TouchAction, x: Double, y: Double, time: Long, pointer: Int = 0) =
+        send(Message.Touch(action, pointer, (x * 65535).toInt(), (y * 65535).toInt(), time))
+
+    private fun nextTouch(action: Int): Pattern.Touch {
+        while (true) {
+            val touch = pattern.touches.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("Toque $action não chegou")
+            if (touch.action == action) return touch
+        }
+    }
+
+    private fun assertAt(touch: Pattern.Touch, x: Double, y: Double) {
+        val screen = screenSize(Device.context)
+        val offX = abs(touch.x - x * screen.width)
+        val offY = abs(touch.y - y * screen.height)
+        assertTrue("toque em (${touch.x}, ${touch.y}), esperado (${x * screen.width}, ${y * screen.height})", offX <= 2 && offY <= 2)
+    }
+
+    @Test
+    fun imagemChegaComAsCoresCertas() {
+        val (_, inbox) = startMirror()
+        val config = inbox.next<Message.VideoConfig>()
+        assertNull(Pattern.mismatch(decode(config, inbox.nextFrames())))
+    }
+
+    @Test
+    fun toqueArrastoEPincaCaemNoLugarCerto() {
+        val (link, inbox) = startMirror()
+        inbox.next<Message.VideoFrame>()
+
+        link.touch(TouchAction.DOWN, 0.25, 0.75, 0)
+        link.touch(TouchAction.UP, 0.25, 0.75, 60)
+        assertAt(nextTouch(MotionEvent.ACTION_DOWN), 0.25, 0.75)
+        nextTouch(MotionEvent.ACTION_UP)
+
+        link.touch(TouchAction.DOWN, 0.2, 0.5, 1_000)
+        for (step in 1..20) {
+            Thread.sleep(10)
+            link.touch(TouchAction.MOVE, 0.2 + step * 0.03, 0.5, 1_000L + step * 10)
+        }
+        link.touch(TouchAction.UP, 0.8, 0.5, 1_210)
+        assertAt(nextTouch(MotionEvent.ACTION_DOWN), 0.2, 0.5)
+        nextTouch(MotionEvent.ACTION_MOVE)
+        assertAt(nextTouch(MotionEvent.ACTION_UP), 0.8, 0.5)
+
+        link.touch(TouchAction.DOWN, 0.4, 0.5, 2_000, pointer = 0)
+        link.touch(TouchAction.DOWN, 0.6, 0.5, 2_010, pointer = 1)
+        link.touch(TouchAction.MOVE, 0.3, 0.5, 2_030, pointer = 0)
+        link.touch(TouchAction.MOVE, 0.7, 0.5, 2_030, pointer = 1)
+        link.touch(TouchAction.UP, 0.3, 0.5, 2_060, pointer = 0)
+        link.touch(TouchAction.UP, 0.7, 0.5, 2_070, pointer = 1)
+        assertEquals(2, nextTouch(MotionEvent.ACTION_POINTER_DOWN).pointers)
+        nextTouch(MotionEvent.ACTION_POINTER_UP)
+        nextTouch(MotionEvent.ACTION_UP)
+    }
+
+    @Test
+    fun girarATelaRefazOVideoEOsToquesAcompanham() {
+        // A tela inicial do Android não gira, e segura a rotação enquanto estiver por cima.
+        openApp()
+        val (link, inbox) = startMirror()
+        val before = inbox.next<Message.VideoConfig>()
+        inbox.next<Message.VideoFrame> { it.key }
+        Device.automation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+        val after = inbox.next<Message.VideoConfig>()
+        assertTrue("a imagem deveria ter deitado", before.height > before.width && after.width > after.height)
+        inbox.next<Message.VideoFrame> { it.key }
+        Device.waitFor("padrão girado") { pattern.takeIf { it.width > it.height } }
+        // Enquanto anima a rotação, o Android cobre a tela e descarta qualquer toque, até o de um dedo de verdade.
+        Thread.sleep(3_000)
+
+        link.touch(TouchAction.DOWN, 0.9, 0.1, 0)
+        link.touch(TouchAction.UP, 0.9, 0.1, 50)
+        assertAt(nextTouch(MotionEvent.ACTION_DOWN), 0.9, 0.1)
+    }
+
+    @Test
+    fun telaParadaEntregaImagemNovaQuandoPedida() {
+        val (link, inbox) = startMirror()
+        inbox.nextFrames()
+        inbox.messages.clear()
+        link.send(Message.RequestKeyFrame)
+        // Bem antes do quadro completo automático, que só vem a cada 10 segundos.
+        inbox.next<Message.VideoFrame>(4_000) { it.key }
+    }
+
+    @Test
+    fun encerrarLiberaTudoEPermiteOutraSessao() {
+        val (link, _) = startMirror()
+        link.end(EndReason.FINISHED)
+        Device.waitFor("fim") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
+        val (_, second) = startMirror()
+        second.next<Message.VideoFrame> { it.key }
+        Device.onMain { graph.host.stop() }
+        assertEquals(EndReason.FINISHED, second.next<Message.End>().reason)
+        assertTrue(second.closed.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun escurecerNaoAfetaAImagemTransmitida() {
+        val (link, inbox) = startMirror()
+        val config = inbox.next<Message.VideoConfig>()
+        inbox.nextFrames()
+        fun brightness() = Device.shell("dumpsys display").lines().filter { "rightness" in it && "verride" in it }.joinToString("\n") { it.trim() }
+        Log.i("SynandTest", "BRILHO ANTES\n" + brightness())
+        link.send(Message.Dim(true))
+        Thread.sleep(1_500)
+        Log.i("SynandTest", "BRILHO REDUZIDO\n" + brightness())
+        link.send(Message.RequestKeyFrame)
+        assertNull(Pattern.mismatch(decode(config, inbox.nextFrames())))
+        link.send(Message.Dim(false))
+        Thread.sleep(500)
+        Log.i("SynandTest", "BRILHO DEPOIS\n" + brightness())
+    }
+
+    /** Usa o vídeo gravado do lado espelhado para alimentar um "tablet" falso e testa a tela de quem controla. */
+    @Test
+    fun telaDeControleMostraAImagemEEnviaOsToques() {
+        val (recording, recorded) = startMirror()
+        val config = recorded.next<Message.VideoConfig>()
+        val frames = recorded.nextFrames()
+        recording.end(EndReason.FINISHED)
+        Device.waitFor("fim") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
+        Pattern.hide(control, pattern)
+
+        val identity = Identity.generate()
+        val inbox = Inbox()
+        val accepted = LinkedBlockingQueue<Link>()
+        val trustAll = object : TrustPolicy {
+            override fun isPaired(fingerprint: String) = fingerprint == graph.identity.fingerprint
+            override fun redeemToken(token: ByteArray) = false
+            override fun onAccepted(peer: Peer, justPaired: Boolean) = Unit
+        }
+        val server = LinkServer(identity, { "Tablet de teste" }, trustAll, 0) { link ->
+            link.start(inbox)
+            accepted += link
+        }
+        server.start()
+        graph.peers.save(Peer(identity.fingerprint, "Tablet de teste", "127.0.0.1", server.port))
+        graph.peers.all.value.forEach { if (it.fingerprint != identity.fingerprint) graph.peers.remove(it.fingerprint) }
+        openApp()
+        Device.screenshot("1-inicio")
+
+        Device.context.startActivity(
+            ViewerActivity.intent(Device.context, identity.fingerprint).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        val link = accepted.poll(15, TimeUnit.SECONDS) ?: throw AssertionError("a tela de controle não conectou")
+        links += link
+        inbox.next<Message.StartMirror>()
+        link.send(Message.HostState(awaitingConsent = true, controlEnabled = true))
+        Thread.sleep(1_000)
+        Device.screenshot("2-aguardando-confirmacao")
+
+        link.send(config)
+        inbox.next<Message.RequestKeyFrame>()
+        frames.forEach(link::send)
+        val screen = screenSize(Device.context)
+        val height = minOf(screen.height, screen.width * config.height / config.width)
+        val width = height * config.width / config.height
+        val left = (screen.width - width) / 2
+        val top = (screen.height - height) / 2
+        var problem: String? = null
+        try {
+            Device.waitFor("imagem na tela de controle", timeoutMs = 10_000) {
+                problem = Pattern.mismatch(Device.screenshot("3-controlando"), left, top, width, height)
+                Unit.takeIf { problem == null }
+            }
+        } catch (e: AssertionError) {
+            throw AssertionError("${e.message} ($problem)")
+        }
+
+        Device.shell("input tap ${left + width / 4} ${top + height / 4}")
+        val down = inbox.next<Message.Touch> { it.action == TouchAction.DOWN }
+        assertTrue("toque enviado em ${down.x}, ${down.y}", abs(down.x - 16384) < 400 && abs(down.y - 16384) < 400)
+        inbox.next<Message.Touch> { it.action == TouchAction.UP }
+        Device.shell("input keyevent KEYCODE_BACK")
+        assertEquals(RemoteButton.BACK, inbox.next<Message.Press>().button)
+
+        link.end(EndReason.SCREEN_CAPTURE_STOPPED)
+        Thread.sleep(1_000)
+        Device.screenshot("4-encerrado")
+        Device.shell("input keyevent KEYCODE_BACK")
+        Device.waitFor("sair da tela de controle") { Unit.takeIf { !graph.viewing.value } }
+        graph.peers.remove(identity.fingerprint)
+        server.close()
+        pattern = Pattern.show(control)
+    }
+}

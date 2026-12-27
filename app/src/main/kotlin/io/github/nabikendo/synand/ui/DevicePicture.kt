@@ -29,11 +29,20 @@ import androidx.compose.ui.graphics.lerp
  * estado em texto. [onScreen] aparece no centro da tela desenhada.
  */
 @Composable
-fun DevicePicture(isTablet: Boolean, lit: Boolean, modifier: Modifier = Modifier, onScreen: @Composable BoxScope.() -> Unit = {}) {
+fun DevicePicture(isTablet: Boolean, lit: Boolean, modifier: Modifier = Modifier, onScreen: @Composable BoxScope.() -> Unit = {}) =
+    DevicePicture(
+        if (isTablet) synand.core.DeviceKind.TABLET else synand.core.DeviceKind.PHONE,
+        lit, modifier, onScreen,
+    )
+
+@Composable
+fun DevicePicture(kind: synand.core.DeviceKind, lit: Boolean, modifier: Modifier = Modifier, onScreen: @Composable BoxScope.() -> Unit = {}) {
+    val isTablet = kind == synand.core.DeviceKind.TABLET
+    val isTv = kind == synand.core.DeviceKind.TV
     val colors = MaterialTheme.colorScheme
     val light by animateFloatAsState(if (lit) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec(), label = "luz")
     val scale by animateFloatAsState(if (lit) 1f else 0.94f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "tamanho")
-    val ratio = if (isTablet) 16f / 10.5f else 9f / 18.5f
+    val ratio = when { isTv -> 16f / 9f; isTablet -> 16f / 10.5f; else -> 9f / 18.5f }
     Box(
         modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
             .graphicsLayer {
@@ -41,8 +50,8 @@ fun DevicePicture(isTablet: Boolean, lit: Boolean, modifier: Modifier = Modifier
                 scaleY = scale
             }
             .drawBehind {
-                val corner = size.minDimension * if (isTablet) 0.09f else 0.17f
-                val bezel = size.minDimension * if (isTablet) 0.045f else 0.05f
+                val corner = size.minDimension * if (isTv) 0.04f else if (isTablet) 0.09f else 0.17f
+                val bezel = size.minDimension * if (isTv) 0.03f else if (isTablet) 0.045f else 0.05f
                 drawRoundRect(lerp(colors.outline, colors.inverseSurface, light), cornerRadius = CornerRadius(corner))
                 val screen = RoundRect(size.toRect().deflate(bezel), CornerRadius(corner - bezel))
                 clipPath(Path().apply { addRoundRect(screen) }) {
@@ -50,6 +59,15 @@ fun DevicePicture(isTablet: Boolean, lit: Boolean, modifier: Modifier = Modifier
                     if (light > 0f) {
                         drawWallpaper(colors.primaryContainer, colors.primary, colors.tertiary, light)
                     }
+                }
+                if (isTv) {
+                    val standWidth = size.width * 0.34f
+                    drawRoundRect(
+                        lerp(colors.outline, colors.inverseSurface, light),
+                        topLeft = Offset((size.width - standWidth) / 2, size.height - size.minDimension * 0.035f),
+                        size = Size(standWidth, size.minDimension * 0.035f),
+                        cornerRadius = CornerRadius(size.minDimension * 0.02f),
+                    )
                 }
             },
         contentAlignment = Alignment.Center,

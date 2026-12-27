@@ -49,4 +49,66 @@ object Notifications {
     }
 
     fun cancelRequest(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(REQUEST_ID)
+
+    private const val RECORDING_ID = 3
+    private const val RING_ID = 4
+    private const val AUDIO_ID = 5
+
+    /** Aviso visível de que a sessão está sendo gravada do outro lado. */
+    fun showRecording(context: Context, peerName: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(MIRROR_CHANNEL, context.getString(R.string.channel_mirror), NotificationManager.IMPORTANCE_LOW),
+        )
+        manager.notify(
+            RECORDING_ID,
+            Notification.Builder(context, MIRROR_CHANNEL)
+                .setSmallIcon(R.drawable.ic_mirror)
+                .setContentTitle(context.getString(R.string.recording_remote, peerName))
+                .setOngoing(true)
+                .build(),
+        )
+    }
+
+    fun cancelRecording(context: Context) =
+        context.getSystemService(NotificationManager::class.java).cancel(RECORDING_ID)
+
+    fun showRing(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(REQUEST_CHANNEL, context.getString(R.string.channel_request), NotificationManager.IMPORTANCE_HIGH),
+        )
+        manager.notify(
+            RING_ID,
+            Notification.Builder(context, REQUEST_CHANNEL)
+                .setSmallIcon(R.drawable.ic_mirror)
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(R.string.ring_sent, context.getString(R.string.this_device_card)))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    fun showAudioPermission(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(REQUEST_CHANNEL, context.getString(R.string.channel_request), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val open = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, io.github.nabikendo.synand.ui.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        manager.notify(
+            AUDIO_ID,
+            Notification.Builder(context, REQUEST_CHANNEL)
+                .setSmallIcon(R.drawable.ic_mirror)
+                .setContentTitle(context.getString(R.string.sound_permission_title))
+                .setContentText(context.getString(R.string.sound_permission_help))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
 }

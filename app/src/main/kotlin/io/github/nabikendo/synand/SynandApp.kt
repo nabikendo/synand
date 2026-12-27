@@ -8,12 +8,18 @@ import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.net.Discovery
 import io.github.nabikendo.synand.net.PeerStore
 import io.github.nabikendo.synand.net.wifiSocket
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import synand.core.DeviceInfo
+import synand.core.Endpoint
+import synand.core.GuestTokens
 import synand.core.Identity
+import synand.core.Link
+import synand.core.Message
 import synand.core.LinkClient
 import synand.core.LinkServer
 import synand.core.PairingTokens
@@ -32,7 +38,12 @@ class SynandApp : Application() {
         graph = Graph(this)
         graph.server.start()
         graph.discovery.announce(graph.server.port)
-        MainScope().launch { graph.peers.all.collect { publishShortcuts(this@SynandApp, it) } }
+        MainScope().launch {
+            graph.peers.all.collect {
+                publishShortcuts(this@SynandApp, it)
+                io.github.nabikendo.synand.widget.SynandWidget.refresh(this@SynandApp)
+            }
+        }
     }
 }
 
@@ -40,11 +51,20 @@ val Context.graph: Graph get() = (applicationContext as SynandApp).graph
 
 /** Objetos que vivem enquanto o processo existir. Com a Acessibilidade ligada, o Android mantém o processo ativo. */
 class Graph(private val app: Application) {
+    fun appContext(): Application = app
+
     val identity = loadIdentity(File(app.noBackupFilesDir, "identity"))
     val peers = PeerStore(app)
     val preferences = Preferences(app)
     val updater = Updater(app)
     val pairingTokens = PairingTokens({ System.currentTimeMillis() })
+    val guestTokens = GuestTokens({ System.currentTimeMillis() })
+    val accessLog = AccessLog(app)
+    val inbox = Inbox(app, preferences)
+    val tvDiscovery = io.github.nabikendo.synand.net.TvDiscovery(app)
+
+    /** Conexão da sessão atual, para arquivos e área de transferência fora da tela de controle. */
+    val activeLink = MutableStateFlow<Link?>(null)
     val justPaired = MutableSharedFlow<Peer>(extraBufferCapacity = 1)
     val host = HostController(app)
     val discovery = Discovery(app, identity.fingerprint)
@@ -55,6 +75,7 @@ class Graph(private val app: Application) {
     private val trust = object : TrustPolicy {
         override fun isPaired(fingerprint: String) = peers.find(fingerprint) != null
         override fun redeemToken(token: ByteArray) = pairingTokens.redeem(token)
+        override fun redeemGuestToken(token: ByteArray) = guestTokens.redeem(token)
         override fun onAccepted(peer: Peer, justPaired: Boolean) {
             peers.save(peer)
             if (justPaired) this@Graph.justPaired.tryEmit(peer)
@@ -70,7 +91,88 @@ class Graph(private val app: Application) {
     /** Mesmo critério do Android para telas grandes. Dobráveis mudam de lado ao abrir. */
     val isTablet: Boolean get() = app.resources.configuration.smallestScreenWidthDp >= 600
 
-    private fun self() = DeviceInfo(deviceName(), isTablet)
+    val kind get() = deviceKind(app)
+
+    private fun self() = selfInfo(app, deviceName())
+
+    /**
+     * Pergunta ao aparelho como ele está (bateria, versão, tipo) e mede a latência, sem abrir sessão.
+     * Aparelho antigo não responde: vale o tempo de conectar como medida aproximada.
+     */
+    suspend fun probe(peer: Peer): Boolean {
+        if (activeLink.value?.peer?.fingerprint == peer.fingerprint) return true
+        val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
+        val started = System.currentTimeMillis()
+        val link = try {
+            withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
+        } catch (_: Exception) {
+            return false
+        }
+        val status = withTimeoutOrNull(2_500) {
+            val answer = kotlinx.coroutines.CompletableDeferred<Message.Status?>()
+            link.statusProvider = { statusMessage(app) }
+            link.start(object : Link.Listener {
+                override fun onMessage(message: Message) {
+                    if (message is Message.Status && !answer.isCompleted) answer.complete(message)
+                    inbox.handle(link, message)
+                }
+
+                override fun onClosed() {
+                    if (!answer.isCompleted) answer.complete(null)
+                }
+            })
+            link.send(Message.StatusRequest)
+            link.send(Message.Ping(1, System.currentTimeMillis()))
+            answer.await()
+        }
+        val latency = System.currentTimeMillis() - started
+        peers.setLatency(peer.fingerprint, latency)
+        peers.save(
+            link.peer.copy(
+                battery = status?.battery ?: -1,
+                charging = status?.charging ?: false,
+                appVersion = status?.appVersion ?: link.peer.appVersion,
+                kind = status?.kind ?: link.peer.kind,
+                lastSeenMs = System.currentTimeMillis(),
+            ),
+        )
+        link.close()
+        return true
+    }
+
+    /** Conexão curta para enviar arquivo a partir do cartão, sem abrir a tela de controle. */
+    suspend fun connectForFile(peer: Peer): Link? {
+        activeLink.value?.takeIf { it.peer.fingerprint == peer.fingerprint }?.let { return it }
+        val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
+        return try {
+            val link = withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
+            link.statusProvider = { statusMessage(app) }
+            link.start(object : Link.Listener {
+                override fun onMessage(message: Message) {
+                    inbox.handle(link, message)
+                }
+
+                override fun onClosed() = Unit
+            })
+            link
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Liga um aparelho a partir do cartão, do widget ou do botão rápido: sonda curta com o pedido. */
+    suspend fun ring(peer: Peer): Boolean {
+        val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
+        return try {
+            val link = withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
+            link.send(Message.Ring)
+            kotlinx.coroutines.delay(300)
+            link.close()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private fun openServer(): LinkServer {
         fun open(port: Int) = LinkServer(identity, ::self, trust, port) { host.accept(it) }

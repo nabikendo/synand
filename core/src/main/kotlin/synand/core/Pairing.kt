@@ -12,10 +12,13 @@ class PairingCode(
     val port: Int,
     val fingerprint: String,
     val token: ByteArray,
+    /** Código de convidado: só ver, expira, não pareia. */
+    val guest: Boolean = false,
 ) {
     fun toUri(): String {
         val encodedName = URLEncoder.encode(name, "UTF-8")
-        return "$PREFIX?v=1&n=$encodedName&h=${hosts.joinToString(",")}&p=$port&f=$fingerprint&t=${base64Url(token)}"
+        val guestPart = if (guest) "&g=1" else ""
+        return "$PREFIX?v=1&n=$encodedName&h=${hosts.joinToString(",")}&p=$port&f=$fingerprint&t=${base64Url(token)}$guestPart"
     }
 
     companion object {
@@ -37,7 +40,7 @@ class PairingCode(
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return PairingCode(cleanName(name), hosts, port, fingerprint, token)
+            return PairingCode(cleanName(name), hosts, port, fingerprint, token, guest = fields["g"] == "1")
         }
     }
 }

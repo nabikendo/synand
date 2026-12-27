@@ -1,31 +1,49 @@
 package io.github.nabikendo.synand.viewer
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.host.ViewerAudio
+import io.github.nabikendo.synand.statusMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import synand.core.AccessEntry
+import synand.core.AdaptiveQuality
 import synand.core.DeniedException
 import synand.core.DenyReason
+import synand.core.DeviceKind
 import synand.core.EndReason
 import synand.core.Endpoint
 import synand.core.Link
 import synand.core.Message
+import synand.core.OrientationMode
+import synand.core.Peer
+import synand.core.PointerAction
 import synand.core.RemoteButton
 import synand.core.Size
+import synand.core.TextAction
 import synand.core.TouchAction
+import synand.core.TrafficSample
+import synand.core.TvKey
 import synand.core.toWireCoordinate
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 enum class Ending { FINISHED, UNREACHABLE, NOT_PAIRED, INCOMPATIBLE_VERSION, CONSENT_DENIED, BUSY, CAPTURE_STOPPED, FAILED, CONNECTION_LOST }
+enum class ViewerMode { CONTROL, TOUCHPAD, REMOTE }
 
 sealed interface ViewerPhase {
     data object Connecting : ViewerPhase
@@ -37,13 +55,26 @@ sealed interface ViewerPhase {
 data class ViewerState(
     val peerName: String = "",
     val peerIsTablet: Boolean = false,
+    val peerKind: DeviceKind = DeviceKind.PHONE,
     val phase: ViewerPhase = ViewerPhase.Connecting,
     val controlEnabled: Boolean = false,
     val dimmed: Boolean = false,
-    /** A pessoa escolheu só assistir, para não tocar em nada sem querer. */
+    val blackout: Boolean = false,
     val watchOnly: Boolean = false,
+    val mode: ViewerMode = ViewerMode.CONTROL,
+    val soundOn: Boolean = false,
+    val soundProblem: String? = null,
+    val volume: Float = 1f,
+    val latencyMs: Long = -1,
+    val fps: Int = 0,
+    val battery: Int = -1,
+    val charging: Boolean = false,
+    val peerVersion: String = "",
+    val recording: Boolean = false,
+    val orientationLocked: Boolean = false,
+    val guest: Boolean = false,
 ) {
-    val canTouch get() = controlEnabled && !watchOnly
+    val canTouch get() = controlEnabled && !watchOnly && !guest
 }
 
 /** Lado de quem vê e controla. Sobrevive a rotações da tela; termina quando a tela é fechada. */
@@ -56,44 +87,76 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         requestKeyFrame = { link?.send(Message.RequestKeyFrame) },
         onFailure = { end(Ending.FAILED) },
     )
+    private val audio = ViewerAudio()
+    private val adaptive = AdaptiveQuality()
+    private var framesThisSecond = 0
+    private var sessionStartedMs = 0L
+    private var fingerprint: String = ""
+    private val trafficSamples = mutableListOf<TrafficSample>()
 
     @Volatile
     private var link: Link? = null
     private var attempt = 0
 
-    fun connect(fingerprint: String, screen: Size, watchOnly: Boolean) {
+    fun connect(
+        fingerprint: String,
+        screen: Size,
+        watchOnly: Boolean,
+        mode: ViewerMode = ViewerMode.CONTROL,
+        guestEndpoint: Endpoint? = null,
+        guestToken: ByteArray? = null,
+        guestName: String = "",
+    ) {
+        this.fingerprint = fingerprint
         val peer = graph.peers.find(fingerprint)
-        if (peer == null) {
+        if (peer == null && guestEndpoint == null) {
             status.update { it.copy(phase = ViewerPhase.Ended(Ending.NOT_PAIRED)) }
             return
         }
         graph.host.stop()
         graph.viewing.value = true
-        status.value = ViewerState(peer.name, peer.isTablet, watchOnly = watchOnly)
+        status.value = ViewerState(
+            peerName = peer?.displayName ?: guestName.ifBlank { "Aparelho" },
+            peerIsTablet = peer?.isTablet ?: false,
+            peerKind = peer?.kind ?: DeviceKind.PHONE,
+            watchOnly = watchOnly || guestEndpoint != null,
+            mode = mode,
+            guest = guestEndpoint != null,
+            soundOn = graph.preferences.soundOn.value,
+            blackout = graph.preferences.privacyBlackout.value,
+        )
         link = null
         val thisAttempt = ++attempt
-        val endpoints = listOfNotNull(graph.discovery.endpointOf(fingerprint), Endpoint(peer.host, peer.port)).distinct()
+        val endpoints = if (guestEndpoint != null) {
+            listOf(guestEndpoint)
+        } else {
+            listOfNotNull(graph.discovery.endpointOf(fingerprint), Endpoint(peer!!.host, peer.port)).distinct()
+        }
         viewModelScope.launch {
             try {
                 val opened = try {
-                    open(endpoints, fingerprint)
+                    open(endpoints, fingerprint, guestToken)
                 } catch (denied: DeniedException) {
                     throw denied
                 } catch (e: IOException) {
-                    // O roteador pode ter trocado o endereço desde a última vez.
-                    val fresh = graph.discovery.search(fingerprint)
+                    val fresh = if (guestEndpoint == null) graph.discovery.search(fingerprint) else null
                     if (fresh == null || fresh in endpoints || thisAttempt != attempt) throw e
-                    open(listOf(fresh), fingerprint)
+                    open(listOf(fresh), fingerprint, guestToken)
                 }
                 if (opened == null || thisAttempt != attempt) {
                     opened?.close()
                     return@launch
                 }
-                graph.peers.save(opened.peer)
+                if (guestEndpoint == null) graph.peers.save(opened.peer.copy(lastSeenMs = System.currentTimeMillis()))
                 link = opened
+                graph.activeLink.value = opened
+                opened.statusProvider = { statusMessage(getApplication()) }
                 opened.start(Listener(opened))
                 val size = pictureSize(screen)
                 opened.send(Message.StartMirror(size.width, size.height))
+                opened.send(Message.StatusRequest)
+                sessionStartedMs = System.currentTimeMillis()
+                startMonitors(opened, thisAttempt)
             } catch (denied: DeniedException) {
                 val ending = if (denied.reason == DenyReason.NOT_PAIRED) Ending.NOT_PAIRED else Ending.INCOMPATIBLE_VERSION
                 if (thisAttempt == attempt) end(ending)
@@ -103,19 +166,46 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun open(endpoints: List<Endpoint>, fingerprint: String): Link? = withContext(Dispatchers.IO) {
-        val candidate = graph.client.connect(endpoints, fingerprint, graph.server.port)
-        // A pessoa pode ter desistido enquanto a conexão era aberta.
-        if (isActive) candidate else candidate.close().let { null }
-    }
+    private suspend fun open(endpoints: List<Endpoint>, fingerprint: String, token: ByteArray?): Link? =
+        withContext(Dispatchers.IO) {
+            val candidate = graph.client.connect(endpoints, fingerprint, graph.server.port, token)
+            if (isActive) candidate else candidate.close().let { null }
+        }
 
     /** Maior imagem que interessa receber, sempre com o lado comprido na largura. */
     private fun pictureSize(screen: Size): Size {
         val long = maxOf(screen.width, screen.height)
         val short = minOf(screen.width, screen.height)
         return when (graph.preferences.quality.value) {
-            PictureQuality.SHARP -> Size(long, short)
+            PictureQuality.SHARP, PictureQuality.AUTO -> Size(long, short)
             PictureQuality.LIGHT -> Size(minOf(long, 1280), minOf(short, 720))
+        }
+    }
+
+    /** Latência, quadros por segundo, tráfego e qualidade adaptativa, uma vez por segundo. */
+    private fun startMonitors(opened: Link, thisAttempt: Int) {
+        viewModelScope.launch {
+            var lastBytes = 0L
+            var seq = 0L
+            while (thisAttempt == attempt && link === opened) {
+                delay(1_000)
+                if (thisAttempt != attempt || link !== opened) break
+                opened.send(Message.Ping(++seq, System.currentTimeMillis()))
+                val fps = framesThisSecond
+                framesThisSecond = 0
+                val total = opened.bytesIn.get() + opened.bytesOut.get()
+                trafficSamples += TrafficSample(System.currentTimeMillis(), (total - lastBytes).coerceAtLeast(0))
+                lastBytes = total
+                status.update { it.copy(fps = fps) }
+                if (graph.preferences.quality.value == PictureQuality.AUTO &&
+                    status.value.phase is ViewerPhase.Showing
+                ) {
+                    adaptive.onSample(status.value.latencyMs, fps.toDouble(), System.currentTimeMillis())?.let { level ->
+                        opened.send(Message.Quality(level.maxBitrateKbps, level.maxLong, level.maxShort))
+                    }
+                }
+                if (seq % 15L == 0L) opened.send(Message.StatusRequest)
+            }
         }
     }
 
@@ -131,17 +221,32 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             ),
         )
         when (event.actionMasked) {
-            // Sem o "encostar", o outro lado ignora o resto. O "soltar" passa sempre, para nenhum dedo ficar preso.
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
-                if (!status.value.watchOnly) send(TouchAction.DOWN, event.actionIndex)
-            MotionEvent.ACTION_MOVE -> repeat(event.pointerCount) { send(TouchAction.MOVE, it) }
+                if (status.value.canTouch) send(TouchAction.DOWN, event.actionIndex)
+            MotionEvent.ACTION_MOVE -> if (status.value.canTouch) repeat(event.pointerCount) { send(TouchAction.MOVE, it) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> send(TouchAction.UP, event.actionIndex)
             MotionEvent.ACTION_CANCEL -> repeat(event.pointerCount) { send(TouchAction.UP, it) }
         }
     }
 
+    /** Toque sintético do touchpad/controle, em coordenadas proporcionais. */
+    fun syntheticTouch(action: TouchAction, x: Float, y: Float, pointer: Int = 0) {
+        if (!status.value.canTouch && action == TouchAction.DOWN) return
+        link?.send(
+            Message.Touch(
+                action, pointer,
+                (x.coerceIn(0f, 1f) * 65535).toInt(), (y.coerceIn(0f, 1f) * 65535).toInt(),
+                System.currentTimeMillis(),
+            ),
+        )
+    }
+
     fun press(button: RemoteButton) {
-        link?.send(Message.Press(button))
+        if (status.value.canTouch) link?.send(Message.Press(button))
+    }
+
+    fun tvKey(key: TvKey) {
+        if (status.value.canTouch) link?.send(Message.RemoteKey(key))
     }
 
     fun toggleDim() {
@@ -150,9 +255,79 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         status.update { it.copy(dimmed = on) }
     }
 
-    fun setWatchOnly(on: Boolean) = status.update { it.copy(watchOnly = on) }
+    fun setBlackout(on: Boolean) {
+        link?.send(Message.DimLevel(if (on) 0f else 1f))
+        status.update { it.copy(blackout = on, dimmed = false) }
+    }
 
-    /** Encerra deixando o outro aparelho bloqueado, como quem aperta o botão lateral dele. */
+    fun setWatchOnly(on: Boolean) = status.update { it.copy(watchOnly = on) }
+    fun setMode(mode: ViewerMode) = status.update { it.copy(mode = mode) }
+
+    fun setSound(on: Boolean) {
+        status.update { it.copy(soundOn = on, soundProblem = null) }
+        link?.send(Message.SetAudio(on))
+    }
+
+    fun setVolume(value: Float) {
+        audio.volume = value
+        status.update { it.copy(volume = value) }
+    }
+
+    fun sendText(text: String) {
+        if (text.isNotEmpty()) link?.send(Message.TextInput(TextAction.INSERT, text))
+    }
+
+    fun textKey(action: TextAction) {
+        link?.send(Message.TextInput(action, ""))
+    }
+
+    fun pointer(action: PointerAction, x: Float, y: Float) {
+        link?.send(
+            Message.Pointer(
+                action,
+                (x.coerceIn(0f, 1f) * 65535).toInt(), (y.coerceIn(0f, 1f) * 65535).toInt(),
+                0xFFFF3B30.toInt(),
+            ),
+        )
+    }
+
+    fun setOrientationLocked(locked: Boolean, landscape: Boolean) {
+        link?.send(
+            Message.Orientation(
+                when {
+                    !locked -> OrientationMode.FREE
+                    landscape -> OrientationMode.LANDSCAPE
+                    else -> OrientationMode.PORTRAIT
+                },
+            ),
+        )
+        status.update { it.copy(orientationLocked = locked) }
+    }
+
+    fun setRecording(on: Boolean) {
+        link?.send(Message.Recording(on))
+        status.update { it.copy(recording = on) }
+    }
+
+    fun invert() {
+        if (status.value.canTouch) link?.send(Message.Invert)
+    }
+
+    fun currentLink(): Link? = link
+
+    /** Guarda a última imagem da sessão para o cartão do aparelho. */
+    fun saveLastImage(bitmap: Bitmap) {
+        if (fingerprint.isEmpty() || status.value.guest) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val scaled = Bitmap.createScaledBitmap(bitmap, 360, (360f * bitmap.height / bitmap.width).toInt().coerceAtLeast(1), true)
+                FileOutputStream(graph.peers.lastImageFile(fingerprint)).use {
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 72, it)
+                }
+            }
+        }
+    }
+
     fun lockAndDisconnect() {
         link?.send(Message.Lock)
         disconnect()
@@ -168,18 +343,29 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         attempt++
         link?.end(EndReason.FINISHED)
         decoder.release()
+        audio.release()
         graph.viewing.value = false
+        if (graph.activeLink.value === link) graph.activeLink.value = null
     }
 
-    /** O primeiro motivo é o que vale; os seguintes são consequência dele. */
     private fun end(ending: Ending) {
-        status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending)) }
+        val wasShowing = status.value.phase is ViewerPhase.Showing
+        status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending), recording = false) }
         graph.viewing.value = false
+        if (graph.activeLink.value === link) graph.activeLink.value = null
+        if (wasShowing && sessionStartedMs > 0) {
+            graph.accessLog.add(
+                AccessEntry(status.value.peerName, sessionStartedMs, System.currentTimeMillis(), hosting = false, guest = status.value.guest),
+            )
+            graph.accessLog.saveTraffic(trafficSamples)
+            sessionStartedMs = 0
+        }
     }
 
     private inner class Listener(private val source: Link) : Link.Listener {
         override fun onMessage(message: Message) {
             if (source !== link) return
+            if (graph.inbox.handle(source, message)) return
             when (message) {
                 is Message.HostState -> status.update {
                     val waiting = message.awaitingConsent && it.phase is ViewerPhase.Connecting
@@ -188,11 +374,61 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                         phase = if (waiting) ViewerPhase.AwaitingConsent else it.phase,
                     )
                 }
+                is Message.Status -> {
+                    status.update {
+                        it.copy(
+                            battery = message.battery, charging = message.charging,
+                            peerVersion = message.appVersion, peerKind = message.kind,
+                        )
+                    }
+                    if (!status.value.guest) {
+                        graph.peers.update(fingerprint) { peer ->
+                            peer.copy(
+                                battery = message.battery, charging = message.charging,
+                                appVersion = message.appVersion, kind = message.kind,
+                                lastSeenMs = System.currentTimeMillis(),
+                            )
+                        }
+                        if (message.battery in 0..15 && !message.charging) {
+                            graph.inbox.events.tryEmit(
+                                getApplication<Application>().getString(
+                                    io.github.nabikendo.synand.R.string.battery_low,
+                                    status.value.peerName, message.battery,
+                                ),
+                            )
+                        }
+                    }
+                }
+                is Message.Pong -> {
+                    val latency = System.currentTimeMillis() - message.sentMs
+                    status.update { it.copy(latencyMs = latency) }
+                    if (!status.value.guest) graph.peers.setLatency(fingerprint, latency)
+                }
                 is Message.VideoConfig -> {
                     decoder.configure(message)
+                    val first = status.value.phase !is ViewerPhase.Showing
                     status.update { it.copy(phase = ViewerPhase.Showing(Size(message.width, message.height))) }
+                    if (first) {
+                        if (status.value.soundOn) source.send(Message.SetAudio(true))
+                        if (status.value.blackout) source.send(Message.DimLevel(0f))
+                    }
                 }
-                is Message.VideoFrame -> decoder.submit(message)
+                is Message.VideoFrame -> {
+                    framesThisSecond++
+                    decoder.submit(message)
+                }
+                is Message.AudioConfig -> audio.configure(message)
+                is Message.AudioFrame -> audio.submit(message)
+                is Message.AudioState -> status.update {
+                    it.copy(
+                        soundOn = message.enabled,
+                        soundProblem = message.reason.takeIf { reason -> reason.isNotEmpty() },
+                    )
+                }
+                is Message.InvertAccepted -> {
+                    // O outro lado vai conectar de volta; esta tela fecha e espera como hospedeiro.
+                    Handler(Looper.getMainLooper()).post { disconnect() }
+                }
                 is Message.End -> end(
                     when (message.reason) {
                         EndReason.FINISHED -> Ending.FINISHED

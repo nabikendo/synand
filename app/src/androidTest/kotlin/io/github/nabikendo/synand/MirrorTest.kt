@@ -60,7 +60,7 @@ class MirrorTest {
         links.forEach(Link::close)
         Device.waitFor("fim da sessão") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
         Device.automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
-        Pattern.hide(control, pattern)
+        if (::pattern.isInitialized) Pattern.hide(control, pattern)
     }
 
     private fun startMirror(): Pair<Link, Inbox> {
@@ -75,6 +75,42 @@ class MirrorTest {
         val state = inbox.next<Message.HostState> { !it.awaitingConsent }
         assertTrue("o controle deveria estar ligado", state.controlEnabled)
         return link to inbox
+    }
+
+    /** Um quadro completo e os que vierem logo depois: há decodificadores que só mostram um após receber outros. */
+    private fun Inbox.nextFrames(): List<Message.VideoFrame> {
+        val frames = mutableListOf(next<Message.VideoFrame> { it.key })
+        while (frames.size < 10) {
+            val message = messages.poll(1, TimeUnit.SECONDS) ?: break
+            if (message is Message.VideoFrame) frames += message
+        }
+        return frames
+    }
+
+    private fun decode(config: Message.VideoConfig, frames: List<Message.VideoFrame>): Bitmap {
+        val thread = HandlerThread("teste").apply { start() }
+        val handler = Handler(thread.looper)
+        val shown = CountDownLatch(1)
+        val texture = SurfaceTexture(false).apply {
+            setDefaultBufferSize(config.width, config.height)
+            setOnFrameAvailableListener({ shown.countDown() }, handler)
+        }
+        val surface = Surface(texture)
+        val decoder = VideoDecoder(requestKeyFrame = {}, onFailure = { Log.e("SynandTest", "decodificador falhou") })
+        try {
+            decoder.configure(config)
+            decoder.attach(surface)
+            frames.forEach(decoder::submit)
+            assertTrue("nenhuma imagem decodificada", shown.await(10, TimeUnit.SECONDS))
+            val bitmap = Bitmap.createBitmap(config.width, config.height, Bitmap.Config.ARGB_8888)
+            val copied = LinkedBlockingQueue<Int>()
+            PixelCopy.request(surface, bitmap, { copied += it }, handler)
+            assertEquals(PixelCopy.SUCCESS, copied.poll(10, TimeUnit.SECONDS))
+            return bitmap
+        } finally {
+            decoder.release()
+            thread.quitSafely()
+        }
     }
 
     private fun Link.touch(action: TouchAction, x: Double, y: Double, time: Long, pointer: Int = 0) =
@@ -98,23 +134,7 @@ class MirrorTest {
     fun imagemChegaComAsCoresCertas() {
         val (_, inbox) = startMirror()
         val config = inbox.next<Message.VideoConfig>()
-        val texture = SurfaceTexture(false).apply { setDefaultBufferSize(config.width, config.height) }
-        val shown = CountDownLatch(1)
-        val thread = HandlerThread("teste").apply { start() }
-        texture.setOnFrameAvailableListener({ shown.countDown() }, Handler(thread.looper))
-        val surface = Surface(texture)
-        val decoder = VideoDecoder(requestKeyFrame = {}, onFailure = { Log.e("SynandTest", "decodificador falhou") })
-        decoder.configure(config)
-        decoder.attach(surface)
-        decoder.submit(inbox.next<Message.VideoFrame> { it.key })
-        assertTrue("nenhuma imagem decodificada", shown.await(10, TimeUnit.SECONDS))
-
-        val bitmap = Bitmap.createBitmap(config.width, config.height, Bitmap.Config.ARGB_8888)
-        val copied = LinkedBlockingQueue<Int>()
-        PixelCopy.request(surface, bitmap, { copied += it }, Handler(thread.looper))
-        assertEquals(PixelCopy.SUCCESS, copied.poll(10, TimeUnit.SECONDS))
-        decoder.release()
-        assertNull(Pattern.mismatch(bitmap))
+        assertNull(Pattern.mismatch(decode(config, inbox.nextFrames())))
     }
 
     @Test
@@ -193,12 +213,15 @@ class MirrorTest {
     @Test
     fun escurecerNaoAfetaAImagemTransmitida() {
         val (link, inbox) = startMirror()
-        inbox.next<Message.VideoFrame> { it.key }
+        val config = inbox.next<Message.VideoConfig>()
+        inbox.nextFrames()
         fun brightness() = Device.shell("dumpsys display").lines().filter { "rightness" in it && "verride" in it }.joinToString("\n") { it.trim() }
         Log.i("SynandTest", "BRILHO ANTES\n" + brightness())
         link.send(Message.Dim(true))
         Thread.sleep(1_500)
         Log.i("SynandTest", "BRILHO REDUZIDO\n" + brightness())
+        link.send(Message.RequestKeyFrame)
+        assertNull(Pattern.mismatch(decode(config, inbox.nextFrames())))
         link.send(Message.Dim(false))
         Thread.sleep(500)
         Log.i("SynandTest", "BRILHO DEPOIS\n" + brightness())
@@ -209,7 +232,7 @@ class MirrorTest {
     fun telaDeControleMostraAImagemEEnviaOsToques() {
         val (recording, recorded) = startMirror()
         val config = recorded.next<Message.VideoConfig>()
-        val frame = recorded.next<Message.VideoFrame> { it.key }
+        val frames = recorded.nextFrames()
         recording.end(EndReason.FINISHED)
         Device.waitFor("fim") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
         Pattern.hide(control, pattern)
@@ -245,7 +268,7 @@ class MirrorTest {
 
         link.send(config)
         inbox.next<Message.RequestKeyFrame>()
-        link.send(frame)
+        frames.forEach(link::send)
         val screen = screenSize(Device.context)
         val height = minOf(screen.height, screen.width * config.height / config.width)
         val width = height * config.width / config.height

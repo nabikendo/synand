@@ -34,6 +34,13 @@ object Device {
 
     fun enableControl(): ControlService {
         val service = "${context.packageName}/${ControlService::class.java.name}"
+        // O fim do teste anterior forçou o encerramento do app; o Android só religa o serviço se a opção mudar.
+        if (ControlService.current.value == null) {
+            shell("settings delete secure enabled_accessibility_services")
+            waitFor("serviço de Acessibilidade desligar") {
+                shell("dumpsys accessibility").takeIf { dump -> dump.lines().none { "Enabled services" in it && service in it } }
+            }
+        }
         shell("settings put secure enabled_accessibility_services $service")
         shell("settings put secure accessibility_enabled 1")
         return waitFor("serviço de Acessibilidade") { ControlService.current.value }
@@ -102,8 +109,9 @@ class Pattern(context: Context) : View(context) {
             return view
         }
 
-        fun hide(service: ControlService, view: Pattern) =
-            Device.onMain { service.getSystemService(WindowManager::class.java).removeView(view) }
+        fun hide(service: ControlService, view: Pattern) = Device.onMain {
+            if (view.isAttachedToWindow) service.getSystemService(WindowManager::class.java).removeView(view)
+        }
 
         /** Confere as quatro cores no centro de cada quadrante, com folga para as perdas do vídeo. */
         fun mismatch(bitmap: Bitmap, left: Int = 0, top: Int = 0, width: Int = bitmap.width, height: Int = bitmap.height): String? {

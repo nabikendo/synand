@@ -51,6 +51,8 @@ class MirrorTest {
         Device.shell("wm dismiss-keyguard")
         // Equivale a tocar em "Iniciar" na pergunta do Android.
         Device.shell("appops set ${Device.context.packageName} PROJECT_MEDIA allow")
+        // Aviso que o Android mostra na primeira vez que um app ocupa a tela inteira.
+        Device.shell("settings put secure immersive_mode_confirmations confirmed")
         control = Device.enableControl()
         pattern = Pattern.show(control)
     }
@@ -58,6 +60,7 @@ class MirrorTest {
     @After
     fun cleanUp() {
         links.forEach(Link::close)
+        graph.peers.all.value.forEach { graph.peers.remove(it.fingerprint) }
         Device.waitFor("fim da sessão") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
         Device.automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
         if (::pattern.isInitialized) Pattern.hide(control, pattern)
@@ -111,6 +114,12 @@ class MirrorTest {
             decoder.release()
             thread.quitSafely()
         }
+    }
+
+    private fun openApp() {
+        val intent = Device.context.packageManager.getLaunchIntentForPackage(Device.context.packageName)!!
+        Device.context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(3_000)
     }
 
     private fun Link.touch(action: TouchAction, x: Double, y: Double, time: Long, pointer: Int = 0) =
@@ -170,6 +179,8 @@ class MirrorTest {
 
     @Test
     fun girarATelaRefazOVideoEOsToquesAcompanham() {
+        // A tela inicial do Android não gira, e segura a rotação enquanto estiver por cima.
+        openApp()
         val (link, inbox) = startMirror()
         val before = inbox.next<Message.VideoConfig>()
         inbox.next<Message.VideoFrame> { it.key }
@@ -187,15 +198,11 @@ class MirrorTest {
     @Test
     fun telaParadaEntregaImagemNovaQuandoPedida() {
         val (link, inbox) = startMirror()
-        inbox.next<Message.VideoFrame> { it.key }
-        // Espera o vídeo silenciar: numa tela parada, o Android para de gerar quadros.
-        Device.waitFor("vídeo parar", timeoutMs = 20_000) {
-            inbox.messages.clear()
-            Thread.sleep(1_500)
-            Unit.takeIf { inbox.messages.none { message -> message is Message.VideoFrame } }
-        }
+        inbox.nextFrames()
+        inbox.messages.clear()
         link.send(Message.RequestKeyFrame)
-        inbox.next<Message.VideoFrame>(5_000) { it.key }
+        // Bem antes do quadro completo automático, que só vem a cada 10 segundos.
+        inbox.next<Message.VideoFrame>(4_000) { it.key }
     }
 
     @Test
@@ -251,9 +258,8 @@ class MirrorTest {
         }
         server.start()
         graph.peers.save(Peer(identity.fingerprint, "Tablet de teste", "127.0.0.1", server.port))
-        val home = Device.context.packageManager.getLaunchIntentForPackage(Device.context.packageName)!!
-        Device.context.startActivity(home.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        Thread.sleep(3_000)
+        graph.peers.all.value.forEach { if (it.fingerprint != identity.fingerprint) graph.peers.remove(it.fingerprint) }
+        openApp()
         Device.screenshot("1-inicio")
 
         Device.context.startActivity(

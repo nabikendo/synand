@@ -16,7 +16,18 @@ class GestureEngineTest {
 
     private val sent = mutableListOf<Sent>()
     private var accept = true
-    private val engine = GestureEngine { strokes, duration -> sent += Sent(strokes, duration); accept }
+    private val engine = GestureEngine { strokes, duration ->
+        assertAndroidAccepts(strokes, duration)
+        sent += Sent(strokes, duration)
+        accept
+    }
+
+    /** Regra do MotionEventInjector do Android: no instante zero só podem estar os dedos que já estavam encostados. */
+    private fun assertAndroidAccepts(strokes: List<Stroke>, duration: Long) {
+        for (stroke in strokes) assertTrue("trecho sem duração", stroke.startMs < duration)
+        if (strokes.all { it.isNew }) return
+        for (stroke in strokes) assertEquals("dedo novo no instante zero cancela o gesto", stroke.isNew, stroke.startMs > 0)
+    }
 
     private fun touch(action: TouchAction, x: Int, time: Long, pointer: Int = 0) =
         engine.onEvent(Event(action, pointer, Point(x, 0), time))

@@ -104,8 +104,9 @@ class ControlService : AccessibilityService() {
                 stroke.points.drop(1).forEach { lineTo(it.x.toFloat(), it.y.toFloat()) }
             }
             val previous = openStrokes.remove(stroke.key)
-            val description = previous?.continueStroke(path, 0, durationMs, stroke.willContinue)
-                ?: StrokeDescription(path, 0, durationMs, stroke.willContinue)
+            val length = durationMs - stroke.startMs
+            val description = previous?.continueStroke(path, stroke.startMs, length, stroke.willContinue)
+                ?: StrokeDescription(path, stroke.startMs, length, stroke.willContinue)
             if (stroke.willContinue) openStrokes[stroke.key] = description
             gesture.addStroke(description)
         }

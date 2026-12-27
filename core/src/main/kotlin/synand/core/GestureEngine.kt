@@ -13,8 +13,17 @@ class GestureEngine(private val dispatcher: Dispatcher) {
     data class Point(val x: Int, val y: Int)
     data class Event(val action: TouchAction, val pointer: Int, val point: Point, val timeMs: Long)
 
-    /** Trecho do movimento de um dedo. Se não [isNew], o primeiro ponto é onde o trecho anterior terminou. */
-    data class Stroke(val key: Int, val points: List<Point>, val isNew: Boolean, val willContinue: Boolean)
+    /**
+     * Trecho do movimento de um dedo. Se não [isNew], o primeiro ponto é onde o trecho anterior terminou.
+     * Começa [startMs] depois do início do gesto e vai até o fim dele.
+     */
+    data class Stroke(
+        val key: Int,
+        val points: List<Point>,
+        val isNew: Boolean,
+        val willContinue: Boolean,
+        val startMs: Long = 0,
+    )
 
     fun interface Dispatcher {
         /** Envia o gesto e depois chama [onCompleted] ou [onCancelled]. Devolve false se o sistema recusou. */
@@ -83,7 +92,7 @@ class GestureEngine(private val dispatcher: Dispatcher) {
         while (!inFlight && queue.isNotEmpty()) {
             val hadFingers = fingers.isNotEmpty()
             val batch = takeBatch()
-            val strokes = buildStrokes(batch)
+            val strokes = buildStrokes(batch, joinMs = if (hadFingers) JOIN_MS else 0)
             val start = if (hadFingers) lastTimeMs else batch.first().timeMs
             lastTimeMs = batch.last().timeMs
             val moved = strokes.any { stroke -> stroke.points.any { it != stroke.points.first() } }
@@ -93,8 +102,9 @@ class GestureEngine(private val dispatcher: Dispatcher) {
                 isWholeTap -> TAP_MS
                 else -> 1
             }
+            val longEnough = maxOf(duration, strokes.maxOf { it.startMs } + 1)
             inFlight = true
-            if (!dispatcher.dispatch(strokes, duration)) {
+            if (!dispatcher.dispatch(strokes, longEnough)) {
                 inFlight = false
                 forgetActiveFingers()
             }
@@ -114,7 +124,11 @@ class GestureEngine(private val dispatcher: Dispatcher) {
         return batch
     }
 
-    private fun buildStrokes(batch: List<Event>): List<Stroke> {
+    /**
+     * [joinMs]: atraso de um dedo que encosta enquanto outros já estão na tela. O Android cancela o gesto inteiro
+     * se um dedo novo aparecer no mesmo instante em que os antigos são retomados.
+     */
+    private fun buildStrokes(batch: List<Event>, joinMs: Long): List<Stroke> {
         val points = linkedMapOf<Int, MutableList<Point>>()
         val new = mutableSetOf<Int>()
         val lifted = mutableSetOf<Int>()
@@ -133,7 +147,7 @@ class GestureEngine(private val dispatcher: Dispatcher) {
         val strokes = points.map { (pointer, path) ->
             val finger = fingers.getValue(pointer)
             finger.last = path.last()
-            Stroke(finger.key, path, pointer in new, pointer !in lifted)
+            Stroke(finger.key, path, pointer in new, pointer !in lifted, if (pointer in new) joinMs else 0)
         }
         fingers.keys -= lifted
         return strokes
@@ -142,5 +156,6 @@ class GestureEngine(private val dispatcher: Dispatcher) {
     private companion object {
         const val MAX_SEGMENT_MS = 40L
         const val TAP_MS = 30L
+        const val JOIN_MS = 1L
     }
 }

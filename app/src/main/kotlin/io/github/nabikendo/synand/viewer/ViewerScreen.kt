@@ -131,7 +131,12 @@ private fun Controls(state: ViewerState, model: ViewerModel, vertical: Boolean) 
             if (open) R.string.hide_controls else R.string.show_controls,
         ) { open = !open }
     }
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+        // Uma cor com transparência não tem par no tema; sem isto os ícones ficam pretos.
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         if (vertical) Column { buttons() } else Row { buttons() }
     }
 }

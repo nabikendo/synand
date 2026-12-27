@@ -189,6 +189,8 @@ class MirrorTest {
         assertTrue("a imagem deveria ter deitado", before.height > before.width && after.width > after.height)
         inbox.next<Message.VideoFrame> { it.key }
         Device.waitFor("padrão girado") { pattern.takeIf { it.width > it.height } }
+        // Enquanto anima a rotação, o Android cobre a tela e descarta qualquer toque, até o de um dedo de verdade.
+        Thread.sleep(3_000)
 
         link.touch(TouchAction.DOWN, 0.9, 0.1, 0)
         link.touch(TouchAction.UP, 0.9, 0.1, 50)

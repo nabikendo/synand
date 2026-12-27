@@ -11,8 +11,15 @@ mkdir -p android-results
 
 # Um teste por vez: se o app cair, os outros ainda rodam.
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
-tests=$("$adb" shell am instrument -w -r -e log true "$runner" | tr -d '\r' |
+discovery=$("$adb" shell am instrument -w -r -e log true "$runner" | tr -d '\r')
+printf '%s\n' "$discovery" > android-results/discovery.txt
+tests=$(printf '%s\n' "$discovery" |
   awk -F= '/STATUS: class=/{c=$2} /STATUS: test=/{print c "#" $2}' | sort -u)
+echo "Testes descobertos: $(printf '%s' "$tests" | grep -c . || true)"
+if [ -z "$tests" ]; then
+  echo "Descoberta de testes vazia; saída bruta:"
+  printf '%s\n' "$discovery" | head -60
+fi
 failed=0
 for test in $tests; do
   output=$("$adb" shell am instrument -w -e class "$test" "$runner" | tr -d '\r')
@@ -31,5 +38,13 @@ done
 "$adb" logcat -d > android-results/logcat.txt
 "$adb" pull "/sdcard/Android/data/$app/files/screenshots" android-results/ || true
 
-grep -E 'SynandTest|FATAL EXCEPTION|Synand  ' android-results/logcat.txt | tail -80
+grep -E 'SynandTest|Synand  ' android-results/logcat.txt | tail -80 || true
+# Stack completa de qualquer crash: é o que identifica a causa sem baixar o artefato.
+if grep -q 'FATAL EXCEPTION' android-results/logcat.txt; then
+  echo "Crash no logcat:"
+  grep -A 40 'FATAL EXCEPTION' android-results/logcat.txt | head -90
+  detail=$(grep -A 40 'FATAL EXCEPTION' android-results/logcat.txt | head -40 |
+    sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+  echo "::error title=Crash durante os testes::$detail"
+fi
 [ -n "$tests" ] && [ "$failed" = 0 ]

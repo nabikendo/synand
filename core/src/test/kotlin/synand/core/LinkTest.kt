@@ -35,9 +35,9 @@ class LinkTest {
     private val phone = Identity.generate()
     private val trust = Trust()
     private val accepted = LinkedBlockingQueue<Link>()
-    private val server = LinkServer(tablet, { "Tablet" }, trust, 0) { accepted += it }.apply { start() }
+    private val server = LinkServer(tablet, { DeviceInfo("Tablet", isTablet = true) }, trust, 0) { accepted += it }.apply { start() }
     private val here get() = listOf(Endpoint("127.0.0.1", server.port))
-    private val client = LinkClient(phone, { "Celular" })
+    private val client = LinkClient(phone, { DeviceInfo("Celular", isTablet = false) })
 
     @After
     fun tearDown() = server.close()
@@ -51,6 +51,8 @@ class LinkTest {
         val serverLink = accepted.poll(5, TimeUnit.SECONDS)!!
         assertEquals("Tablet", link.peer.name)
         assertEquals("Celular", serverLink.peer.name)
+        assertTrue(link.peer.isTablet)
+        assertFalse(serverLink.peer.isTablet)
         assertEquals(phone.fingerprint, serverLink.peer.fingerprint)
         assertEquals(1234, serverLink.peer.port)
     }
@@ -66,7 +68,7 @@ class LinkTest {
     fun `qr code usado nao serve para outro aparelho`() {
         val token = trust.tokens.issue()
         client.connect(here, tablet.fingerprint, 1, token).close()
-        val intruder = LinkClient(Identity.generate(), { "Intruso" })
+        val intruder = LinkClient(Identity.generate(), { DeviceInfo("Intruso", isTablet = false) })
         assertThrows(DeniedException::class.java) { intruder.connect(here, tablet.fingerprint, 1, token) }
     }
 

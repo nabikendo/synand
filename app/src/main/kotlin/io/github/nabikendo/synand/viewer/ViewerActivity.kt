@@ -46,7 +46,10 @@ class ViewerActivity : ComponentActivity() {
 
     private fun connect() {
         val bounds = windowManager.maximumWindowMetrics.bounds
-        model.connect(intent.getStringExtra(EXTRA_PEER).orEmpty(), Size(bounds.width(), bounds.height()))
+        val last = model.state.value
+        // Ao tentar de novo, vale o que a pessoa escolheu durante a sessão, para nenhum toque passar sem querer.
+        val watchOnly = if (last.peerName.isEmpty()) intent.getBooleanExtra(EXTRA_WATCH_ONLY, false) else last.watchOnly
+        model.connect(intent.getStringExtra(EXTRA_PEER).orEmpty(), Size(bounds.width(), bounds.height()), watchOnly)
     }
 
     /** Deita ou levanta a imagem para aproveitar a tela. No tablet o Android ignora e a imagem é só centralizada. */
@@ -60,8 +63,11 @@ class ViewerActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_PEER = "peer"
+        private const val EXTRA_WATCH_ONLY = "watchOnly"
 
-        fun intent(context: Context, fingerprint: String): Intent =
-            Intent(context, ViewerActivity::class.java).putExtra(EXTRA_PEER, fingerprint)
+        fun intent(context: Context, fingerprint: String, watchOnly: Boolean = false): Intent =
+            Intent(context, ViewerActivity::class.java)
+                .putExtra(EXTRA_PEER, fingerprint)
+                .putExtra(EXTRA_WATCH_ONLY, watchOnly)
     }
 }

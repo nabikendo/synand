@@ -16,10 +16,12 @@
 | Jogos | Simples agora; de ação no modo avançado |
 | S Pen | Com pressão, no modo avançado |
 | Extras | Copiar e colar, enviar arquivos, foto e gravação da tela |
+| Aparência | Expressivo (Material 3 Expressive) ou Vidro (barras translúcidas), à escolha |
 
 ## Etapas
 
-1. **Ver e controlar**: pareamento, vídeo, toque com vários dedos, botões do sistema, brilho reduzido.
+1. **Ver e controlar**: pareamento, vídeo, toque com vários dedos, botões do sistema, brilho reduzido, modo só ver, bloquear
+   e sair, qualidade da imagem, atalhos no ícone e as duas aparências.
 2. **Som, digitação e inverter**: som com escolha da saída, teclado local e botão para trocar quem controla.
 3. **Extras**: copiar e colar, arquivos, foto e gravação.
 4. **Modo avançado**: depuração sem fio para jogos de ação e pressão da S Pen. Depende de confirmação nos aparelhos.
@@ -32,6 +34,27 @@
   não acompanha, o app descarta quadros e reduz a qualidade em vez de acumular atraso.
 - **Toque:** serviço de Acessibilidade que só faz gestos. Ele não lê o conteúdo da tela e só aceita toques durante uma
   sessão confirmada.
+
+## Aparência
+
+- As cores vêm do papel de parede, em claro e escuro, nos dois estilos.
+- **Expressivo** usa os componentes, as formas e as molas do Material 3 Expressive.
+- **Vidro** fica só no que flutua: botões do topo e barra do rodapé. Eles desfocam e refratam o conteúdo que passa atrás. Os
+  cartões são apenas translúcidos. Com o contraste aumentado no Android, o app volta ao Expressivo, que é opaco.
+- Sobre o vídeo, o vidro é transparente e sem desfoque. O vídeo vai direto para a tela, sem passar pelo app, e desfocá-lo
+  custaria atraso.
+- O desenho do aparelho acende quando ele está no Wi-Fi. O estado também aparece escrito.
+
+## Ideias do Orbit
+
+O [Orbit](https://github.com/ashhart/Orbit) controla computadores pelo iPhone e pelo iPad. O repositório não tem licença,
+então serviu só de referência: nenhum código ou imagem veio de lá.
+
+- **Já no Synand:** cartão com o desenho do aparelho e o estado dele, modo só ver, bloquear ao sair, qualidade da imagem e
+  atalhos.
+- **Candidatas:** zoom com pinça só na imagem, usar o celular como touchpad, última imagem da tela no cartão, foto de fundo,
+  trava do app com digital e janela flutuante.
+- **Não se aplicam:** terminal SSH, Tailscale e pastas de aparelhos.
 
 ## Limites do Android
 

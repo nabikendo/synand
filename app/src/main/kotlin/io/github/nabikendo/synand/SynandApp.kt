@@ -8,8 +8,11 @@ import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.net.Discovery
 import io.github.nabikendo.synand.net.PeerStore
 import io.github.nabikendo.synand.net.wifiSocket
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import synand.core.DeviceInfo
 import synand.core.Identity
 import synand.core.LinkClient
 import synand.core.LinkServer
@@ -29,6 +32,7 @@ class SynandApp : Application() {
         graph = Graph(this)
         graph.server.start()
         graph.discovery.announce(graph.server.port)
+        MainScope().launch { graph.peers.all.collect { publishShortcuts(this@SynandApp, it) } }
     }
 }
 
@@ -38,6 +42,7 @@ val Context.graph: Graph get() = (applicationContext as SynandApp).graph
 class Graph(private val app: Application) {
     val identity = loadIdentity(File(app.noBackupFilesDir, "identity"))
     val peers = PeerStore(app)
+    val preferences = Preferences(app)
     val pairingTokens = PairingTokens({ System.currentTimeMillis() })
     val justPaired = MutableSharedFlow<Peer>(extraBufferCapacity = 1)
     val host = HostController(app)
@@ -56,13 +61,18 @@ class Graph(private val app: Application) {
     }
 
     val server = openServer()
-    val client = LinkClient(identity, ::deviceName) { wifiSocket(app) }
+    val client = LinkClient(identity, ::self) { wifiSocket(app) }
 
     fun deviceName(): String =
         cleanName(Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
 
+    /** Mesmo critério do Android para telas grandes. Dobráveis mudam de lado ao abrir. */
+    val isTablet: Boolean get() = app.resources.configuration.smallestScreenWidthDp >= 600
+
+    private fun self() = DeviceInfo(deviceName(), isTablet)
+
     private fun openServer(): LinkServer {
-        fun open(port: Int) = LinkServer(identity, ::deviceName, trust, port) { host.accept(it) }
+        fun open(port: Int) = LinkServer(identity, ::self, trust, port) { host.accept(it) }
         return try {
             open(DEFAULT_PORT)
         } catch (_: BindException) {

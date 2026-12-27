@@ -141,6 +141,7 @@ class HostController(private val context: Context) {
             is Message.RequestKeyFrame -> session.encoder?.refresh()
             is Message.Press -> if (session === confirmed) ControlService.current.value?.press(message.button)
             is Message.Dim -> if (session === confirmed) ControlService.current.value?.dim(message.on)
+            is Message.Lock -> if (session === confirmed) ControlService.current.value?.lock()
             else -> Unit
         }
     }

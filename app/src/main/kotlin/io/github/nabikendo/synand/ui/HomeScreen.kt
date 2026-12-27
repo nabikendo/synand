@@ -68,6 +68,7 @@ fun HomeScreen(snackbar: SnackbarHostState, onShowCode: () -> Unit, onScan: () -
     val peers by graph.peers.all.collectAsStateWithLifecycle()
     val visible by graph.discovery.visible.collectAsStateWithLifecycle()
     val hosting by graph.host.state.collectAsStateWithLifecycle()
+    val update by graph.updater.updates.collectAsStateWithLifecycle()
     val setup = rememberSetup()
 
     Page(
@@ -92,6 +93,9 @@ fun HomeScreen(snackbar: SnackbarHostState, onShowCode: () -> Unit, onScan: () -
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item("sessao", span = StaggeredGridItemSpan.FullLine) { HostingCard(hosting, graph.host) }
+            if (update.offer != null) {
+                item("atualizacao", span = StaggeredGridItemSpan.FullLine) { UpdateCard(update, Modifier.animateItem()) }
+            }
             if (peers.isEmpty()) {
                 item("vazio", span = StaggeredGridItemSpan.FullLine) { NoDevices(graph.isTablet, Modifier.animateItem()) }
             }

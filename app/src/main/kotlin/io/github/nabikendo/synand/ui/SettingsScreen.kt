@@ -52,6 +52,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val preferences = context.graph.preferences
     val style by preferences.style.collectAsStateWithLifecycle()
     val quality by preferences.quality.collectAsStateWithLifecycle()
+    val update by context.graph.updater.updates.collectAsStateWithLifecycle()
 
     Page(stringResource(R.string.settings), onBack = onBack) { padding ->
         Column(
@@ -83,6 +84,28 @@ fun SettingsScreen(onBack: () -> Unit) {
             Column {
                 SectionTitle(R.string.to_be_controlled)
                 SetupCards(rememberSetup(), onlyPending = false)
+            }
+            Column {
+                SectionTitle(R.string.update_title)
+                if (update.offer != null) {
+                    UpdateCard(update)
+                } else {
+                    ContentCard {
+                        Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                update.message ?: stringResource(R.string.update_check_help),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            MainButton(
+                                if (update.checking) R.string.update_checking else R.string.update_check,
+                                { context.graph.updater.check(manual = true) },
+                                Modifier.fillMaxWidth(),
+                                enabled = !update.checking,
+                            )
+                        }
+                    }
+                }
             }
             val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
             Text(

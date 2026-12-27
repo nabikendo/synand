@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         graph.discovery.startSearch()
+        // No máximo a cada 12 horas; se houver versão nova, o cartão aparece na tela inicial.
+        graph.updater.check()
     }
 
     override fun onStop() {

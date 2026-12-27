@@ -40,7 +40,10 @@
 - As cores vêm do papel de parede, em claro e escuro, nos dois estilos.
 - **Expressivo** usa os componentes, as formas e as molas do Material 3 Expressive.
 - **Vidro** fica só no que flutua: botões do topo e barra do rodapé. Eles desfocam e refratam o conteúdo que passa atrás. Os
-  cartões são apenas translúcidos. Com o contraste aumentado no Android, o app volta ao Expressivo, que é opaco.
+  cartões são apenas translúcidos. Com o contraste aumentado no Android, o app volta ao Expressivo, que é opaco. No emulador
+  também: sem GPU de verdade, o desfoque saía preto e levava segundos por quadro. A escolha continua guardada e vale nos
+  aparelhos. O conteúdo é desenhado direto na tela; a camada do desfoque guarda só uma cópia para as barras, então uma falha
+  dela nunca apaga a tela.
 - Sobre o vídeo, o vidro é transparente e sem desfoque. O vídeo vai direto para a tela, sem passar pelo app, e desfocá-lo
   custaria atraso.
 - O desenho do aparelho acende quando ele está no Wi-Fi. O estado também aparece escrito.
@@ -55,6 +58,17 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
 - **Candidatas:** zoom com pinça só na imagem, usar o celular como touchpad, última imagem da tela no cartão, foto de fundo,
   trava do app com digital e janela flutuante.
 - **Não se aplicam:** terminal SSH, Tailscale e pastas de aparelhos.
+
+## Atualização
+
+- Ao abrir, no máximo a cada 12 horas, o app consulta a Release mais recente no GitHub. Havendo versão nova, um cartão na
+  tela inicial mostra as novidades, com **Atualizar** e **Mais tarde** (que cala o aviso daquela versão por um dia). Em
+  Configurações dá para procurar na hora.
+- Atualizar baixa o APK da Release, confere tamanho, resumo informado pelo GitHub e assinatura igual à do app instalado, e
+  abre o instalador do Android. Nada instala sozinho. Para isso o app pede a permissão de instalar apps
+  (`REQUEST_INSTALL_PACKAGES`); o Android pergunta na primeira vez.
+- É o mesmo padrão do SGE Diário e do EducLib. A lógica de versão, intervalo e leitura da Release fica no `core`, testada
+  sem Android.
 
 ## Limites do Android
 

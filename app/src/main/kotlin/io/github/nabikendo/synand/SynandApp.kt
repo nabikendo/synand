@@ -43,6 +43,7 @@ class Graph(private val app: Application) {
     val identity = loadIdentity(File(app.noBackupFilesDir, "identity"))
     val peers = PeerStore(app)
     val preferences = Preferences(app)
+    val updater = Updater(app)
     val pairingTokens = PairingTokens({ System.currentTimeMillis() })
     val justPaired = MutableSharedFlow<Peer>(extraBufferCapacity = 1)
     val host = HostController(app)

@@ -197,12 +197,14 @@ fun MainButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
+    enabled: Boolean = true,
 ) {
     val height = ButtonDefaults.MediumContainerHeight
     Button(
         onClick,
         ButtonDefaults.shapesFor(height),
         modifier.heightIn(min = height),
+        enabled = enabled,
         colors = colors,
         contentPadding = ButtonDefaults.contentPaddingFor(height),
     ) { Text(stringResource(label), style = MaterialTheme.typography.titleMediumEmphasized, textAlign = TextAlign.Center) }

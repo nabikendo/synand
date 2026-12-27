@@ -52,12 +52,18 @@ fun rememberBackdrop(): Backdrop {
     return remember(layer) { Backdrop(layer) }
 }
 
-/** Marca o conteúdo que o vidro deixa ver. As barras precisam ficar fora dele. */
+/**
+ * Marca o conteúdo que o vidro deixa ver. As barras precisam ficar fora dele.
+ *
+ * O conteúdo é desenhado direto na tela e só depois guardado numa camada para as barras
+ * desfocarem. Se a camada falhasse e fosse ela a desenhar a tela, o resultado seria uma tela
+ * preta; assim, no pior caso, só o desfoque das barras fica errado.
+ */
 fun Modifier.behindGlass(backdrop: Backdrop): Modifier = this
     .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
     .drawWithContent {
+        drawContent()
         backdrop.layer.record { this@drawWithContent.drawContent() }
-        drawLayer(backdrop.layer)
     }
 
 /**

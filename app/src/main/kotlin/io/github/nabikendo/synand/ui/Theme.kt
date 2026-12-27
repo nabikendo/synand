@@ -1,6 +1,7 @@
 package io.github.nabikendo.synand.ui
 
 import android.app.UiModeManager
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -38,7 +39,9 @@ fun SynandTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
     val context = LocalContext.current
     val chosen by context.graph.preferences.style.collectAsStateWithLifecycle()
     // Com o contraste aumentado, transparência atrapalha a leitura: fica o estilo opaco.
-    val style = if (rememberHighContrast()) AppStyle.EXPRESSIVE else chosen
+    // No emulador também: sem GPU de verdade, o desfoque do Vidro sai preto e leva segundos
+    // por quadro. A escolha continua guardada e vale nos aparelhos de verdade.
+    val style = if (rememberHighContrast() || isEmulator()) AppStyle.EXPRESSIVE else chosen
     CompositionLocalProvider(LocalStyle provides style) {
         MaterialExpressiveTheme(
             colorScheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
@@ -51,6 +54,20 @@ fun SynandTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
         )
     }
 }
+
+private fun isEmulator(): Boolean =
+    Build.FINGERPRINT.startsWith("generic") ||
+        Build.FINGERPRINT.startsWith("unknown") ||
+        Build.MODEL.contains("google_sdk") ||
+        Build.MODEL.contains("Emulator") ||
+        Build.MODEL.contains("Android SDK built for") ||
+        Build.MANUFACTURER.contains("Genymotion") ||
+        (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic")) ||
+        Build.PRODUCT in setOf(
+            "google_sdk", "sdk", "sdk_x86", "sdk_gphone64_arm64", "sdk_gphone64_x86_64",
+            "vbox86p", "emulator", "simulator",
+        ) ||
+        Build.HARDWARE in setOf("goldfish", "ranchu")
 
 @Composable
 private fun rememberHighContrast(): Boolean {

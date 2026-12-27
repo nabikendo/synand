@@ -363,9 +363,72 @@ class MirrorTest {
         Device.screenshot("configuracoes-expressivo")
         Device.tap("Vidro")
         assertEquals(AppStyle.GLASS, graph.preferences.style.value)
-        Device.screenshot("configuracoes-vidro")
+        // No emulador o Vidro cai para o estilo opaco; em nenhum caso a tela pode ficar preta.
+        assertNotBlack(Device.screenshot("configuracoes-vidro"), "configurações no Vidro")
         Device.shell("input keyevent KEYCODE_BACK")
         Device.waitFor("tela inicial") { Unit.takeIf { Device.isShowing("Meus aparelhos") } }
+        Thread.sleep(1_000)
+        assertNotBlack(Device.screenshot("inicio-vidro"), "tela inicial no Vidro")
         pattern = Pattern.show(control)
+    }
+
+    /** Quase tudo preto é o sintoma do desfoque sem GPU; tema escuro de verdade não é preto puro. */
+    private fun assertNotBlack(bitmap: Bitmap, what: String) {
+        var sampled = 0
+        var black = 0
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                sampled++
+                if (android.graphics.Color.red(pixel) < 12 &&
+                    android.graphics.Color.green(pixel) < 12 &&
+                    android.graphics.Color.blue(pixel) < 12
+                ) {
+                    black++
+                }
+                x += 16
+            }
+            y += 16
+        }
+        assertTrue("$what ficou preta: $black de $sampled pontos", black < sampled * 9 / 10)
+    }
+
+    @Test
+    fun atualizacaoOfereceAtualizarOuMaisTardeSemInstalarSozinha() {
+        Pattern.hide(control, pattern)
+        // Semeia uma oferta guardada, como se a consulta ao GitHub já tivesse acontecido.
+        val prefs = Device.context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
+        prefs.edit()
+            .putLong("last_check", System.currentTimeMillis())
+            .putString("cached_version", "99.0.0")
+            .putString("cached_notes", "Synand 99.0.0\n\nVersão de teste.")
+            .putString(
+                "cached_url",
+                "https://github.com/nabikendo/synand/releases/download/v99.0.0/Synand-99.0.0.apk",
+            )
+            .putLong("cached_size", 123)
+            .remove("dismissed_version")
+            .commit()
+        try {
+            Device.onMain { graph.updater.check() }
+            openApp()
+            Device.waitFor("cartão de atualização") {
+                Unit.takeIf { Device.isShowing("Synand 99.0.0 disponível") }
+            }
+            Device.screenshot("atualizacao-disponivel")
+            Device.tap("Mais tarde")
+            Device.waitFor("cartão some") {
+                Unit.takeIf { !Device.isShowing("Synand 99.0.0 disponível") }
+            }
+            assertTrue(
+                "o Mais tarde deveria ficar guardado",
+                prefs.getString("dismissed_version", null) == "99.0.0",
+            )
+        } finally {
+            prefs.edit().clear().commit()
+            pattern = Pattern.show(control)
+        }
     }
 }

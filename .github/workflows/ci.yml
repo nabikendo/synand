@@ -23,6 +23,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Sem isto, PRs baixam tudo de novo a cada rodada e esbarram no limite do Maven Central.
+          cache-read-only: false
       - run: ./gradlew :core:test :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v5
         with:
@@ -41,6 +44,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Sem isto, PRs baixam tudo de novo a cada rodada e esbarram no limite do Maven Central.
+          cache-read-only: false
       - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Ligar o emulador
         run: .github/scripts/start-emulator.sh

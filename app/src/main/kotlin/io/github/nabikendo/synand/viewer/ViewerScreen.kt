@@ -606,6 +606,14 @@ private fun MorePanel(
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly, R.string.watch_only_help)
+            if (state.canTouch) {
+                PanelAction(R.drawable.ic_swap, R.string.invert) { model.invert() }
+                PanelAction(R.drawable.ic_notifications, R.string.notifications) {
+                    model.press(RemoteButton.NOTIFICATIONS)
+                    onDone()
+                }
+                PanelAction(R.drawable.ic_lock, R.string.lock_and_leave, model::lockAndDisconnect)
+            }
             PanelSwitch(R.drawable.ic_zoom, R.string.zoom, ViewerToggles.zoomMode, { ViewerToggles.setZoomMode(it) }, R.string.zoom_help)
             PanelSwitch(
                 R.drawable.ic_touch, R.string.touchpad,
@@ -689,14 +697,6 @@ private fun MorePanel(
             }
             PanelAction(R.drawable.ic_clipboard, R.string.clipboard_ask) {
                 model.currentLink()?.let(graph.inbox::requestClipboard)
-            }
-            if (state.canTouch) {
-                PanelAction(R.drawable.ic_swap, R.string.invert) { model.invert() }
-                PanelAction(R.drawable.ic_notifications, R.string.notifications) {
-                    model.press(RemoteButton.NOTIFICATIONS)
-                    onDone()
-                }
-                PanelAction(R.drawable.ic_lock, R.string.lock_and_leave, model::lockAndDisconnect)
             }
         }
     }

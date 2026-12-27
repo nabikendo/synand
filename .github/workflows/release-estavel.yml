@@ -1,0 +1,94 @@
+# Publicar = juntar na main uma versão nova em release/versao.txt, com o texto dela em release/NOTAS.md.
+name: Release estável
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - release/**
+      - .github/workflows/release-estavel.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: synand-release-estavel
+  cancel-in-progress: false
+
+jobs:
+  versao:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      numero: ${{ steps.versao.outputs.numero }}
+      publicar: ${{ steps.versao.outputs.publicar }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ver se há versão a publicar
+        id: versao
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versao=$(tr -d '[:space:]' < release/versao.txt)
+          [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versão inválida em release/versao.txt."; exit 1; }
+          echo "numero=$versao" >> "$GITHUB_OUTPUT"
+          apks=$(gh release view "v$versao" --json assets --jq '[.assets[].name | select(endswith(".apk"))] | length' || echo 0)
+          if [ "$apks" != 0 ]; then
+            echo "A versão $versao já foi publicada com o APK. Nada a fazer."
+            exit 0
+          fi
+          [ "$(head -1 release/NOTAS.md)" = "Synand $versao" ] || { echo "::error::A primeira linha de release/NOTAS.md deve ser \"Synand $versao\"."; exit 1; }
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+      - name: Conferir a chave de assinatura
+        if: steps.versao.outputs.publicar == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: .github/scripts/signing-key.sh "$RUNNER_TEMP/synand.jks"
+
+  testes:
+    needs: versao
+    if: needs.versao.outputs.publicar == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: [versao, testes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSAO: ${{ needs.versao.outputs.numero }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Restaurar a chave de assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: .github/scripts/signing-key.sh "$RUNNER_TEMP/synand.jks"
+      - name: Gerar o APK assinado
+        env:
+          SYNAND_KEYSTORE: ${{ runner.temp }}/synand.jks
+          SYNAND_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "Synand-$VERSAO.apk"
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          texto=(--title "Synand $VERSAO" --notes-file release/NOTAS.md --latest)
+          if gh release view "v$VERSAO" > /dev/null 2>&1; then
+            # A página já existe, mas sem o APK.
+            gh release upload "v$VERSAO" "Synand-$VERSAO.apk"
+            gh release edit "v$VERSAO" "${texto[@]}"
+          else
+            gh release create "v$VERSAO" "Synand-$VERSAO.apk" --target "$GITHUB_SHA" "${texto[@]}"
+          fi

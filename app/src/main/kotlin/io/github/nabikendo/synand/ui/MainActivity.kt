@@ -5,6 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,7 +22,7 @@ import androidx.compose.runtime.setValue
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 
-private enum class Page { HOME, SHOW_CODE, SCAN }
+private enum class Screen { HOME, SHOW_CODE, SCAN, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,21 +30,39 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SynandTheme {
-                var page by rememberSaveable { mutableStateOf(Page.HOME) }
+                var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
                 val snackbar = remember { SnackbarHostState() }
-                val goHome = { page = Page.HOME }
+                val goHome = { screen = Screen.HOME }
 
                 LaunchedEffect(Unit) {
                     graph.justPaired.collect { peer ->
-                        page = Page.HOME
+                        screen = Screen.HOME
                         snackbar.showSnackbar(getString(R.string.paired_with, peer.name))
                     }
                 }
-                BackHandler(enabled = page != Page.HOME, onBack = goHome)
-                when (page) {
-                    Page.HOME -> HomeScreen(snackbar, onShowCode = { page = Page.SHOW_CODE }, onScan = { page = Page.SCAN })
-                    Page.SHOW_CODE -> ShowCodeScreen(goHome)
-                    Page.SCAN -> ScanScreen(goHome)
+                BackHandler(enabled = screen != Screen.HOME, onBack = goHome)
+                val motion = MaterialTheme.motionScheme
+                AnimatedContent(
+                    screen,
+                    transitionSpec = {
+                        // Avançar vem da direita; voltar devolve para lá.
+                        val side = if (targetState == Screen.HOME) -1 else 1
+                        slideInHorizontally(motion.defaultSpatialSpec()) { it / 4 * side } + fadeIn(motion.defaultEffectsSpec()) togetherWith
+                            slideOutHorizontally(motion.fastSpatialSpec()) { -it / 4 * side } + fadeOut(motion.fastEffectsSpec())
+                    },
+                    label = "tela",
+                ) { current ->
+                    when (current) {
+                        Screen.HOME -> HomeScreen(
+                            snackbar,
+                            onShowCode = { screen = Screen.SHOW_CODE },
+                            onScan = { screen = Screen.SCAN },
+                            onSettings = { screen = Screen.SETTINGS },
+                        )
+                        Screen.SHOW_CODE -> ShowCodeScreen(goHome)
+                        Screen.SCAN -> ScanScreen(goHome)
+                        Screen.SETTINGS -> SettingsScreen(goHome)
+                    }
                 }
             }
         }
@@ -47,6 +72,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         graph.discovery.startSearch()
+        // No máximo a cada 12 horas; se houver versão nova, o cartão aparece na tela inicial.
+        graph.updater.check()
     }
 
     override fun onStop() {

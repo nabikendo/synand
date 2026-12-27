@@ -15,7 +15,6 @@ import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,12 +24,10 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -97,7 +94,7 @@ fun ShowCodeScreen(onBack: () -> Unit) {
             Image(
                 remember(code) { qrBitmap(code).asImageBitmap() },
                 stringResource(R.string.qr_code),
-                Modifier.sizeIn(maxWidth = 320.dp, maxHeight = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large),
+                Modifier.sizeIn(maxWidth = 320.dp, maxHeight = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.extraLargeIncreased),
                 filterQuality = FilterQuality.None,
             )
         }
@@ -112,6 +109,7 @@ private fun qrBitmap(text: String): Bitmap {
     return Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ScanScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -131,8 +129,8 @@ fun ScanScreen(onBack: () -> Unit) {
     }
     PairingPage(R.string.scan_code, message, onBack) {
         when {
-            problem != null -> Button({ problem = null }) { Text(stringResource(R.string.retry)) }
-            pairing -> CircularProgressIndicator()
+            problem != null -> MainButton(R.string.retry, { problem = null })
+            pairing -> ContainedLoadingIndicator()
             allowed -> CodeCamera { code ->
                 pairing = true
                 scope.launch {
@@ -140,7 +138,7 @@ fun ScanScreen(onBack: () -> Unit) {
                     pairing = false
                 }
             }
-            else -> Button({ ask.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.allow)) }
+            else -> MainButton(R.string.allow, { ask.launch(Manifest.permission.CAMERA) })
         }
     }
 }
@@ -177,7 +175,7 @@ private fun CodeCamera(onCode: (PairingCode) -> Unit) {
     }
     AndroidView(
         { PreviewView(it).apply { this.controller = controller } },
-        Modifier.sizeIn(maxWidth = 360.dp, maxHeight = 360.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large),
+        Modifier.sizeIn(maxWidth = 360.dp, maxHeight = 360.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.extraLargeIncreased),
     )
 }
 
@@ -218,18 +216,19 @@ private fun readCode(image: ImageProxy): PairingCode? {
 
 @Composable
 private fun PairingPage(title: Int, message: Int, onBack: () -> Unit, content: @Composable () -> Unit) {
-    Scaffold { insets ->
-        Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier.widthIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(stringResource(title), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(message), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                content()
-                TextButton(onBack) { Text(stringResource(R.string.back)) }
-            }
+    Page(stringResource(title), onBack = onBack) { padding ->
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
+            verticalArrangement = Arrangement.spacedBy(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                stringResource(message),
+                Modifier.widthIn(max = 480.dp).padding(horizontal = 8.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+            content()
         }
     }
 }

@@ -1,9 +1,11 @@
 package io.github.nabikendo.synand
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.util.Log
 import android.view.MotionEvent
 import android.view.PixelCopy
@@ -21,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import synand.core.DeviceInfo
 import synand.core.EndReason
 import synand.core.Endpoint
 import synand.core.Identity
@@ -60,6 +63,7 @@ class MirrorTest {
     @After
     fun cleanUp() {
         links.forEach(Link::close)
+        graph.preferences.setStyle(AppStyle.EXPRESSIVE)
         graph.peers.all.value.forEach { graph.peers.remove(it.fingerprint) }
         Device.waitFor("fim da sessão") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
         Device.automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
@@ -67,7 +71,7 @@ class MirrorTest {
     }
 
     private fun startMirror(): Pair<Link, Inbox> {
-        val phone = LinkClient(Identity.generate(), { "Celular de teste" })
+        val phone = LinkClient(Identity.generate(), { DeviceInfo("Celular de teste", isTablet = false) })
         val link = phone.connect(
             listOf(Endpoint("127.0.0.1", graph.server.port)), graph.identity.fingerprint, 1, graph.pairingTokens.issue(),
         )
@@ -236,9 +240,22 @@ class MirrorTest {
         Log.i("SynandTest", "BRILHO DEPOIS\n" + brightness())
     }
 
-    /** Usa o vídeo gravado do lado espelhado para alimentar um "tablet" falso e testa a tela de quem controla. */
     @Test
-    fun telaDeControleMostraAImagemEEnviaOsToques() {
+    fun bloquearApagaATela() {
+        val (link, inbox) = startMirror()
+        inbox.next<Message.VideoFrame>()
+        val power = Device.context.getSystemService(PowerManager::class.java)
+        assertTrue("a tela deveria estar acesa", power.isInteractive)
+        link.send(Message.Lock)
+        Device.waitFor("tela apagada") { Unit.takeIf { !power.isInteractive } }
+    }
+
+    /** Tela de quem controla, ligada a um "tablet" falso que transmite o vídeo gravado do lado espelhado. */
+    private class Viewer(val link: Link, val inbox: Inbox, val picture: Rect) {
+        fun tapPicture() = Device.shell("input tap ${picture.left + picture.width() / 4} ${picture.top + picture.height() / 4}")
+    }
+
+    private fun withViewer(shots: String, watchOnly: Boolean = false, block: Viewer.() -> Unit) {
         val (recording, recorded) = startMirror()
         val config = recorded.next<Message.VideoConfig>()
         val frames = recorded.nextFrames()
@@ -254,7 +271,7 @@ class MirrorTest {
             override fun redeemToken(token: ByteArray) = false
             override fun onAccepted(peer: Peer, justPaired: Boolean) = Unit
         }
-        val server = LinkServer(identity, { "Tablet de teste" }, trustAll, 0) { link ->
+        val server = LinkServer(identity, { DeviceInfo("Tablet de teste", isTablet = true) }, trustAll, 0) { link ->
             link.start(inbox)
             accepted += link
         }
@@ -262,17 +279,18 @@ class MirrorTest {
         graph.peers.save(Peer(identity.fingerprint, "Tablet de teste", "127.0.0.1", server.port))
         graph.peers.all.value.forEach { if (it.fingerprint != identity.fingerprint) graph.peers.remove(it.fingerprint) }
         openApp()
-        Device.screenshot("1-inicio")
+        Device.screenshot("$shots-1-inicio")
 
         Device.context.startActivity(
-            ViewerActivity.intent(Device.context, identity.fingerprint).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            ViewerActivity.intent(Device.context, identity.fingerprint, watchOnly)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         val link = accepted.poll(15, TimeUnit.SECONDS) ?: throw AssertionError("a tela de controle não conectou")
         links += link
         inbox.next<Message.StartMirror>()
         link.send(Message.HostState(awaitingConsent = true, controlEnabled = true))
         Thread.sleep(1_000)
-        Device.screenshot("2-aguardando-confirmacao")
+        Device.screenshot("$shots-2-aguardando-confirmacao")
 
         link.send(config)
         inbox.next<Message.RequestKeyFrame>()
@@ -285,14 +303,25 @@ class MirrorTest {
         var problem: String? = null
         try {
             Device.waitFor("imagem na tela de controle", timeoutMs = 10_000) {
-                problem = Pattern.mismatch(Device.screenshot("3-controlando"), left, top, width, height)
+                problem = Pattern.mismatch(Device.screenshot("$shots-3-controlando"), left, top, width, height)
                 Unit.takeIf { problem == null }
             }
         } catch (e: AssertionError) {
             throw AssertionError("${e.message} ($problem)")
         }
 
-        Device.shell("input tap ${left + width / 4} ${top + height / 4}")
+        Viewer(link, inbox, Rect(left, top, left + width, top + height)).block()
+
+        Device.waitFor("sair da tela de controle") { Unit.takeIf { !graph.viewing.value } }
+        assertTrue("o tipo do aparelho deveria vir da conexão", graph.peers.find(identity.fingerprint)!!.isTablet)
+        graph.peers.remove(identity.fingerprint)
+        server.close()
+        pattern = Pattern.show(control)
+    }
+
+    @Test
+    fun telaDeControleMostraAImagemEEnviaOsToques() = withViewer("expressivo") {
+        tapPicture()
         val down = inbox.next<Message.Touch> { it.action == TouchAction.DOWN }
         assertTrue("toque enviado em ${down.x}, ${down.y}", abs(down.x - 16384) < 400 && abs(down.y - 16384) < 400)
         inbox.next<Message.Touch> { it.action == TouchAction.UP }
@@ -301,11 +330,105 @@ class MirrorTest {
 
         link.end(EndReason.SCREEN_CAPTURE_STOPPED)
         Thread.sleep(1_000)
-        Device.screenshot("4-encerrado")
+        Device.screenshot("expressivo-4-encerrado")
         Device.shell("input keyevent KEYCODE_BACK")
-        Device.waitFor("sair da tela de controle") { Unit.takeIf { !graph.viewing.value } }
-        graph.peers.remove(identity.fingerprint)
-        server.close()
+    }
+
+    @Test
+    fun soVerSeguraOsToquesAteAPessoaVoltarATocar() {
+        graph.preferences.setStyle(AppStyle.GLASS)
+        withViewer("vidro", watchOnly = true) {
+            tapPicture()
+            Thread.sleep(1_000)
+            val leaked = inbox.messages.filter { it is Message.Touch && it.action == TouchAction.DOWN }
+            assertTrue("nenhum toque deveria chegar: $leaked", leaked.isEmpty())
+
+            Device.tap("Voltar a tocar")
+            tapPicture()
+            inbox.next<Message.Touch> { it.action == TouchAction.DOWN }
+
+            Device.tap("Mais opções")
+            Device.screenshot("vidro-4-mais")
+            Device.tap("Bloquear e sair")
+            inbox.next<Message.Lock>()
+            assertEquals(EndReason.FINISHED, inbox.next<Message.End>().reason)
+        }
+    }
+
+    @Test
+    fun trocarDeAparenciaValeNaHora() {
+        Pattern.hide(control, pattern)
+        openApp()
+        Device.tap("Configurações")
+        Device.screenshot("configuracoes-expressivo")
+        Device.tap("Vidro")
+        assertEquals(AppStyle.GLASS, graph.preferences.style.value)
+        // No emulador o Vidro cai para o estilo opaco; em nenhum caso a tela pode ficar preta.
+        assertNotBlack(Device.screenshot("configuracoes-vidro"), "configurações no Vidro")
+        Device.shell("input keyevent KEYCODE_BACK")
+        Device.waitFor("tela inicial") { Unit.takeIf { Device.isShowing("Meus aparelhos") } }
+        Thread.sleep(1_000)
+        assertNotBlack(Device.screenshot("inicio-vidro"), "tela inicial no Vidro")
         pattern = Pattern.show(control)
+    }
+
+    /** Quase tudo preto é o sintoma do desfoque sem GPU; tema escuro de verdade não é preto puro. */
+    private fun assertNotBlack(bitmap: Bitmap, what: String) {
+        var sampled = 0
+        var black = 0
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                sampled++
+                if (android.graphics.Color.red(pixel) < 12 &&
+                    android.graphics.Color.green(pixel) < 12 &&
+                    android.graphics.Color.blue(pixel) < 12
+                ) {
+                    black++
+                }
+                x += 16
+            }
+            y += 16
+        }
+        assertTrue("$what ficou preta: $black de $sampled pontos", black < sampled * 9 / 10)
+    }
+
+    @Test
+    fun atualizacaoOfereceAtualizarOuMaisTardeSemInstalarSozinha() {
+        Pattern.hide(control, pattern)
+        // Semeia uma oferta guardada, como se a consulta ao GitHub já tivesse acontecido.
+        val prefs = Device.context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
+        prefs.edit()
+            .putLong("last_check", System.currentTimeMillis())
+            .putString("cached_version", "99.0.0")
+            .putString("cached_notes", "Synand 99.0.0\n\nVersão de teste.")
+            .putString(
+                "cached_url",
+                "https://github.com/nabikendo/synand/releases/download/v99.0.0/Synand-99.0.0.apk",
+            )
+            .putLong("cached_size", 123)
+            .remove("dismissed_version")
+            .commit()
+        try {
+            Device.onMain { graph.updater.check() }
+            openApp()
+            Device.waitFor("cartão de atualização") {
+                Unit.takeIf { Device.isShowing("Synand 99.0.0 disponível") }
+            }
+            Device.screenshot("atualizacao-disponivel")
+            Device.tap("Mais tarde")
+            Device.waitFor("cartão some") {
+                Unit.takeIf { !Device.isShowing("Synand 99.0.0 disponível") }
+            }
+            assertTrue(
+                "o Mais tarde deveria ficar guardado",
+                prefs.getString("dismissed_version", null) == "99.0.0",
+            )
+        } finally {
+            prefs.edit().clear().commit()
+            pattern = Pattern.show(control)
+        }
     }
 }

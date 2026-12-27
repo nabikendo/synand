@@ -4,6 +4,7 @@ import android.app.Application
 import android.view.MotionEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.graph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,10 +36,15 @@ sealed interface ViewerPhase {
 
 data class ViewerState(
     val peerName: String = "",
+    val peerIsTablet: Boolean = false,
     val phase: ViewerPhase = ViewerPhase.Connecting,
     val controlEnabled: Boolean = false,
     val dimmed: Boolean = false,
-)
+    /** A pessoa escolheu só assistir, para não tocar em nada sem querer. */
+    val watchOnly: Boolean = false,
+) {
+    val canTouch get() = controlEnabled && !watchOnly
+}
 
 /** Lado de quem vê e controla. Sobrevive a rotações da tela; termina quando a tela é fechada. */
 class ViewerModel(app: Application) : AndroidViewModel(app) {
@@ -55,7 +61,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     private var link: Link? = null
     private var attempt = 0
 
-    fun connect(fingerprint: String, screen: Size) {
+    fun connect(fingerprint: String, screen: Size, watchOnly: Boolean) {
         val peer = graph.peers.find(fingerprint)
         if (peer == null) {
             status.update { it.copy(phase = ViewerPhase.Ended(Ending.NOT_PAIRED)) }
@@ -63,16 +69,21 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         }
         graph.host.stop()
         graph.viewing.value = true
-        status.value = ViewerState(peerName = peer.name)
+        status.value = ViewerState(peer.name, peer.isTablet, watchOnly = watchOnly)
         link = null
         val thisAttempt = ++attempt
         val endpoints = listOfNotNull(graph.discovery.endpointOf(fingerprint), Endpoint(peer.host, peer.port)).distinct()
         viewModelScope.launch {
             try {
-                val opened = withContext(Dispatchers.IO) {
-                    val candidate = graph.client.connect(endpoints, fingerprint, graph.server.port)
-                    // A pessoa pode ter desistido enquanto a conexão era aberta.
-                    if (isActive) candidate else candidate.close().let { null }
+                val opened = try {
+                    open(endpoints, fingerprint)
+                } catch (denied: DeniedException) {
+                    throw denied
+                } catch (e: IOException) {
+                    // O roteador pode ter trocado o endereço desde a última vez.
+                    val fresh = graph.discovery.search(fingerprint)
+                    if (fresh == null || fresh in endpoints || thisAttempt != attempt) throw e
+                    open(listOf(fresh), fingerprint)
                 }
                 if (opened == null || thisAttempt != attempt) {
                     opened?.close()
@@ -81,13 +92,30 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 graph.peers.save(opened.peer)
                 link = opened
                 opened.start(Listener(opened))
-                opened.send(Message.StartMirror(maxOf(screen.width, screen.height), minOf(screen.width, screen.height)))
+                val size = pictureSize(screen)
+                opened.send(Message.StartMirror(size.width, size.height))
             } catch (denied: DeniedException) {
                 val ending = if (denied.reason == DenyReason.NOT_PAIRED) Ending.NOT_PAIRED else Ending.INCOMPATIBLE_VERSION
                 if (thisAttempt == attempt) end(ending)
             } catch (_: IOException) {
                 if (thisAttempt == attempt) end(Ending.UNREACHABLE)
             }
+        }
+    }
+
+    private suspend fun open(endpoints: List<Endpoint>, fingerprint: String): Link? = withContext(Dispatchers.IO) {
+        val candidate = graph.client.connect(endpoints, fingerprint, graph.server.port)
+        // A pessoa pode ter desistido enquanto a conexão era aberta.
+        if (isActive) candidate else candidate.close().let { null }
+    }
+
+    /** Maior imagem que interessa receber, sempre com o lado comprido na largura. */
+    private fun pictureSize(screen: Size): Size {
+        val long = maxOf(screen.width, screen.height)
+        val short = minOf(screen.width, screen.height)
+        return when (graph.preferences.quality.value) {
+            PictureQuality.SHARP -> Size(long, short)
+            PictureQuality.LIGHT -> Size(minOf(long, 1280), minOf(short, 720))
         }
     }
 
@@ -103,7 +131,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             ),
         )
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> send(TouchAction.DOWN, event.actionIndex)
+            // Sem o "encostar", o outro lado ignora o resto. O "soltar" passa sempre, para nenhum dedo ficar preso.
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                if (!status.value.watchOnly) send(TouchAction.DOWN, event.actionIndex)
             MotionEvent.ACTION_MOVE -> repeat(event.pointerCount) { send(TouchAction.MOVE, it) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> send(TouchAction.UP, event.actionIndex)
             MotionEvent.ACTION_CANCEL -> repeat(event.pointerCount) { send(TouchAction.UP, it) }
@@ -118,6 +148,14 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         val on = !status.value.dimmed
         link?.send(Message.Dim(on))
         status.update { it.copy(dimmed = on) }
+    }
+
+    fun setWatchOnly(on: Boolean) = status.update { it.copy(watchOnly = on) }
+
+    /** Encerra deixando o outro aparelho bloqueado, como quem aperta o botão lateral dele. */
+    fun lockAndDisconnect() {
+        link?.send(Message.Lock)
+        disconnect()
     }
 
     fun disconnect() {

@@ -5,7 +5,10 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import synand.core.Endpoint
 import java.net.Inet4Address
 
@@ -20,6 +23,7 @@ class Discovery(context: Context, fingerprint: String) {
     private val found = MutableStateFlow<Map<String, Endpoint>>(emptyMap())
     private val watchers = mutableMapOf<String, NsdManager.ServiceInfoCallback>()
     private var search: NsdManager.DiscoveryListener? = null
+    private var searchers = 0
 
     /** Endereços visíveis agora, por nome de serviço. Só é atualizado durante a busca. */
     val visible: StateFlow<Map<String, Endpoint>> = found
@@ -40,8 +44,19 @@ class Discovery(context: Context, fingerprint: String) {
         })
     }
 
-    /** Chamar na thread principal, assim como [stopSearch]. */
+    /** Procura um aparelho por alguns segundos, para quando o último endereço conhecido não responde. Thread principal. */
+    suspend fun search(fingerprint: String): Endpoint? {
+        startSearch()
+        return try {
+            withTimeoutOrNull(SEARCH_MS) { found.mapNotNull { it[serviceName(fingerprint)] }.first() }
+        } finally {
+            stopSearch()
+        }
+    }
+
+    /** Chamar na thread principal, assim como [stopSearch]. Cada início precisa do seu fim. */
     fun startSearch() {
+        searchers++
         if (search != null) return
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(info: NsdServiceInfo) {
@@ -62,6 +77,7 @@ class Discovery(context: Context, fingerprint: String) {
     }
 
     fun stopSearch() {
+        if (--searchers > 0) return
         search?.let(nsd::stopServiceDiscovery)
         search = null
         watchers.keys.toList().forEach(::unwatch)
@@ -94,6 +110,7 @@ class Discovery(context: Context, fingerprint: String) {
 
     companion object {
         private const val TYPE = "_synand._tcp"
+        private const val SEARCH_MS = 4_000L
         fun serviceName(fingerprint: String) = "synand-" + fingerprint.take(12)
     }
 }

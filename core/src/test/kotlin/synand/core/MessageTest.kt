@@ -26,6 +26,7 @@ class MessageTest {
             Message.Touch(TouchAction.MOVE, 9, 65535, 0, 123_456_789_012L),
             Message.Press(RemoteButton.RECENTS),
             Message.Dim(true),
+            Message.Lock,
             Message.End(EndReason.SCREEN_CAPTURE_STOPPED),
             Message.KeepAlive,
         )
@@ -44,6 +45,16 @@ class MessageTest {
         assertEquals(42L, frame.ptsUs)
         assertTrue(frame.key)
         assertArrayEquals(data, frame.data)
+    }
+
+    @Test
+    fun `apresentacao da versao 0_1_0 continua valendo`() {
+        val hello = decode(packet(1, 0, 1, 0, 2, 'O'.code, 'i'.code, 0x12, 0x34, 0, 1, 9)) as Message.Hello
+        assertEquals(DeviceInfo("Oi", isTablet = false), hello.device)
+        assertEquals(0x1234, hello.listenPort)
+        assertArrayEquals(byteArrayOf(9), hello.token)
+        val welcome = decode(packet(2, 0, 2, 'O'.code, 'i'.code)) as Message.Welcome
+        assertEquals(DeviceInfo("Oi", isTablet = false), welcome.device)
     }
 
     @Test

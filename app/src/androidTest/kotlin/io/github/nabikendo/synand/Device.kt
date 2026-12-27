@@ -7,12 +7,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.nabikendo.synand.host.ControlService
 import synand.core.Link
@@ -67,6 +69,23 @@ object Device {
     }
 
     fun onMain(action: () -> Unit) = instrumentation.runOnMainSync(action)
+
+    /** Toca no controle com este texto ou descrição, como uma pessoa faria. */
+    fun tap(label: String) {
+        val bounds = waitFor("\"$label\" na tela") {
+            automation.rootInActiveWindow?.let { find(it, label) }?.let { node -> Rect().also(node::getBoundsInScreen) }
+        }
+        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
+        // Espera a animação assentar, para o próximo toque não cair num controle em movimento.
+        Thread.sleep(1_000)
+    }
+
+    fun isShowing(label: String) = automation.rootInActiveWindow?.let { find(it, label) } != null
+
+    private fun find(node: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
+        if (node.text?.toString() == label || node.contentDescription?.toString() == label) return node
+        return (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let { find(it, label) } }
+    }
 
     fun screenshot(name: String): Bitmap {
         val bitmap = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)

@@ -75,6 +75,10 @@ class ControlService : AccessibilityService() {
         )
     }
 
+    fun lock() {
+        performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+    }
+
     /** Baixa o brilho com uma janela invisível de 1 pixel, sem mexer na configuração do aparelho. Thread principal. */
     fun dim(on: Boolean) {
         val windows = getSystemService(WindowManager::class.java)

@@ -13,6 +13,12 @@ As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/P
 3. No aparelho que será controlado, ligue **Toques à distância** (Acessibilidade).
 4. No outro, toque em **Ver e controlar** e confirme a captura na tela do aparelho espelhado.
 
+Para só assistir, sem risco de tocar em nada, use **Só ver** no menu do aparelho. Segurar o ícone do Synand na tela inicial
+mostra os aparelhos pareados. Em **Configurações** ficam a aparência (Expressivo ou Vidro) e a qualidade da imagem.
+
+Quando sair versão nova, o próprio app avisa na tela inicial e atualiza por ali, depois de conferir a assinatura. Na
+primeira vez, o Android pede para autorizar o Synand a instalar apps. Atualize os dois aparelhos.
+
 ### Instalar num Samsung com Android 17
 
 - Desligue o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).

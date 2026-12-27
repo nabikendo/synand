@@ -11,8 +11,8 @@ const val PROTOCOL_VERSION = 1
 /** Mensagens trocadas depois que a conexão criptografada está de pé. */
 sealed interface Message {
     /** Primeira mensagem de quem conecta. [token] só vai no pareamento. */
-    class Hello(val version: Int, val name: String, val listenPort: Int, val token: ByteArray?) : Message
-    class Welcome(val name: String) : Message
+    class Hello(val version: Int, val device: DeviceInfo, val listenPort: Int, val token: ByteArray?) : Message
+    class Welcome(val device: DeviceInfo) : Message
     data class Denied(val reason: DenyReason) : Message
 
     /** Quem vai assistir pede a tela, informando o tamanho útil da própria tela. */
@@ -26,12 +26,18 @@ sealed interface Message {
     data class Touch(val action: TouchAction, val pointer: Int, val x: Int, val y: Int, val timeMs: Long) : Message
     data class Press(val button: RemoteButton) : Message
     data class Dim(val on: Boolean) : Message
+
+    /** Apaga e bloqueia a tela espelhada. */
+    data object Lock : Message
     data class End(val reason: EndReason) : Message
     data object KeepAlive : Message
 
     /** Tipo que esta versão não conhece; é ignorado para permitir versões diferentes nos dois aparelhos. */
     data class Unknown(val type: Int) : Message
 }
+
+/** Como um aparelho se apresenta ao outro. */
+data class DeviceInfo(val name: String, val isTablet: Boolean)
 
 enum class DenyReason { NOT_PAIRED, INCOMPATIBLE_VERSION }
 enum class EndReason { FINISHED, CONSENT_DENIED, BUSY, SCREEN_CAPTURE_STOPPED, FAILED }
@@ -68,12 +74,13 @@ object Wire {
     private fun writeBody(message: Message, out: DataOutputStream): Int = when (message) {
         is Message.Hello -> {
             out.writeShort(message.version)
-            out.writeUTF(message.name)
+            out.writeUTF(message.device.name)
             out.writeShort(message.listenPort)
             out.writeBlob(message.token ?: ByteArray(0))
+            out.writeBoolean(message.device.isTablet)
             1
         }
-        is Message.Welcome -> { out.writeUTF(message.name); 2 }
+        is Message.Welcome -> { out.writeUTF(message.device.name); out.writeBoolean(message.device.isTablet); 2 }
         is Message.Denied -> { out.writeByte(message.reason.ordinal); 3 }
         is Message.StartMirror -> { out.writeShort(message.maxLong); out.writeShort(message.maxShort); 4 }
         is Message.HostState -> {
@@ -107,17 +114,19 @@ object Wire {
         is Message.Dim -> { out.writeBoolean(message.on); 11 }
         is Message.End -> { out.writeByte(message.reason.ordinal); 12 }
         is Message.KeepAlive -> 13
+        is Message.Lock -> 14
         is Message.Unknown -> throw IllegalArgumentException("Não se envia mensagem desconhecida")
     }
 
     private fun readBody(type: Int, input: DataInputStream, size: Int): Message = when (type) {
-        1 -> Message.Hello(
-            input.readUnsignedShort(),
-            cleanName(input.readUTF()),
-            input.readUnsignedShort(),
-            input.readBlob().takeIf { it.isNotEmpty() },
-        )
-        2 -> Message.Welcome(cleanName(input.readUTF()))
+        1 -> {
+            val version = input.readUnsignedShort()
+            val name = cleanName(input.readUTF())
+            val listenPort = input.readUnsignedShort()
+            val token = input.readBlob().takeIf { it.isNotEmpty() }
+            Message.Hello(version, DeviceInfo(name, input.readTabletFlag()), listenPort, token)
+        }
+        2 -> Message.Welcome(DeviceInfo(cleanName(input.readUTF()), input.readTabletFlag()))
         3 -> Message.Denied(input.readEnum())
         4 -> Message.StartMirror(input.readUnsignedShort(), input.readUnsignedShort())
         5 -> Message.HostState(input.readBoolean(), input.readBoolean())
@@ -143,6 +152,7 @@ object Wire {
         11 -> Message.Dim(input.readBoolean())
         12 -> Message.End(input.readEnum())
         13 -> Message.KeepAlive
+        14 -> Message.Lock
         else -> Message.Unknown(type)
     }
 
@@ -152,6 +162,9 @@ object Wire {
     }
 
     private fun DataInputStream.readBlob() = ByteArray(readUnsignedShort()).also { readFully(it) }
+
+    /** A versão 0.1.0 não envia este campo. */
+    private fun DataInputStream.readTabletFlag() = available() > 0 && readBoolean()
 
     private inline fun <reified T : Enum<T>> DataInputStream.readEnum(): T {
         val index = readUnsignedByte()

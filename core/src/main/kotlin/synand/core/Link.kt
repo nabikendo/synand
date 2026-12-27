@@ -20,7 +20,7 @@ import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509ExtendedTrustManager
 import kotlin.concurrent.thread
 
-class Peer(val fingerprint: String, val name: String, val host: String, val port: Int)
+class Peer(val fingerprint: String, val name: String, val host: String, val port: Int, val isTablet: Boolean = false)
 
 data class Endpoint(val host: String, val port: Int)
 
@@ -117,7 +117,7 @@ class Link internal constructor(
 /** Aceita conexões de aparelhos pareados, ou de quem apresentar a senha do QR Code que está na tela. */
 class LinkServer(
     private val identity: Identity,
-    private val name: () -> String,
+    private val self: () -> DeviceInfo,
     private val trust: TrustPolicy,
     port: Int,
     private val onLink: (Link) -> Unit,
@@ -181,9 +181,10 @@ class LinkServer(
             client.closeQuietly()
             return null
         }
-        val peer = Peer(fingerprint, hello.name, client.inetAddress.hostAddress.orEmpty(), hello.listenPort)
+        val device = hello.device
+        val peer = Peer(fingerprint, device.name, client.inetAddress.hostAddress.orEmpty(), hello.listenPort, device.isTablet)
         trust.onAccepted(peer, justPaired)
-        client.outputStream.write(Wire.encode(Message.Welcome(name())))
+        client.outputStream.write(Wire.encode(Message.Welcome(self())))
         client.outputStream.flush()
         return Link(client, input, peer)
     }
@@ -198,7 +199,7 @@ class LinkServer(
 /** Abre conexões com outros aparelhos. */
 class LinkClient(
     private val identity: Identity,
-    private val name: () -> String,
+    private val self: () -> DeviceInfo,
     private val newSocket: () -> Socket = ::Socket,
 ) {
     /**
@@ -230,11 +231,14 @@ class LinkClient(
             socket.soTimeout = HANDSHAKE_TIMEOUT_MS
             socket.tune()
             socket.startHandshake()
-            socket.outputStream.write(Wire.encode(Message.Hello(PROTOCOL_VERSION, name(), listenPort, token)))
+            socket.outputStream.write(Wire.encode(Message.Hello(PROTOCOL_VERSION, self(), listenPort, token)))
             socket.outputStream.flush()
             val input = DataInputStream(socket.inputStream.buffered(64 * 1024))
             return when (val reply = Wire.read(input, Wire.MAX_HANDSHAKE_BYTES)) {
-                is Message.Welcome -> Link(socket, input, Peer(fingerprint, reply.name, endpoint.host, endpoint.port))
+                is Message.Welcome -> {
+                    val peer = Peer(fingerprint, reply.device.name, endpoint.host, endpoint.port, reply.device.isTablet)
+                    Link(socket, input, peer)
+                }
                 is Message.Denied -> throw DeniedException(reply.reason)
                 else -> throw IOException("Resposta inesperada")
             }

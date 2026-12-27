@@ -25,6 +25,7 @@ class PeerStore(context: Context) {
     private fun store(peers: List<Peer>) {
         val json = JSONArray(peers.map {
             JSONObject().put("fingerprint", it.fingerprint).put("name", it.name).put("host", it.host).put("port", it.port)
+                .put("tablet", it.isTablet)
         })
         prefs.edit { putString("peers", json.toString()) }
         state.value = peers
@@ -34,7 +35,10 @@ class PeerStore(context: Context) {
         val json = JSONArray(prefs.getString("peers", "[]"))
         return List(json.length()) {
             val item = json.getJSONObject(it)
-            Peer(item.getString("fingerprint"), item.getString("name"), item.getString("host"), item.getInt("port"))
+            Peer(
+                item.getString("fingerprint"), item.getString("name"), item.getString("host"), item.getInt("port"),
+                item.optBoolean("tablet"),
+            )
         }
     }
 }

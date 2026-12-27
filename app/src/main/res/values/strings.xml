@@ -5,10 +5,13 @@
     <!-- Início -->
     <string name="this_device">Este aparelho: %1$s</string>
     <string name="my_devices">Meus aparelhos</string>
-    <string name="no_devices">Nenhum aparelho pareado. Abra o Synand nos dois: em um, mostre o código; no outro, leia o código.</string>
+    <string name="no_devices">Abra o Synand nos dois aparelhos. Em um, toque em Mostrar código; no outro, em Ler código.</string>
     <string name="device_available">Disponível no Wi-Fi</string>
     <string name="device_not_found">Não encontrado agora. Abra o Synand nele.</string>
     <string name="see_and_control">Ver e controlar</string>
+    <string name="see_and_control_peer">Ver e controlar %1$s</string>
+    <string name="watch_only">Só ver</string>
+    <string name="more_options">Mais opções</string>
     <string name="unpair">Desparear</string>
     <string name="unpair_title">Desparear %1$s?</string>
     <string name="unpair_body">Ele não poderá mais se conectar a este aparelho. Para voltar a usar, será preciso ler o código de novo.</string>
@@ -24,6 +27,39 @@
     <string name="notifications_off">Avisam quando o outro aparelho pede para ver esta tela com o Synand fechado.</string>
     <string name="allow">Permitir</string>
     <string name="done">Pronto</string>
+
+    <!-- Configurações -->
+    <string name="settings">Configurações</string>
+    <string name="appearance">Aparência</string>
+    <string name="style_expressive">Expressivo</string>
+    <string name="style_expressive_help">Cores cheias e formas do Android</string>
+    <string name="style_glass">Vidro</string>
+    <string name="style_glass_help">Barras translúcidas sobre o conteúdo</string>
+    <string name="picture_quality">Imagem do outro aparelho</string>
+    <string name="quality_sharp">Nítida</string>
+    <string name="quality_sharp_help">Texto bem definido, no tamanho desta tela</string>
+    <string name="quality_light">Leve</string>
+    <string name="quality_light_help">Para quando a imagem travar ou atrasar</string>
+    <string name="version">Synand %1$s</string>
+
+    <!-- Atualização -->
+    <string name="update_title">Atualização</string>
+    <string name="update_available">Synand %1$s disponível</string>
+    <string name="update_explanation">Baixa do GitHub, confere a assinatura e abre o instalador do Android. Os aparelhos pareados e os ajustes ficam como estão. Atualize os dois aparelhos.</string>
+    <string name="update_now">Atualizar</string>
+    <string name="update_later">Mais tarde</string>
+    <string name="update_downloading">Baixando a atualização…</string>
+    <string name="update_check">Procurar atualização</string>
+    <string name="update_checking">Procurando…</string>
+    <string name="update_check_help">O Synand procura versão nova no GitHub no máximo a cada 12 horas. Toque para procurar agora.</string>
+    <string name="update_up_to_date">Você já está na versão mais recente.</string>
+    <string name="update_allow_install">Autorize o Synand a instalar apps e toque em Atualizar de novo.</string>
+    <string name="update_download_failed">Não foi possível baixar a atualização. Confira a internet e tente de novo.</string>
+    <string name="update_integrity_failed">O arquivo baixado não confere com a versão publicada. Nada foi instalado.</string>
+    <string name="update_signature_failed">A assinatura da atualização não é a mesma deste app. Nada foi instalado.</string>
+    <string name="update_rate_limited">O GitHub recusou a consulta agora, por pedidos demais. Tente mais tarde.</string>
+    <string name="update_github_down">O GitHub está fora do ar agora. Tente mais tarde.</string>
+    <string name="update_check_failed">Não foi possível procurar atualização. Confira a internet e tente de novo.</string>
 
     <!-- Pareamento -->
     <string name="show_code">Mostrar código</string>
@@ -46,8 +82,10 @@
     <string name="control_disabled">Você está só vendo. Para tocar, ligue “Toques à distância” no Synand de %1$s.</string>
     <string name="home">Início</string>
     <string name="recents">Recentes</string>
-    <string name="brightness_dim">Escurecer a tela do outro aparelho</string>
-    <string name="brightness_restore">Voltar o brilho do outro aparelho</string>
+    <string name="dim">Escurecer a tela dele</string>
+    <string name="watch_only_help">Seus toques não chegam ao outro aparelho</string>
+    <string name="resume_touch">Voltar a tocar</string>
+    <string name="lock_and_leave">Bloquear e sair</string>
     <string name="disconnect">Desconectar</string>
     <string name="hide_controls">Esconder botões</string>
     <string name="show_controls">Mostrar botões</string>

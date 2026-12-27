@@ -8,8 +8,18 @@ import android.content.Intent
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.Looper
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.statusMessage
+import io.github.nabikendo.synand.viewer.ViewerActivity
+import synand.core.AccessEntry
+import synand.core.PointerAction
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +42,14 @@ class HostController(private val context: Context) {
     private class Session(val link: Link, val request: Message.StartMirror) {
         var encoder: ScreenEncoder? = null
         var projection: MediaProjection? = null
+        var audio: HostAudio? = null
+        var startedAtMs = 0L
+        var recording = false
     }
+
+    /** Quem está vendo esta tela está gravando a sessão. */
+    private val recordingState = MutableStateFlow(false)
+    val recording: StateFlow<Boolean> = recordingState
 
     private val main = Handler(Looper.getMainLooper())
     private val status = MutableStateFlow<State>(State.Idle)
@@ -56,10 +73,12 @@ class HostController(private val context: Context) {
 
     /** Chamado fora da thread principal para cada conexão autenticada. */
     fun accept(link: Link) {
+        link.statusProvider = { statusMessage(context) }
         link.start(object : Link.Listener {
             override fun onMessage(message: Message) {
                 if (message is Message.Touch) {
-                    if (confirmed?.link === link) ControlService.current.value?.touch(message)
+                    // Convidado só vê: toque dele nunca chega à tela.
+                    if (confirmed?.link === link && !link.peer.guest) ControlService.current.value?.touch(message)
                 } else {
                     main.post { handle(link, message) }
                 }
@@ -115,6 +134,8 @@ class HostController(private val context: Context) {
             override fun onStop() = finish(session, EndReason.SCREEN_CAPTURE_STOPPED)
         }, main)
         session.projection = projection
+        session.startedAtMs = System.currentTimeMillis()
+        context.graph.activeLink.value = session.link
         session.encoder = ScreenEncoder(context, projection, session.request, session.link::send) {
             main.post { finish(session, EndReason.FAILED) }
         }
@@ -135,15 +156,81 @@ class HostController(private val context: Context) {
             begin(link, message)
             return
         }
+        // Arquivos e área de transferência andam mesmo sem espelhamento, com confirmação.
+        if (context.graph.inbox.handle(link, message)) return
+        if (message is Message.Ring) {
+            if (!link.peer.guest) ring()
+            return
+        }
         val session = session?.takeIf { it.link === link } ?: return
+        val control = session === confirmed && !link.peer.guest
         when (message) {
             is Message.End -> finish(session, null)
             is Message.RequestKeyFrame -> session.encoder?.refresh()
-            is Message.Press -> if (session === confirmed) ControlService.current.value?.press(message.button)
-            is Message.Dim -> if (session === confirmed) ControlService.current.value?.dim(message.on)
-            is Message.Lock -> if (session === confirmed) ControlService.current.value?.lock()
+            is Message.Press -> if (control) ControlService.current.value?.press(message.button)
+            is Message.Dim -> if (control) ControlService.current.value?.dim(message.on)
+            is Message.DimLevel -> if (control) ControlService.current.value?.dimLevel(message.level)
+            is Message.Lock -> if (control) ControlService.current.value?.lock()
+            is Message.RemoteKey -> if (control) ControlService.current.value?.tvKey(message.key)
+            is Message.Pointer -> if (control) ControlService.current.value?.pointer(message)
+            is Message.Orientation -> if (control) ControlService.current.value?.orientation(message.mode)
+            is Message.TextInput -> if (control) SynandKeyboard.current?.type(message)
+            is Message.Quality -> if (session === confirmed) session.encoder?.setQuality(message)
+            is Message.SetAudio -> if (session === confirmed) setAudio(session, message.enabled)
+            is Message.Recording -> {
+                session.recording = message.on
+                recordingState.value = message.on
+                if (message.on) {
+                    Notifications.showRecording(context, link.peer.displayName)
+                } else {
+                    Notifications.cancelRecording(context)
+                }
+            }
+            is Message.Invert -> if (control) invert(session)
             else -> Unit
         }
+    }
+
+    private fun setAudio(session: Session, enabled: Boolean) {
+        if (!enabled) {
+            session.audio?.stop()
+            session.audio = null
+            session.link.send(Message.AudioState(false, ""))
+            return
+        }
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            session.link.send(Message.AudioState(false, "permission"))
+            Notifications.showAudioPermission(context)
+            return
+        }
+        val projection = session.projection ?: return
+        val audio = HostAudio(projection, session.link::send) { state -> session.link.send(state) }
+        session.audio = audio
+        audio.start()
+    }
+
+    /** Troca quem controla: este aparelho passa a ver o outro, sem parear de novo. */
+    private fun invert(session: Session) {
+        val peer = session.link.peer
+        session.link.send(Message.InvertAccepted)
+        val intent = ViewerActivity.intent(context, peer.fingerprint)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        finish(session, EndReason.FINISHED)
+        // Um respiro para o outro lado fechar a tela dele e voltar a aceitar conexão.
+        main.postDelayed({ context.startActivity(intent) }, 600)
+    }
+
+    /** "Fazer tocar": vibra e toca para a pessoa encontrar o aparelho. */
+    private fun ring() {
+        val vibrator = context.getSystemService(Vibrator::class.java)
+        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 400), -1))
+        runCatching {
+            RingtoneManager.getRingtone(
+                context,
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+            )?.play()
+        }
+        Notifications.showRing(context)
     }
 
     private fun begin(link: Link, request: Message.StartMirror) {
@@ -166,6 +253,18 @@ class HostController(private val context: Context) {
         if (session !== ending) return
         session = null
         confirmed = null
+        if (ending.startedAtMs > 0) {
+            context.graph.accessLog.add(
+                AccessEntry(
+                    ending.link.peer.displayName, ending.startedAtMs, System.currentTimeMillis(),
+                    hosting = true, guest = ending.link.peer.guest,
+                ),
+            )
+        }
+        recordingState.value = false
+        Notifications.cancelRecording(context)
+        if (context.graph.activeLink.value === ending.link) context.graph.activeLink.value = null
+        ending.audio?.stop()
         ending.encoder?.stop()
         ending.projection?.stop()
         ControlService.current.value?.reset()
@@ -176,8 +275,15 @@ class HostController(private val context: Context) {
         status.value = State.Idle
     }
 
-    private fun Session.sendState() =
-        link.send(Message.HostState(awaitingConsent = this !== confirmed, controlEnabled = ControlService.current.value != null))
+    private fun Session.sendState() {
+        link.send(
+            Message.HostState(
+                awaitingConsent = this !== confirmed,
+                controlEnabled = ControlService.current.value != null && !link.peer.guest,
+            ),
+        )
+        link.send(statusMessage(context))
+    }
 
     private fun isAppVisible(): Boolean {
         val info = RunningAppProcessInfo()

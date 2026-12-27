@@ -159,7 +159,7 @@ class Pattern(context: Context) : View(context) {
 }
 
 /** Guarda tudo o que chega por uma conexão. */
-class Inbox : Link.Listener {
+class TestInbox : Link.Listener {
     val messages = LinkedBlockingQueue<Message>()
     val closed = CountDownLatch(1)
 

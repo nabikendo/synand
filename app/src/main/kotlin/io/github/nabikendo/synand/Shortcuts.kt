@@ -13,11 +13,20 @@ fun publishShortcuts(context: Context, peers: List<Peer>) {
     val manager = context.getSystemService(ShortcutManager::class.java)
     manager.dynamicShortcuts = peers.takeLast(manager.maxShortcutCountPerActivity).map { peer ->
         // O nome vem do outro aparelho, e o Android recusa atalho sem texto.
-        val name = peer.name.ifBlank { context.getString(R.string.app_name) }
+        val name = peer.displayName.ifBlank { context.getString(R.string.app_name) }
         ShortcutInfo.Builder(context, peer.fingerprint)
             .setShortLabel(name)
             .setLongLabel(context.getString(R.string.see_and_control_peer, name))
-            .setIcon(Icon.createWithResource(context, if (peer.isTablet) R.mipmap.shortcut_tablet else R.mipmap.shortcut_phone))
+            .setIcon(
+                Icon.createWithResource(
+                    context,
+                    when (peer.kind) {
+                        synand.core.DeviceKind.TV -> R.drawable.ic_tv
+                        synand.core.DeviceKind.TABLET -> R.mipmap.shortcut_tablet
+                        else -> R.mipmap.shortcut_phone
+                    },
+                ),
+            )
             .setIntent(ViewerActivity.intent(context, peer.fingerprint).setAction(Intent.ACTION_VIEW))
             .build()
     }

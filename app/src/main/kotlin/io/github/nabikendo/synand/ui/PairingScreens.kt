@@ -146,6 +146,19 @@ fun ScanScreen(onBack: () -> Unit) {
 /** Devolve null se deu certo, ou a mensagem de erro. */
 private suspend fun pair(graph: Graph, code: PairingCode): Int? = withContext(Dispatchers.IO) {
     if (code.fingerprint == graph.identity.fingerprint) return@withContext R.string.pair_self
+    if (code.guest) {
+        // Convidado não pareia: abre direto a tela de só ver com a senha temporária.
+        val host = code.hosts.firstOrNull() ?: return@withContext R.string.pair_unreachable
+        withContext(Dispatchers.Main) {
+            val context = graph.appContext()
+            context.startActivity(
+                io.github.nabikendo.synand.viewer.ViewerActivity.guestIntent(
+                    context, code.fingerprint, host, code.port, code.token, code.name,
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        return@withContext null
+    }
     try {
         val link = graph.client.connect(
             code.hosts.map { Endpoint(it, code.port) }, code.fingerprint, graph.server.port, code.token,
@@ -229,6 +242,50 @@ private fun PairingPage(title: Int, message: Int, onBack: () -> Unit, content: @
                 textAlign = TextAlign.Center,
             )
             content()
+        }
+    }
+}
+
+/** Código de convidado: quem ler vê esta tela por 15 minutos, sem tocar e sem parear. */
+@Composable
+fun GuestCodeScreen(onBack: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val window = LocalActivity.current?.window
+    var revoked by remember { mutableStateOf(false) }
+    val code = remember {
+        val addresses = localAddresses()
+        if (addresses.isEmpty()) {
+            null
+        } else {
+            val token = graph.guestTokens.issue()
+            PairingCode(graph.deviceName(), addresses, graph.server.port, graph.identity.fingerprint, token, guest = true).toUri()
+        }
+    }
+    DisposableEffect(Unit) {
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+    PairingPage(R.string.guest_code, if (code == null) R.string.no_wifi else R.string.guest_help, onBack) {
+        if (code != null && !revoked) {
+            Image(
+                remember(code) { qrBitmap(code).asImageBitmap() },
+                stringResource(R.string.qr_code),
+                Modifier.sizeIn(maxWidth = 320.dp, maxHeight = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.extraLargeIncreased),
+                filterQuality = FilterQuality.None,
+            )
+            Text(
+                stringResource(
+                    R.string.guest_expires,
+                    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                        .format(java.util.Date(graph.guestTokens.expiresAtMs)),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            MainButton(R.string.guest_revoke, {
+                graph.guestTokens.revoke()
+                revoked = true
+                onBack()
+            })
         }
     }
 }

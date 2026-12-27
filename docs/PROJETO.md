@@ -4,7 +4,7 @@
 
 | Assunto | Decisão |
 | --- | --- |
-| Aparelhos | Celular e tablet Samsung, os dois com Android 17 |
+| Aparelhos | Celular, tablet e Android TV, no mesmo Wi-Fi |
 | Uso | Pessoal, instalado por APK, sem computador |
 | Rede | Mesmo Wi-Fi |
 | Função | Ver e controlar, nos dois sentidos, um sentido por vez |
@@ -20,10 +20,14 @@
 
 ## Etapas
 
-1. **Ver e controlar**: pareamento, vídeo, toque com vários dedos, botões do sistema, brilho reduzido, modo só ver, bloquear
-   e sair, qualidade da imagem, atalhos no ícone e as duas aparências.
-2. **Som, digitação e inverter**: som com escolha da saída, teclado local e botão para trocar quem controla.
-3. **Extras**: copiar e colar, arquivos, foto e gravação.
+1. **Ver e controlar** (0.2.0): pareamento, vídeo, toque com vários dedos, botões do sistema, brilho reduzido, modo só ver,
+   bloquear e sair, qualidade da imagem, atalhos no ícone e as duas aparências.
+2. **Painel Conexões, widgets e TV**: cartões ricos com foto/última imagem/bateria/latência, apelidos, favoritos, busca,
+   painel de estatísticas, widget, botão rápido, PiP, Android TV com controle remoto e detecção de TVs sem Android.
+3. **Sessão completa**: zoom, touchpad, som do outro aparelho, teclado de quem controla, inverter, copiar e colar opt-in,
+   arquivos com confirmação, captura, gravação com indicador nos dois lados, ponteiro, tela do controlado apagada, gestos de
+   três dedos, qualidade automática, bateria e “fazer tocar”, diagnóstico de Wi-Fi, registro de acessos, aviso de versão
+   desencontrada e convidado temporário só ver.
 4. **Modo avançado**: depuração sem fio para jogos de ação e pressão da S Pen. Depende de confirmação nos aparelhos.
 
 ## Como funciona
@@ -34,6 +38,15 @@
   não acompanha, o app descarta quadros e reduz a qualidade em vez de acumular atraso.
 - **Toque:** serviço de Acessibilidade que só faz gestos. Ele não lê o conteúdo da tela e só aceita toques durante uma
   sessão confirmada.
+- **Protocolo:** a versão continua 1. Recursos novos são mensagens e campos opcionais no fim do `Hello`/`Welcome`; um aparelho
+  na 0.2.0 ignora o que não conhece e a sessão básica continua funcionando nos dois sentidos.
+- **Som:** captura da reprodução (`AudioPlaybackCapture`) codificada em AAC. Apps podem bloquear a captura; aí o som sai mudo
+  e o Synand avisa, em vez de fingir que funciona.
+- **Teclado:** um IME próprio no aparelho controlado escreve o texto enviado por quem controla. Exige escolher o teclado
+  Synand no destino; sem isso, o texto não entra.
+- **Convidado:** senha temporária de 15 minutos no QR, só ver, sem parear e sem salvar o aparelho. Pode ser revogada.
+- **TV sem Android:** descoberta SSDP/UPnP e Wake-on-LAN quando há MAC conhecido ou informado. Sem controle nem espelho:
+  essas TVs não executam o app.
 
 ## Aparência
 
@@ -53,10 +66,9 @@
 O [Orbit](https://github.com/ashhart/Orbit) controla computadores pelo iPhone e pelo iPad. O repositório não tem licença,
 então serviu só de referência: nenhum código ou imagem veio de lá.
 
-- **Já no Synand:** cartão com o desenho do aparelho e o estado dele, modo só ver, bloquear ao sair, qualidade da imagem e
-  atalhos.
-- **Candidatas:** zoom com pinça só na imagem, usar o celular como touchpad, última imagem da tela no cartão, foto de fundo,
-  trava do app com digital e janela flutuante.
+- **Já no Synand:** cartão com o desenho do aparelho e o estado dele, modo só ver, bloquear ao sair, qualidade da imagem,
+  atalhos, zoom com pinça só na imagem, celular como touchpad, última imagem da tela no cartão, foto de fundo, trava do app
+  com digital e janela flutuante.
 - **Não se aplicam:** terminal SSH, Tailscale e pastas de aparelhos.
 
 ## Atualização
@@ -72,7 +84,10 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
 
 ## Limites do Android
 
-- Apps protegidos, como os de banco e de filmes, aparecem com a tela preta.
+- Apps protegidos, como os de banco e de filmes, aparecem com a tela preta, e alguns também bloqueiam a captura do som.
+- Apagar a tela do controlado é brilho mínimo com camada preta, não desligar o painel: a captura precisa continuar.
+- Travar a orientação usa uma camada invisível sobre a tela; alguns apps ignoram e giram mesmo assim.
+- A gravação grava a tela de quem controla (com a imagem remota), não o vídeo puro do outro aparelho.
 - Bloquear o aparelho espelhado encerra a captura.
 - Um toque de verdade na tela espelhada interrompe o gesto feito à distância.
 - O app usa API alvo 36. Ao passar para a 37, será preciso pedir a permissão `ACCESS_LOCAL_NETWORK`.

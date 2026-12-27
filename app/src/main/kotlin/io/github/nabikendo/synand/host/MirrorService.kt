@@ -18,7 +18,16 @@ class MirrorService : Service() {
             graph.host.stop()
             return START_NOT_STICKY
         }
-        startForeground(Notifications.MIRROR_ID, Notifications.mirroring(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        // O tipo microfone só entra se a permissão de som já foi concedida:
+        // declarar sem permissão faz o Android recusar o serviço.
+        val types = if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        }
+        startForeground(Notifications.MIRROR_ID, Notifications.mirroring(this), types)
         val data = intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
         val projection = try {
             data?.let {

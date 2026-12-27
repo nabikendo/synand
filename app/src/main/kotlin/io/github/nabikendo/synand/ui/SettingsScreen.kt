@@ -1,5 +1,21 @@
 package io.github.nabikendo.synand.ui
 
+import android.Manifest
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
@@ -77,10 +93,13 @@ fun SettingsScreen(onBack: () -> Unit) {
             Column {
                 SectionTitle(R.string.picture_quality)
                 Column(Modifier.selectableGroup(), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    QualityOption(PictureQuality.AUTO, quality, R.string.quality_auto, R.string.quality_auto_help, preferences::setQuality)
                     QualityOption(PictureQuality.SHARP, quality, R.string.quality_sharp, R.string.quality_sharp_help, preferences::setQuality)
                     QualityOption(PictureQuality.LIGHT, quality, R.string.quality_light, R.string.quality_light_help, preferences::setQuality)
                 }
             }
+            PrivacySection()
+            WifiDiagnostics()
             Column {
                 SectionTitle(R.string.to_be_controlled)
                 SetupCards(rememberSetup(), onlyPending = false)
@@ -191,4 +210,186 @@ private fun QualityOption(
         trailingContent = { RadioButton(option == current, onClick = null) },
         supportingContent = { Text(stringResource(help)) },
     ) { Text(stringResource(title)) }
+}
+
+@Composable
+private fun PrivacySection() {
+    val context = LocalContext.current
+    val graph = context.graph
+    val biometric by graph.preferences.biometricLock.collectAsStateWithLifecycle()
+    val clipboard by graph.preferences.clipboardSync.collectAsStateWithLifecycle()
+    val sound by graph.preferences.soundOn.collectAsStateWithLifecycle()
+    val blackout by graph.preferences.privacyBlackout.collectAsStateWithLifecycle()
+    val entries by graph.accessLog.entries.collectAsStateWithLifecycle()
+    var micGranted by remember {
+        mutableStateOf(
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micGranted = it }
+    Column {
+        SectionTitle(R.string.privacy_section)
+        ContentCard {
+            Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp)) {
+                ToggleRow(R.drawable.ic_fingerprint, R.string.biometric_lock, R.string.biometric_lock_help, biometric) {
+                    graph.preferences.setBiometricLock(it)
+                }
+                ToggleRow(R.drawable.ic_clipboard, R.string.clipboard_setting, R.string.clipboard_setting_help, clipboard) {
+                    graph.preferences.setClipboardSync(it)
+                }
+                ToggleRow(R.drawable.ic_volume, R.string.sound_setting, R.string.sound_setting_help, sound) {
+                    graph.preferences.setSoundOn(it)
+                }
+                ToggleRow(R.drawable.ic_watch, R.string.blackout_setting, R.string.blackout_setting_help, blackout) {
+                    graph.preferences.setPrivacyBlackout(it)
+                }
+                HorizontalDivider()
+                Text(stringResource(R.string.keyboard_section), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(
+                    stringResource(R.string.keyboard_section_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(
+                        {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS),
+                            )
+                        },
+                        ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.keyboard_enable)) }
+                    FilledTonalButton(
+                        {
+                            val manager = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                            manager.showInputMethodPicker()
+                        },
+                        ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.keyboard_choose)) }
+                }
+                HorizontalDivider()
+                Text(stringResource(R.string.sound_permission), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(
+                    stringResource(R.string.sound_permission_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (micGranted) {
+                    Text(stringResource(R.string.notifications_on), style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    FilledTonalButton({ askMic.launch(android.Manifest.permission.RECORD_AUDIO) }, ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.allow))
+                    }
+                }
+                HorizontalDivider()
+                Text(stringResource(R.string.widget_section), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(
+                    stringResource(R.string.widget_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (entries.isNotEmpty()) {
+            SectionTitle(R.string.access_log)
+            ContentCard {
+                Column(Modifier.padding(20.dp), Arrangement.spacedBy(10.dp)) {
+                    entries.take(15).forEach { entry ->
+                        Column {
+                            Text(
+                                stringResource(
+                                    if (entry.hosting) R.string.access_hosting else R.string.access_viewing,
+                                    entry.peerName,
+                                ) + if (entry.guest) stringResource(R.string.access_guest) else "",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                stringResource(
+                                    R.string.access_duration,
+                                    java.text.DateFormat.getDateTimeInstance(
+                                        java.text.DateFormat.SHORT, java.text.DateFormat.SHORT,
+                                    ).format(java.util.Date(entry.startedAtMs)),
+                                    entry.durationMin,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    TextButton(graph.accessLog::clear) { Text(stringResource(R.string.access_clear)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(icon: Int, title: Int, help: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleSmallEmphasized)
+            Text(
+                stringResource(help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked, onChange)
+    }
+}
+
+@Composable
+private fun WifiDiagnostics() {
+    val context = LocalContext.current
+    val graph = context.graph
+    val visible by graph.discovery.visible.collectAsStateWithLifecycle()
+    val latency by graph.peers.latency.collectAsStateWithLifecycle()
+    val peers by graph.peers.all.collectAsStateWithLifecycle()
+    val wifi = remember {
+        val manager = context.getSystemService(android.net.wifi.WifiManager::class.java)
+        @Suppress("DEPRECATION")
+        manager.connectionInfo
+    }
+    Column {
+        SectionTitle(R.string.wifi_diagnostics)
+        ContentCard {
+            Column(Modifier.padding(20.dp), Arrangement.spacedBy(10.dp)) {
+                val ssid = wifi?.ssid?.trim('"')
+                if (!ssid.isNullOrBlank() && ssid != "<unknown ssid>") {
+                    Text(stringResource(R.string.wifi_network, ssid), style = MaterialTheme.typography.titleSmallEmphasized)
+                }
+                wifi?.let {
+                    Text(
+                        stringResource(R.string.wifi_signal, it.rssi, it.linkSpeed),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val ghz = it.frequency / 1000.0
+                    Text(
+                        stringResource(R.string.wifi_band, "%.1f".format(ghz)) +
+                            if (it.frequency < 4000) stringResource(R.string.wifi_band_tip) else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Text(
+                    stringResource(R.string.wifi_devices, visible.size, peers.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                peers.forEach { peer ->
+                    latency[peer.fingerprint]?.let { ms ->
+                        Text(
+                            peer.displayName + ": " + stringResource(R.string.latency_ms, ms),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                Text(
+                    stringResource(R.string.wifi_same_network),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

@@ -32,17 +32,83 @@ sealed interface Message {
     data class End(val reason: EndReason) : Message
     data object KeepAlive : Message
 
+    // Daqui para baixo são extensões posteriores à 0.2.0. Aparelho antigo ignora os tipos
+    // que não conhece (ver Unknown), então o PROTOCOL_VERSION continua 1.
+    data class Ping(val seq: Long, val sentMs: Long) : Message
+    data class Pong(val seq: Long, val sentMs: Long) : Message
+    data object StatusRequest : Message
+    data class Status(
+        val battery: Int,
+        val charging: Boolean,
+        val appVersion: String,
+        val kind: DeviceKind,
+        val storageFreeMb: Long,
+        val ramFreeMb: Long,
+        val wifiDbm: Int,
+        val uptimeMin: Long,
+    ) : Message
+    data class TextInput(val action: TextAction, val text: String) : Message
+    data class Clipboard(val text: String) : Message
+    data object ClipboardRequest : Message
+    data class FileOffer(val id: Long, val name: String, val size: Long, val mime: String) : Message
+    class FileChunk(val id: Long, val offset: Long, val data: ByteArray) : Message
+    data class FileAck(val id: Long, val nextOffset: Long) : Message
+    data class FileResult(val id: Long, val state: FileState, val message: String) : Message
+    class AudioConfig(val sampleRate: Int, val channels: Int, val csd: ByteArray) : Message
+    class AudioFrame(val ptsUs: Long, val data: ByteArray) : Message
+    data class SetAudio(val enabled: Boolean) : Message
+    data class AudioState(val enabled: Boolean, val reason: String) : Message
+    data object Invert : Message
+    data object InvertAccepted : Message
+    data object Ring : Message
+    data class Pointer(val action: PointerAction, val x: Int, val y: Int, val color: Int) : Message
+    data class Quality(val maxBitrateKbps: Int, val maxLong: Int, val maxShort: Int) : Message
+    data class Orientation(val mode: OrientationMode) : Message
+    data class Recording(val on: Boolean) : Message
+    /** Brilho da tela espelhada: 0 apaga (privacidade), 1 é o normal. A captura não muda. */
+    data class DimLevel(val level: Float) : Message
+    data class RemoteKey(val key: TvKey) : Message
+
     /** Tipo que esta versão não conhece; é ignorado para permitir versões diferentes nos dois aparelhos. */
     data class Unknown(val type: Int) : Message
 }
 
-/** Como um aparelho se apresenta ao outro. */
-data class DeviceInfo(val name: String, val isTablet: Boolean)
+enum class DeviceKind { PHONE, TABLET, TV, UNKNOWN }
+
+/** Recursos que um aparelho anuncia na apresentação. Aparelho antigo anuncia 0. */
+object Caps {
+    const val STATUS = 1
+    const val AUDIO = 2
+    const val FILES = 4
+    const val CLIPBOARD = 8
+    const val KEYBOARD = 16
+    const val POINTER = 32
+    const val GUEST = 64
+    const val TV_REMOTE = 128
+    const val INVERT = 256
+    const val ALL = STATUS or AUDIO or FILES or CLIPBOARD or KEYBOARD or POINTER or GUEST or TV_REMOTE or INVERT
+}
+
+/** Como um aparelho se apresenta ao outro. Os campos novos vão no fim e são opcionais no fio. */
+data class DeviceInfo(
+    val name: String,
+    val isTablet: Boolean,
+    val kind: DeviceKind = if (isTablet) DeviceKind.TABLET else DeviceKind.PHONE,
+    val appVersion: String = "",
+    val capabilities: Int = 0,
+) {
+    fun has(capability: Int) = capabilities and capability != 0
+}
 
 enum class DenyReason { NOT_PAIRED, INCOMPATIBLE_VERSION }
 enum class EndReason { FINISHED, CONSENT_DENIED, BUSY, SCREEN_CAPTURE_STOPPED, FAILED }
 enum class TouchAction { DOWN, MOVE, UP }
 enum class RemoteButton { BACK, HOME, RECENTS, NOTIFICATIONS }
+enum class TextAction { INSERT, BACKSPACE, ENTER }
+enum class FileState { ACCEPTED, REJECTED, DONE, ERROR, CANCELLED }
+enum class PointerAction { BEGIN, MOVE, END, CLEAR }
+enum class OrientationMode { FREE, PORTRAIT, LANDSCAPE }
+enum class TvKey { UP, DOWN, LEFT, RIGHT, OK, VOLUME_UP, VOLUME_DOWN, MUTE, PLAY_PAUSE, MENU }
 
 /** Formato no fio: tipo (1 byte), tamanho (4 bytes) e conteúdo. */
 object Wire {
@@ -62,6 +128,14 @@ object Wire {
         return packet.toByteArray()
     }
 
+    /** Tamanho aproximado no fio, só para estatísticas de tráfego. */
+    fun encodedSize(message: Message): Int = when (message) {
+        is Message.VideoFrame -> message.data.size + 14
+        is Message.AudioFrame -> message.data.size + 13
+        is Message.FileChunk -> message.data.size + 21
+        else -> 64
+    }
+
     @Throws(IOException::class)
     fun read(input: DataInputStream, maxBytes: Int = MAX_MESSAGE_BYTES): Message {
         val type = input.readUnsignedByte()
@@ -78,9 +152,15 @@ object Wire {
             out.writeShort(message.listenPort)
             out.writeBlob(message.token ?: ByteArray(0))
             out.writeBoolean(message.device.isTablet)
+            out.writeDeviceTail(message.device)
             1
         }
-        is Message.Welcome -> { out.writeUTF(message.device.name); out.writeBoolean(message.device.isTablet); 2 }
+        is Message.Welcome -> {
+            out.writeUTF(message.device.name)
+            out.writeBoolean(message.device.isTablet)
+            out.writeDeviceTail(message.device)
+            2
+        }
         is Message.Denied -> { out.writeByte(message.reason.ordinal); 3 }
         is Message.StartMirror -> { out.writeShort(message.maxLong); out.writeShort(message.maxShort); 4 }
         is Message.HostState -> {
@@ -115,6 +195,52 @@ object Wire {
         is Message.End -> { out.writeByte(message.reason.ordinal); 12 }
         is Message.KeepAlive -> 13
         is Message.Lock -> 14
+        is Message.Ping -> { out.writeLong(message.seq); out.writeLong(message.sentMs); 15 }
+        is Message.Pong -> { out.writeLong(message.seq); out.writeLong(message.sentMs); 16 }
+        is Message.StatusRequest -> 17
+        is Message.Status -> {
+            out.writeByte(message.battery)
+            out.writeBoolean(message.charging)
+            out.writeUTF(message.appVersion.take(24))
+            out.writeByte(message.kind.ordinal)
+            out.writeLong(message.storageFreeMb)
+            out.writeLong(message.ramFreeMb)
+            out.writeShort(message.wifiDbm)
+            out.writeLong(message.uptimeMin)
+            18
+        }
+        is Message.TextInput -> { out.writeByte(message.action.ordinal); out.writeUTF(message.text.take(4000)); 19 }
+        is Message.Clipboard -> { out.writeUTF(message.text.take(60_000)); 20 }
+        is Message.ClipboardRequest -> 21
+        is Message.FileOffer -> {
+            out.writeLong(message.id); out.writeUTF(message.name.take(180)); out.writeLong(message.size)
+            out.writeUTF(message.mime.take(80)); 22
+        }
+        is Message.FileChunk -> { out.writeLong(message.id); out.writeLong(message.offset); out.write(message.data); 23 }
+        is Message.FileAck -> { out.writeLong(message.id); out.writeLong(message.nextOffset); 24 }
+        is Message.FileResult -> {
+            out.writeLong(message.id); out.writeByte(message.state.ordinal); out.writeUTF(message.message.take(200)); 25
+        }
+        is Message.AudioConfig -> {
+            out.writeInt(message.sampleRate); out.writeByte(message.channels); out.writeBlob(message.csd); 26
+        }
+        is Message.AudioFrame -> { out.writeLong(message.ptsUs); out.write(message.data); 27 }
+        is Message.SetAudio -> { out.writeBoolean(message.enabled); 28 }
+        is Message.AudioState -> { out.writeBoolean(message.enabled); out.writeUTF(message.reason.take(80)); 29 }
+        is Message.Invert -> 30
+        is Message.InvertAccepted -> 31
+        is Message.Ring -> 32
+        is Message.Pointer -> {
+            out.writeByte(message.action.ordinal); out.writeShort(message.x); out.writeShort(message.y)
+            out.writeInt(message.color); 33
+        }
+        is Message.Quality -> {
+            out.writeInt(message.maxBitrateKbps); out.writeShort(message.maxLong); out.writeShort(message.maxShort); 34
+        }
+        is Message.Orientation -> { out.writeByte(message.mode.ordinal); 35 }
+        is Message.Recording -> { out.writeBoolean(message.on); 36 }
+        is Message.DimLevel -> { out.writeFloat(message.level.coerceIn(0f, 1f)); 37 }
+        is Message.RemoteKey -> { out.writeByte(message.key.ordinal); 38 }
         is Message.Unknown -> throw IllegalArgumentException("Não se envia mensagem desconhecida")
     }
 
@@ -124,9 +250,14 @@ object Wire {
             val name = cleanName(input.readUTF())
             val listenPort = input.readUnsignedShort()
             val token = input.readBlob().takeIf { it.isNotEmpty() }
-            Message.Hello(version, DeviceInfo(name, input.readTabletFlag()), listenPort, token)
+            val tablet = input.readTabletFlag()
+            Message.Hello(version, input.readDeviceTail(name, tablet), listenPort, token)
         }
-        2 -> Message.Welcome(DeviceInfo(cleanName(input.readUTF()), input.readTabletFlag()))
+        2 -> {
+            val name = cleanName(input.readUTF())
+            val tablet = input.readTabletFlag()
+            Message.Welcome(input.readDeviceTail(name, tablet))
+        }
         3 -> Message.Denied(input.readEnum())
         4 -> Message.StartMirror(input.readUnsignedShort(), input.readUnsignedShort())
         5 -> Message.HostState(input.readBoolean(), input.readBoolean())
@@ -153,6 +284,39 @@ object Wire {
         12 -> Message.End(input.readEnum())
         13 -> Message.KeepAlive
         14 -> Message.Lock
+        15 -> Message.Ping(input.readLong(), input.readLong())
+        16 -> Message.Pong(input.readLong(), input.readLong())
+        17 -> Message.StatusRequest
+        18 -> Message.Status(
+            input.readByte().toInt(), input.readBoolean(), input.readUTF(), input.readEnum(),
+            input.readLong(), input.readLong(), input.readShort().toInt(), input.readLong(),
+        )
+        19 -> Message.TextInput(input.readEnum(), input.readUTF())
+        20 -> Message.Clipboard(input.readUTF())
+        21 -> Message.ClipboardRequest
+        22 -> Message.FileOffer(input.readLong(), cleanName(input.readUTF()), input.readLong(), input.readUTF())
+        23 -> {
+            if (size < 16) throw IOException("Pedaço de arquivo incompleto")
+            Message.FileChunk(input.readLong(), input.readLong(), ByteArray(size - 16).also { input.readFully(it) })
+        }
+        24 -> Message.FileAck(input.readLong(), input.readLong())
+        25 -> Message.FileResult(input.readLong(), input.readEnum(), input.readUTF())
+        26 -> Message.AudioConfig(input.readInt(), input.readUnsignedByte(), input.readBlob())
+        27 -> {
+            if (size < 8) throw IOException("Quadro de áudio incompleto")
+            Message.AudioFrame(input.readLong(), ByteArray(size - 8).also { input.readFully(it) })
+        }
+        28 -> Message.SetAudio(input.readBoolean())
+        29 -> Message.AudioState(input.readBoolean(), input.readUTF())
+        30 -> Message.Invert
+        31 -> Message.InvertAccepted
+        32 -> Message.Ring
+        33 -> Message.Pointer(input.readEnum(), input.readUnsignedShort(), input.readUnsignedShort(), input.readInt())
+        34 -> Message.Quality(input.readInt(), input.readUnsignedShort(), input.readUnsignedShort())
+        35 -> Message.Orientation(input.readEnum())
+        36 -> Message.Recording(input.readBoolean())
+        37 -> Message.DimLevel(input.readFloat().coerceIn(0f, 1f))
+        38 -> Message.RemoteKey(input.readEnum())
         else -> Message.Unknown(type)
     }
 
@@ -165,6 +329,21 @@ object Wire {
 
     /** A versão 0.1.0 não envia este campo. */
     private fun DataInputStream.readTabletFlag() = available() > 0 && readBoolean()
+
+    private fun DataOutputStream.writeDeviceTail(device: DeviceInfo) {
+        writeByte(device.kind.ordinal)
+        writeUTF(device.appVersion.take(24))
+        writeInt(device.capabilities)
+    }
+
+    /** Campos que a 0.2.0 não enviava: tipo, versão do app e recursos. Sem eles, vale o padrão antigo. */
+    private fun DataInputStream.readDeviceTail(name: String, isTablet: Boolean): DeviceInfo {
+        if (available() <= 0) return DeviceInfo(name, isTablet)
+        val kind = runCatching { readEnum<DeviceKind>() }.getOrDefault(DeviceKind.UNKNOWN)
+        val version = if (available() > 0) runCatching { readUTF() }.getOrDefault("") else ""
+        val caps = if (available() >= 4) readInt() else 0
+        return DeviceInfo(name, isTablet || kind == DeviceKind.TABLET, kind, version, caps)
+    }
 
     private inline fun <reified T : Enum<T>> DataInputStream.readEnum(): T {
         val index = readUnsignedByte()

@@ -20,7 +20,33 @@ import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509ExtendedTrustManager
 import kotlin.concurrent.thread
 
-class Peer(val fingerprint: String, val name: String, val host: String, val port: Int, val isTablet: Boolean = false)
+class Peer(
+    val fingerprint: String,
+    val name: String,
+    val host: String,
+    val port: Int,
+    val isTablet: Boolean = false,
+    val kind: DeviceKind = if (isTablet) DeviceKind.TABLET else DeviceKind.PHONE,
+    val appVersion: String = "",
+    val capabilities: Int = 0,
+    val battery: Int = -1,
+    val charging: Boolean = false,
+    val nickname: String = "",
+    val favorite: Boolean = false,
+    val lastSeenMs: Long = 0,
+    val guest: Boolean = false,
+) {
+    val displayName: String get() = nickname.ifBlank { name }
+    fun has(capability: Int) = capabilities and capability != 0
+    fun copy(
+        name: String = this.name, host: String = this.host, port: Int = this.port,
+        isTablet: Boolean = this.isTablet, kind: DeviceKind = this.kind,
+        appVersion: String = this.appVersion, capabilities: Int = this.capabilities,
+        battery: Int = this.battery, charging: Boolean = this.charging,
+        nickname: String = this.nickname, favorite: Boolean = this.favorite,
+        lastSeenMs: Long = this.lastSeenMs, guest: Boolean = this.guest,
+    ) = Peer(fingerprint, name, host, port, isTablet, kind, appVersion, capabilities, battery, charging, nickname, favorite, lastSeenMs, guest)
+}
 
 data class Endpoint(val host: String, val port: Int)
 
@@ -32,6 +58,9 @@ interface TrustPolicy {
     fun isPaired(fingerprint: String): Boolean
     fun redeemToken(token: ByteArray): Boolean
 
+    /** Senha de convidado: vale por pouco tempo, só para ver, e não vira pareamento. */
+    fun redeemGuestToken(token: ByteArray): Boolean = false
+
     /** Chamado quando [peer] acabou de parear ou voltou a conectar, com endereço e nome atualizados. */
     fun onAccepted(peer: Peer, justPaired: Boolean)
 }
@@ -42,6 +71,14 @@ class Link internal constructor(
     private val input: DataInputStream,
     val peer: Peer,
 ) : Closeable {
+    /** Tráfego desta conexão, para o painel de estatísticas. */
+    val bytesIn = java.util.concurrent.atomic.AtomicLong()
+    val bytesOut = java.util.concurrent.atomic.AtomicLong()
+
+    /** Quem sabe responder "como você está?" quando o outro lado pergunta. */
+    @Volatile
+    var statusProvider: (() -> Message.Status)? = null
+
     interface Listener {
         fun onMessage(message: Message)
 
@@ -82,7 +119,13 @@ class Link internal constructor(
             socket.soTimeout = SILENCE_LIMIT_MS
             while (!closed.get()) {
                 val message = Wire.read(input)
-                if (message !is Message.KeepAlive && message !is Message.Unknown) listener.onMessage(message)
+                bytesIn.addAndGet(Wire.encodedSize(message).toLong())
+                when (message) {
+                    is Message.KeepAlive, is Message.Unknown -> Unit
+                    is Message.Ping -> send(Message.Pong(message.seq, message.sentMs))
+                    is Message.StatusRequest -> statusProvider?.invoke()?.let(::send)
+                    else -> listener.onMessage(message)
+                }
             }
         } catch (_: IOException) {
             // Queda de rede, fim da conexão ou mensagem corrompida: encerra do mesmo jeito.
@@ -97,8 +140,10 @@ class Link internal constructor(
             while (!closed.get()) {
                 val message = queue.poll(KEEP_ALIVE_MS) ?: Message.KeepAlive
                 if (closed.get()) break
-                output.write(Wire.encode(message))
+                val packet = Wire.encode(message)
+                output.write(packet)
                 output.flush()
+                bytesOut.addAndGet(packet.size.toLong())
                 if (message is Message.End) break
             }
         } catch (_: IOException) {
@@ -170,8 +215,9 @@ class LinkServer(
         val hello = Wire.read(input, Wire.MAX_HANDSHAKE_BYTES) as? Message.Hello ?: throw IOException("Esperava Hello")
 
         val justPaired = hello.token?.let(trust::redeemToken) ?: false
+        val guest = !justPaired && (hello.token?.let(trust::redeemGuestToken) ?: false)
         val denial = when {
-            !justPaired && !trust.isPaired(fingerprint) -> DenyReason.NOT_PAIRED
+            !justPaired && !guest && !trust.isPaired(fingerprint) -> DenyReason.NOT_PAIRED
             hello.version != PROTOCOL_VERSION -> DenyReason.INCOMPATIBLE_VERSION
             else -> null
         }
@@ -182,8 +228,11 @@ class LinkServer(
             return null
         }
         val device = hello.device
-        val peer = Peer(fingerprint, device.name, client.inetAddress.hostAddress.orEmpty(), hello.listenPort, device.isTablet)
-        trust.onAccepted(peer, justPaired)
+        val peer = Peer(
+            fingerprint, device.name, client.inetAddress.hostAddress.orEmpty(), hello.listenPort, device.isTablet,
+            device.kind, device.appVersion, device.capabilities, guest = guest,
+        )
+        if (!guest) trust.onAccepted(peer, justPaired)
         client.outputStream.write(Wire.encode(Message.Welcome(self())))
         client.outputStream.flush()
         return Link(client, input, peer)
@@ -236,7 +285,10 @@ class LinkClient(
             val input = DataInputStream(socket.inputStream.buffered(64 * 1024))
             return when (val reply = Wire.read(input, Wire.MAX_HANDSHAKE_BYTES)) {
                 is Message.Welcome -> {
-                    val peer = Peer(fingerprint, reply.device.name, endpoint.host, endpoint.port, reply.device.isTablet)
+                    val peer = Peer(
+                        fingerprint, reply.device.name, endpoint.host, endpoint.port, reply.device.isTablet,
+                        reply.device.kind, reply.device.appVersion, reply.device.capabilities,
+                    )
                     Link(socket, input, peer)
                 }
                 is Message.Denied -> throw DeniedException(reply.reason)

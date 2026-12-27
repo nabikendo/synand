@@ -73,6 +73,31 @@ class ScreenEncoder(
         }
     }
 
+    @Volatile
+    private var qualityCapKbps = 0
+    @Volatile
+    private var qualityMaxLong = 0
+    @Volatile
+    private var qualityMaxShort = 0
+
+    /** Qualidade pedida por quem assiste (adaptativa ou manual). Vale no próximo codificador e no teto de taxa. */
+    fun setQuality(quality: Message.Quality) {
+        qualityCapKbps = quality.maxBitrateKbps
+        val sizeChanged = quality.maxLong != qualityMaxLong || quality.maxShort != qualityMaxShort
+        qualityMaxLong = quality.maxLong
+        qualityMaxShort = quality.maxShort
+        post {
+            val current = encoder ?: return@post
+            if (qualityCapKbps > 0) {
+                setBitrate(current, minOf(current.bitrate.current, qualityCapKbps * 1000))
+            }
+            if (sizeChanged) {
+                screen = null
+                matchScreen()
+            }
+        }
+    }
+
     /** Com a tela parada não há quadros novos; religar a superfície obriga o Android a desenhar um. */
     fun refresh() {
         post {
@@ -135,13 +160,17 @@ class ScreenEncoder(
     }
 
     private fun openEncoder(screen: Size): Encoder? {
-        val full = streamSize(screen, request.maxLong, request.maxShort)
+        val maxLong = if (qualityMaxLong > 0) minOf(request.maxLong, qualityMaxLong) else request.maxLong
+        val maxShort = if (qualityMaxShort > 0) minOf(request.maxShort, qualityMaxShort) else request.maxShort
+        val full = streamSize(screen, maxLong, maxShort)
         return tryOpen(full, 60) ?: tryOpen(streamSize(screen, 1280, 720), 30)
     }
 
     private fun tryOpen(size: Size, fps: Int): Encoder? {
         // Cerca de 0,1 bit por pixel: texto nítido numa rede Wi-Fi doméstica.
-        val bitrate = BitrateController((size.width * size.height * fps / 10).coerceIn(4_000_000, 16_000_000))
+        val wanted = (size.width * size.height * fps / 10).coerceIn(4_000_000, 16_000_000)
+        val capped = if (qualityCapKbps > 0) minOf(wanted, qualityCapKbps * 1000) else wanted
+        val bitrate = BitrateController(capped, min = minOf(1_500_000, capped))
         val format = MediaFormat.createVideoFormat(MIME, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate.current)

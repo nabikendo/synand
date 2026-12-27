@@ -1,7 +1,9 @@
 # Synand
 
-Aplicativo Android para ver e controlar um aparelho pelo outro (celular e tablet) no mesmo Wi-Fi.
+Aplicativo Android para ver e controlar um aparelho pelo outro (celular, tablet e Android TV) no mesmo Wi-Fi.
 O mesmo app é instalado nos dois.
+
+> **Requisito:** Android 14 ou mais novo. A próxima versão terá suporte ao **Android 13 ou superior**.
 
 As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/PROJETO.md).
 
@@ -13,8 +15,41 @@ As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/P
 3. No aparelho que será controlado, ligue **Toques à distância** (Acessibilidade).
 4. No outro, toque em **Ver e controlar** e confirme a captura na tela do aparelho espelhado.
 
-Para só assistir, sem risco de tocar em nada, use **Só ver** no menu do aparelho. Segurar o ícone do Synand na tela inicial
-mostra os aparelhos pareados. Em **Configurações** ficam a aparência (Expressivo ou Vidro) e a qualidade da imagem.
+A tela inicial é o painel **Conexões**: cada aparelho tem um cartão com foto ou última imagem da sessão, estado, bateria,
+versão e latência, com **Controlar**, **Só ver** e **Touchpad**. Dá para renomear, favoritar, escolher foto, fazer o outro
+aparelho tocar e enviar arquivo pelo menu do cartão. Em tablet ou paisagem aparece um painel lateral com este aparelho,
+tráfego da última sessão e acessos recentes.
+
+Durante a sessão, o painel de opções traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),
+controle remoto para TV (D-pad, OK, volume), som do outro aparelho, teclado de quem controla, ponteiro de apresentação,
+escurecer ou apagar a tela do controlado, travar a orientação, captura da tela remota, gravação, janela flutuante (PiP),
+envio de arquivos, copiar e colar, inverter quem controla e bloquear e sair. Gestos de três dedos: para a esquerda volta,
+para cima vai ao início, para a direita abre os recentes e para baixo as notificações.
+
+Também tem widget de tela inicial e botão nas Configurações Rápidas para reconectar, código de **convidado** (só ver, expira
+em 15 minutos, sem parear), trava do app com digital, diagnóstico de Wi-Fi e registro de acessos em **Configurações**.
+
+### TVs
+
+- **Android TV / Google TV:** instale o Synand na TV e pareie como qualquer aparelho. No celular aparece o modo **Controle
+  remoto**; na TV, a interface aceita navegação por D-pad.
+- **TV sem Android** (Samsung Tizen, LG webOS etc.): o Synand só consegue **detectar** a TV na rede e, se souber o endereço
+  MAC, **acordá-la** com Wake-on-LAN. Não há como espelhar nem controlar essas TVs: elas não rodam o app nem oferecem esse
+  acesso. O MAC pode ser informado no cartão da TV detectada.
+
+### Permissões novas e por quê
+
+- **Microfone** (`RECORD_AUDIO`): capturar o som que o outro aparelho está tocando. Alguns apps bloqueiam essa captura e
+  saem mudos; nesse caso o Synand avisa. Sem a permissão, a sessão funciona sem som.
+- **Biometria** (`USE_BIOMETRIC`): trava opcional do app, desligada por padrão.
+- **Vibrar** (`VIBRATE`): o “fazer tocar” no outro aparelho.
+- **Estado do Wi-Fi e multicast** (`ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`): diagnóstico de rede e detecção de
+  TVs. Nenhum dado sai do aparelho.
+- Copiar e colar entre aparelhos é **opt-in** em Configurações e só acontece quando você toca no botão. Arquivos pedem
+  confirmação no destino e são salvos em `Downloads/Synand`; capturas em `Pictures/Synand` e gravações em `Movies/Synand`,
+  sempre com indicador de gravação nos dois lados.
+- Para digitar no outro aparelho, ative o **teclado Synand** nele (Configurações do Synand explica). Ele só escreve o que
+  chega do aparelho pareado.
 
 Quando sair versão nova, o próprio app avisa na tela inicial e atualiza por ali, depois de conferir a assinatura. Na
 primeira vez, o Android pede para autorizar o Synand a instalar apps. Atualize os dois aparelhos.
@@ -52,3 +87,65 @@ instala a versão nova por cima da anterior. Guarde uma cópia fora do repositó
 
 Para gerar o APK assinado fora do GitHub, informe `SYNAND_KEYSTORE` (caminho do arquivo) e `SYNAND_KEYSTORE_PASSWORD` ao rodar
 `:app:assembleRelease`.
+
+## Ideias para o futuro
+
+Sugestões levantadas para próximas versões. **Ainda não estão implementadas** (salvo onde marcado) e sem prazo prometido —
+a lista serve para escolher o que fazer depois, pelo número.
+
+1. Espelhar só um app, em vez da tela inteira
+2. Notificações do aparelho controlado no seu aparelho
+3. Copiar texto da tela remota com OCR local
+4. Perfis por aparelho e grupos (Casa/Trabalho)
+5. Dois aparelhos lado a lado no tablet
+6. Comandos rápidos: volume, brilho, abrir app específico
+7. Modo cinema, tela cheia limpa pra vídeo
+8. Conectar fora de casa via VPN/Tailscale
+9. Automações, ex. conectar ao chegar no Wi-Fi de casa
+10. Modo eco pra poupar bateria
+11. Modo ajuda, com destaque animado de onde tocar
+12. Conversa por voz durante a sessão (interfone)
+13. Cursor visível com rastro no aparelho controlado — *parcial: o touchpad já mostra cursor e o ponteiro desenha na tela do outro aparelho*
+14. Macros: gravar e repetir sequências de ações
+15. Transmitir a tela do celular/tablet pra TV — *parcial: com o Synand instalado numa Android TV já dá para ver o celular nela; falta o modo dedicado*
+16. Controle de mídia completo (play, legenda, faixa de áudio) — *parcial: o controle remoto já tem play/pause e volume*
+17. Timer pra desligar a TV ou encerrar a sessão
+18. Gamepad, mouse e teclado Bluetooth no controle
+19. Caneta (S Pen) com pressão pra desenhar/anotar
+20. Saúde do aparelho no cartão: armazenamento, memória, temperatura — *parcial: armazenamento e memória já aparecem; temperatura, não*
+21. Painel da casa: impressora, roteador e outros itens da rede
+22. Teste de velocidade entre os aparelhos
+23. Atualizar todos os aparelhos em lote
+24. Backup de fotos entre aparelhos pela rede local
+25. Tablet como segunda tela (estender, não espelhar)
+26. Câmera do outro aparelho como webcam
+27. Alto-falante remoto
+28. Modo criança/quiosque com tempo limite e apps permitidos
+29. Controle por voz e acessibilidade (lupa, alto contraste)
+30. Plano B por Bluetooth quando o Wi-Fi cai
+31. Conexão direta aparelho a aparelho (Wi-Fi Direct), pra viagem sem rede
+32. Transferir a sessão pra outro aparelho sem cair
+33. Vários espectadores/controladores na mesma sessão
+34. Botão “pedir ajuda”: o outro aparelho te chama com notificação
+35. Ver e controlar pelo navegador do PC, na rede local
+36. Arrastar imagem/arquivo de uma tela pra outra
+37. Imprimir e escanear usando o outro aparelho
+38. Legendas e tradução ao vivo do áudio remoto
+39. Sincronizar Não Perturbe/foco entre os aparelhos
+40. Papel de parede e tema sincronizados, mudando por horário
+41. Protetor de tela do tablet com relógio e status da casa
+42. Agendar tarefas remotas (abrir app, atualizar de madrugada)
+43. Clipe dos últimos 30 segundos / GIF da sessão
+44. Anotar sobre a captura de tela e salvar
+45. Detectar QR code/link na tela remota e abrir no seu aparelho
+46. Segurança reforçada: revogar pareamento, trocar chaves, alerta de aparelho novo
+47. Histórico de qualidade da conexão, com gráfico
+48. Atalhos dinâmicos no ícone do app, um por aparelho — *já existe desde a 0.2.0*
+49. Barra de ações da sessão personalizável
+50. Modo leitura da tela remota: inverter cores, ampliar texto
+51. Última rede/localização do aparelho perdido, só com permissão
+52. Teste de compatibilidade ao parear aparelho novo, com relatório
+53. Medidor de consumo de dados e bateria da sessão
+54. Alarme/despertar remoto agendado
+55. Luzes e casa inteligente no painel de conexões
+56. Interface em outros idiomas

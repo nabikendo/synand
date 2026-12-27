@@ -9,6 +9,8 @@ plugins {
 val signingFile = providers.environmentVariable("SYNAND_KEYSTORE").orNull?.let(::file)
 val signingPassword = providers.environmentVariable("SYNAND_KEYSTORE_PASSWORD").orNull
 
+val appVersion = providers.fileContents(rootProject.layout.projectDirectory.file("release/versao.txt")).asText.get().trim()
+
 extensions.configure<ApplicationExtension> {
     namespace = "io.github.nabikendo.synand"
     compileSdk {
@@ -20,8 +22,9 @@ extensions.configure<ApplicationExtension> {
         minSdk = 34
         // Com alvo 37, o app teria que pedir a permissão de rede local; com 36 ela já vem concedida.
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // 1.2.3 vira 10203: cresce junto com a versão, como o Android exige para atualizar.
+        versionCode = appVersion.split(".").fold(0) { code, part -> code * 100 + part.toInt() }
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

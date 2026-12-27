@@ -50,9 +50,9 @@ jobs:
           cache-read-only: false
       - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Ligar o emulador
-        run: .github/scripts/start-emulator.sh
+        run: bash .github/scripts/start-emulator.sh
       - name: Testar no Android 17
-        run: .github/scripts/run-android-tests.sh
+        run: bash .github/scripts/run-android-tests.sh
       - uses: actions/upload-artifact@v5
         if: always()
         with:

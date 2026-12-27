@@ -3,6 +3,8 @@
 Aplicativo Android para ver e controlar um aparelho pelo outro (celular, tablet e Android TV) no mesmo Wi-Fi.
 O mesmo app é instalado nos dois.
 
+> **Requisito:** Android 14 ou mais novo. A próxima versão terá suporte ao **Android 13 ou superior**.
+
 As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/PROJETO.md).
 
 ## Como usar

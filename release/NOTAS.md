@@ -1,23 +1,30 @@
-Synand 0.2.0
+Synand 0.3.0
 
-Nova aparência, mais controle sobre a sessão e atualização pelo próprio app. O mesmo app vai nos dois aparelhos.
+Painel de conexões novo, widgets, TV e a sessão completa: som, teclado, arquivos e muito mais. O mesmo app vai nos dois aparelhos.
 
 ## Novidades
 
-- Duas aparências em **Configurações > Aparência**: **Expressivo**, com as formas e animações do Material 3 Expressive, e **Vidro**, com as barras translúcidas que desfocam o que passa atrás. As cores vêm do papel de parede, em claro e escuro.
-- **Só ver**: assista à tela do outro aparelho sem risco de tocar em nada.
-- **Bloquear e sair**: encerra a sessão e apaga a tela do outro aparelho. Precisa dos dois aparelhos atualizados para esta versão.
-- Qualidade da imagem **Nítida** ou **Leve**, para escolher entre detalhe e fluidez conforme o Wi-Fi.
-- Segurar o ícone do Synand na tela inicial mostra os aparelhos pareados.
-- Se o endereço do aparelho mudar no Wi-Fi, o app procura por ele na rede e reconecta.
-- O cartão do aparelho mostra se ele está no Wi-Fi.
-- **Atualização pelo próprio app**: quando sair versão nova, um cartão na tela inicial avisa e atualiza por ali, depois de conferir a assinatura. Na primeira vez, o Android pede para autorizar o Synand a instalar apps.
+- Tela inicial vira o painel **Conexões**: cartões grandes de vidro por aparelho, com foto ou última imagem da sessão, estado, bateria, versão e latência, e ações **Controlar**, **Só ver** e **Touchpad**. Dá para renomear, favoritar, buscar e filtrar. Em tablet ou paisagem, um painel lateral mostra este aparelho, o tráfego da última sessão e os acessos recentes.
+- **Liquid Glass** e **Material 3 Expressive** mais presentes em cartões, barras, botões e no widget.
+- **Widget** de tela inicial e botão nas **Configurações Rápidas** para reconectar com um toque, e **janela flutuante (PiP)** durante a sessão.
+- **TV**: Android TV/Google TV entra como aparelho, com navegação por controle remoto na TV e modo **controle remoto** no celular (D-pad, OK, voltar, início, volume). TV sem Android (Samsung, LG etc.) aparece como detectada na rede e pode ser acordada com Wake-on-LAN se o endereço MAC for conhecido; controlar ou espelhar essas TVs não é possível.
+- Na sessão: **zoom com pinça**, **touchpad**, **inverter** quem controla sem parear de novo, **teclado de quem controla**, **som do outro aparelho**, **copiar e colar**, **envio de arquivos** com confirmação no destino, **gravação** com indicador nos dois lados, **captura da tela remota**, **ponteiro de apresentação**, **escurecer ou apagar a tela do controlado**, botões do sistema e gestos de três dedos, **qualidade automática** pela latência, travar a orientação e **fazer o outro aparelho tocar**.
+- **Convidado temporário**: código QR só para ver, expira em 15 minutos, sem parear e revogável.
+- **Trava com digital** opcional (desligada por padrão), diagnóstico de Wi-Fi, registro de acessos e aviso quando os dois aparelhos estão em versões diferentes.
+- Compatível com a 0.2.0: um aparelho ainda na versão anterior continua conectando, só sem os recursos novos.
+
+## Permissões novas e por quê
+
+- **Microfone**: capturar o som que o outro aparelho está tocando (alguns apps bloqueiam essa captura; nesses casos o app avisa). Pedida só quando você liga o som.
+- **Biometria**: só para a trava opcional do app.
+- **Vibrar**: para o “fazer tocar” no outro aparelho.
+- **Estado do Wi-Fi e multicast**: diagnóstico de Wi-Fi e detecção de TVs na rede local.
 
 ## Instalar
 
-Requer Android 14 ou mais novo. Instale nos **dois** aparelhos: o “Bloquear e sair” só funciona com os dois nesta versão.
+Requer Android 14 ou mais novo. A próxima versão terá suporte ao **Android 13 ou superior**.
 
-Como a 0.1.0 ainda não tinha atualização pelo próprio app, desta vez a instalação é manual: baixe o arquivo `.apk` no fim desta página e abra nos dois aparelhos, por cima da versão anterior. Da 0.2.0 em diante, as próximas versões chegam pelo próprio app.
+Atualize os **dois** aparelhos: quem já está na 0.2.0 recebe esta versão pelo próprio app, no cartão de atualização da tela inicial. Para aproveitar som, teclado, arquivos e o restante, os dois precisam estar na 0.3.0.
 
 - No Brasil, o Android só instala apps de desenvolvedores não registrados depois de ativar o [fluxo avançado](https://developer.android.com/developer-verification/guides/faq?hl=en), que tem uma espera única de 24 horas.
 - Em aparelhos Samsung, desligue o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).
@@ -25,4 +32,6 @@ Como a 0.1.0 ainda não tinha atualização pelo próprio app, desta vez a insta
 ## Limites desta versão
 
 - Testada num emulador com Android 17, ainda não em aparelhos reais.
-- Ainda não tem som, teclado de quem controla, botão de inverter, copiar e colar, envio de arquivos nem gravação.
+- O teclado de quem controla exige ativar e escolher o teclado Synand no aparelho controlado.
+- TV sem Android: só detecção e Wake-on-LAN, sem controle nem espelho.
+- Apagar a tela do controlado escurece ao máximo com uma camada preta; desligar o painel de verdade encerraria a captura.

@@ -112,15 +112,32 @@ class VideoDecoder(private val requestKeyFrame: () -> Unit, private val onFailur
         while (freeInputs.isNotEmpty() && pending.isNotEmpty()) {
             val index = freeInputs.removeFirst()
             val frame = pending.removeFirst()
-            val buffer = decoder.getInputBuffer(index)!!
-            if (frame.data.size > buffer.capacity()) {
-                Log.w(TAG, "Quadro grande demais: ${frame.data.size}")
-                freeInputs.addFirst(index)
-                restartAtKeyFrame()
+            try {
+                val buffer = decoder.getInputBuffer(index)!!
+                if (frame.data.size > buffer.capacity()) {
+                    Log.w(TAG, "Quadro grande demais: ${frame.data.size}")
+                    freeInputs.addFirst(index)
+                    restartAtKeyFrame()
+                    return
+                }
+                buffer.put(frame.data)
+                decoder.queueInputBuffer(index, 0, frame.data.size, frame.ptsUs, 0)
+            } catch (e: IllegalStateException) {
+                recover(e)
                 return
             }
-            buffer.put(frame.data)
-            decoder.queueInputBuffer(index, 0, frame.data.size, frame.ptsUs, 0)
+        }
+    }
+
+    /** Um erro isolado se resolve recomeçando; vários seguidos encerram a sessão. */
+    private fun recover(cause: Exception) {
+        Log.w(TAG, "Falha no decodificador", cause)
+        if (++failures > MAX_FAILURES) {
+            close()
+            onFailure()
+        } else {
+            reopen()
+            requestKeyFrame()
         }
     }
 
@@ -133,20 +150,16 @@ class VideoDecoder(private val requestKeyFrame: () -> Unit, private val onFailur
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             if (codec !== this@VideoDecoder.codec) return
-            codec.releaseOutputBuffer(index, true)
-            failures = 0
+            try {
+                codec.releaseOutputBuffer(index, true)
+                failures = 0
+            } catch (e: IllegalStateException) {
+                recover(e)
+            }
         }
 
         override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
-            if (codec !== this@VideoDecoder.codec) return
-            Log.e(TAG, "Falha no decodificador", e)
-            if (++failures > MAX_FAILURES) {
-                close()
-                onFailure()
-            } else {
-                reopen()
-                requestKeyFrame()
-            }
+            if (codec === this@VideoDecoder.codec) recover(e)
         }
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit

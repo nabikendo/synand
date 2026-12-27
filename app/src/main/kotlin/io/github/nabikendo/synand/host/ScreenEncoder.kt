@@ -40,7 +40,7 @@ class ScreenEncoder(
 
     private val rotationListener = object : DisplayManager.DisplayListener {
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == Display.DEFAULT_DISPLAY) matchScreen()
+            if (displayId == Display.DEFAULT_DISPLAY) guarded(::matchScreen)
         }
 
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -48,7 +48,7 @@ class ScreenEncoder(
     }
 
     fun start() {
-        handler.post {
+        post {
             displays.registerDisplayListener(rotationListener, handler)
             matchScreen()
         }
@@ -66,7 +66,7 @@ class ScreenEncoder(
 
     /** O Wi-Fi não acompanhou: reduz a qualidade e recomeça num quadro completo. */
     fun onCongestion() {
-        handler.post {
+        post {
             val current = encoder ?: return@post
             current.bitrate.onCongestion(SystemClock.elapsedRealtime())?.let { setBitrate(current, it) }
             current.codec.requestKeyFrame()
@@ -75,12 +75,37 @@ class ScreenEncoder(
 
     /** Com a tela parada não há quadros novos; religar a superfície obriga o Android a desenhar um. */
     fun refresh() {
-        handler.post {
+        post {
             val current = encoder ?: return@post
             current.codec.requestKeyFrame()
             display?.surface = null
             display?.surface = current.surface
         }
+    }
+
+    private fun post(action: () -> Unit) {
+        handler.post { guarded(action) }
+    }
+
+    /**
+     * A captura e o codificador podem ser encerrados pelo Android a qualquer momento, inclusive no meio
+     * de uma chamada. Isso termina a sessão, não o app.
+     */
+    private fun guarded(action: () -> Unit) {
+        try {
+            action()
+        } catch (e: IllegalStateException) {
+            fail(e)
+        } catch (e: SecurityException) {
+            fail(e)
+        }
+    }
+
+    private fun fail(cause: Exception) {
+        Log.w(TAG, "Captura interrompida", cause)
+        encoder?.close()
+        encoder = null
+        onFailure()
     }
 
     private fun matchScreen() {
@@ -144,8 +169,8 @@ class ScreenEncoder(
     private inner class Callback(private val size: Size) : MediaCodec.Callback() {
         override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
 
-        override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-            val current = encoder?.takeIf { it.codec === codec } ?: return
+        override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) = guarded {
+            val current = encoder?.takeIf { it.codec === codec } ?: return@guarded
             // A configuração já foi enviada em onOutputFormatChanged.
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                 val buffer = codec.getOutputBuffer(index)!!
@@ -164,9 +189,7 @@ class ScreenEncoder(
         }
 
         override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
-            if (encoder?.codec !== codec) return
-            Log.e(TAG, "Falha no codificador", e)
-            onFailure()
+            if (encoder?.codec === codec) fail(e)
         }
     }
 

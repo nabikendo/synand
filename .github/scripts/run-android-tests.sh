@@ -8,10 +8,25 @@ mkdir -p android-results
 "$adb" install -r -g app/build/outputs/apk/debug/app-debug.apk || exit 1
 "$adb" install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 "$adb" logcat -c
-"$adb" shell am instrument -w -r "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee android-results/instrument.txt
+
+# Um teste por vez: se o app cair, os outros ainda rodam.
+runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
+tests=$("$adb" shell am instrument -w -r -e log true "$runner" | tr -d '\r' |
+  awk -F= '/STATUS: class=/{c=$2} /STATUS: test=/{print c "#" $2}' | sort -u)
+failed=0
+for test in $tests; do
+  output=$("$adb" shell am instrument -w -e class "$test" "$runner" | tr -d '\r')
+  printf '%s\n' "$output" >> android-results/instrument.txt
+  if grep -qE '^OK \([1-9]' <<< "$output"; then
+    echo "PASSOU $test"
+  else
+    echo "FALHOU $test"
+    printf '%s\n' "$output" | head -40
+    failed=1
+  fi
+done
 "$adb" logcat -d > android-results/logcat.txt
 "$adb" pull "/sdcard/Android/data/$app/files/screenshots" android-results/ || true
 
 grep -E 'SynandTest|FATAL EXCEPTION|Synand  ' android-results/logcat.txt | tail -80
-# O am instrument termina com sucesso mesmo quando um teste falha; o resultado está no texto.
-grep -qE '^OK \([1-9]' android-results/instrument.txt
+[ -n "$tests" ] && [ "$failed" = 0 ]

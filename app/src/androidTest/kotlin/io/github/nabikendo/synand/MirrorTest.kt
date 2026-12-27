@@ -366,7 +366,7 @@ class MirrorTest {
         // No emulador o Vidro cai para o estilo opaco; em nenhum caso a tela pode ficar preta.
         assertNotBlack(Device.screenshot("configuracoes-vidro"), "configurações no Vidro")
         Device.shell("input keyevent KEYCODE_BACK")
-        Device.waitFor("tela inicial") { Unit.takeIf { Device.isShowing("Meus aparelhos") } }
+        Device.waitFor("tela inicial") { Unit.takeIf { Device.isShowing("Conexões") } }
         Thread.sleep(1_000)
         assertNotBlack(Device.screenshot("inicio-vidro"), "tela inicial no Vidro")
         pattern = Pattern.show(control)

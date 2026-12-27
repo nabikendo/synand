@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -32,27 +33,37 @@ object Device {
     fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
 
+    /**
+     * Liga a Acessibilidade do app. O fim do teste anterior forçou o encerramento do app, e o Android só religa o
+     * serviço se a opção mudar. Num emulador recém-ligado e ocupado ele às vezes ignora a mudança, então repete.
+     */
     fun enableControl(): ControlService {
         val service = "${context.packageName}/${ControlService::class.java.name}"
-        // O fim do teste anterior forçou o encerramento do app; o Android só religa o serviço se a opção mudar.
-        if (ControlService.current.value == null) {
+        repeat(4) { attempt ->
+            ControlService.current.value?.let { return it }
+            if (attempt > 0) Log.w("SynandTest", "A Acessibilidade não ligou; tentativa ${attempt + 1}")
             shell("settings delete secure enabled_accessibility_services")
             waitFor("serviço de Acessibilidade desligar") {
                 shell("dumpsys accessibility").takeIf { dump -> dump.lines().none { "Enabled services" in it && service in it } }
             }
+            Thread.sleep(500)
+            shell("settings put secure enabled_accessibility_services $service")
+            shell("settings put secure accessibility_enabled 1")
+            poll(10_000) { ControlService.current.value }?.let { return it }
         }
-        shell("settings put secure enabled_accessibility_services $service")
-        shell("settings put secure accessibility_enabled 1")
-        return waitFor("serviço de Acessibilidade") { ControlService.current.value }
+        throw AssertionError("O serviço de Acessibilidade não ligou")
     }
 
-    fun <T : Any> waitFor(what: String, timeoutMs: Long = 15_000, probe: () -> T?): T {
+    fun <T : Any> waitFor(what: String, timeoutMs: Long = 15_000, probe: () -> T?): T =
+        poll(timeoutMs, probe) ?: throw AssertionError("Tempo esgotado esperando: $what")
+
+    private fun <T : Any> poll(timeoutMs: Long, probe: () -> T?): T? {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             probe()?.let { return it }
             Thread.sleep(50)
         }
-        throw AssertionError("Tempo esgotado esperando: $what")
+        return null
     }
 
     fun onMain(action: () -> Unit) = instrumentation.runOnMainSync(action)

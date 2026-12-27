@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Synand</string>
+
+    <!-- Início -->
+    <string name="this_device">Este aparelho: %1$s</string>
+    <string name="my_devices">Meus aparelhos</string>
+    <string name="no_devices">Nenhum aparelho pareado. Abra o Synand nos dois: em um, mostre o código; no outro, leia o código.</string>
+    <string name="device_available">Disponível no Wi-Fi</string>
+    <string name="device_not_found">Não encontrado agora. Abra o Synand nele.</string>
+    <string name="see_and_control">Ver e controlar</string>
+    <string name="unpair">Desparear</string>
+    <string name="unpair_title">Desparear %1$s?</string>
+    <string name="unpair_body">Ele não poderá mais se conectar a este aparelho. Para voltar a usar, será preciso ler o código de novo.</string>
+    <string name="to_be_controlled">Para este aparelho ser controlado</string>
+    <string name="control_title">Toques à distância</string>
+    <string name="control_on">Pronto. O outro aparelho pode tocar nesta tela depois que você confirmar.</string>
+    <string name="control_off">Desligado. O outro aparelho só consegue ver a tela.</string>
+    <string name="open_accessibility">Abrir Acessibilidade</string>
+    <string name="restricted_help">Em Acessibilidade, toque em Aplicativos instalados, depois em Synand, e ligue.\n\nSe aparecer “Configuração restrita”, abra as informações do app, toque nos três pontos no canto superior e escolha “Permitir configurações restritas”. Depois volte e ligue.</string>
+    <string name="open_app_info">Abrir informações do app</string>
+    <string name="notifications">Notificações</string>
+    <string name="notifications_on">Prontas. Avisam quando alguém pede para ver esta tela.</string>
+    <string name="notifications_off">Avisam quando o outro aparelho pede para ver esta tela com o Synand fechado.</string>
+    <string name="allow">Permitir</string>
+    <string name="done">Pronto</string>
+
+    <!-- Pareamento -->
+    <string name="show_code">Mostrar código</string>
+    <string name="show_code_help">No outro aparelho, abra o Synand e toque em Ler código. Os dois precisam estar no mesmo Wi-Fi.</string>
+    <string name="no_wifi">Este aparelho não está no Wi-Fi. Conecte e tente de novo.</string>
+    <string name="qr_code">QR Code de pareamento</string>
+    <string name="scan_code">Ler código</string>
+    <string name="scan_help">Aponte para o código que está na tela do outro aparelho.</string>
+    <string name="camera_needed">A câmera é usada só para ler o código.</string>
+    <string name="pairing">Pareando…</string>
+    <string name="paired_with">Pareado com %1$s</string>
+    <string name="pair_self">Este código é deste mesmo aparelho. Leia o que está na tela do outro.</string>
+    <string name="pair_expired">Este código não vale mais. No outro aparelho, volte e mostre um novo.</string>
+    <string name="pair_unreachable">Não foi possível alcançar o outro aparelho. Confira se os dois estão no mesmo Wi-Fi.</string>
+
+    <!-- Ver e controlar -->
+    <string name="connecting_to">Conectando a %1$s…</string>
+    <string name="confirm_on">Confirme em %1$s</string>
+    <string name="confirm_hint">O Android pede sua autorização na tela dele. Se nada aparecer, abra o Synand em %1$s.</string>
+    <string name="control_disabled">Você está só vendo. Para tocar, ligue “Toques à distância” no Synand de %1$s.</string>
+    <string name="home">Início</string>
+    <string name="recents">Recentes</string>
+    <string name="brightness_dim">Escurecer a tela do outro aparelho</string>
+    <string name="brightness_restore">Voltar o brilho do outro aparelho</string>
+    <string name="disconnect">Desconectar</string>
+    <string name="hide_controls">Esconder botões</string>
+    <string name="show_controls">Mostrar botões</string>
+    <string name="ended_title">Conexão encerrada</string>
+    <string name="ended_finished">O espelhamento terminou.</string>
+    <string name="ended_unreachable">%1$s não respondeu. Confira se ele está no mesmo Wi-Fi e com o Synand aberto.</string>
+    <string name="ended_not_paired">%1$s não reconhece este aparelho. Pareie os dois de novo.</string>
+    <string name="ended_version">Os dois aparelhos estão com versões diferentes do Synand. Atualize ambos.</string>
+    <string name="ended_denied">A captura de tela não foi autorizada em %1$s.</string>
+    <string name="ended_busy">%1$s já está em outra sessão.</string>
+    <string name="ended_capture_stopped">O Android parou a captura de tela. Isso acontece quando %1$s é bloqueado ou alguém encerra por lá.</string>
+    <string name="ended_failed">Não foi possível processar o vídeo de %1$s.</string>
+    <string name="ended_lost">A conexão com %1$s caiu.</string>
+
+    <!-- Quem é espelhado -->
+    <string name="wants_to_see">%1$s quer ver esta tela</string>
+    <string name="tap_to_confirm">Toque para confirmar</string>
+    <string name="mirroring_to">Mostrando esta tela em %1$s</string>
+    <string name="channel_mirror">Espelhamento em andamento</string>
+    <string name="channel_request">Pedidos para ver a tela</string>
+    <string name="control_service_label">Synand: toques à distância</string>
+    <string name="control_service_description">Permite que o seu outro aparelho, já pareado, toque nesta tela durante um espelhamento que você confirmou. O Synand não lê o conteúdo da tela por aqui.</string>
+
+    <!-- Comuns -->
+    <string name="back">Voltar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="close">Fechar</string>
+    <string name="confirm">Confirmar</string>
+    <string name="retry">Tentar de novo</string>
+    <string name="stop">Encerrar</string>
+</resources>

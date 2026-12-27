@@ -70,13 +70,13 @@ class MirrorTest {
         if (::pattern.isInitialized) Pattern.hide(control, pattern)
     }
 
-    private fun startMirror(): Pair<Link, Inbox> {
+    private fun startMirror(): Pair<Link, TestInbox> {
         val phone = LinkClient(Identity.generate(), { DeviceInfo("Celular de teste", isTablet = false) })
         val link = phone.connect(
             listOf(Endpoint("127.0.0.1", graph.server.port)), graph.identity.fingerprint, 1, graph.pairingTokens.issue(),
         )
         links += link
-        val inbox = Inbox()
+        val inbox = TestInbox()
         link.start(inbox)
         link.send(Message.StartMirror(1280, 720))
         val state = inbox.next<Message.HostState> { !it.awaitingConsent }
@@ -85,7 +85,7 @@ class MirrorTest {
     }
 
     /** Um quadro completo e os que vierem logo depois: há decodificadores que só mostram um após receber outros. */
-    private fun Inbox.nextFrames(): List<Message.VideoFrame> {
+    private fun TestInbox.nextFrames(): List<Message.VideoFrame> {
         val frames = mutableListOf(next<Message.VideoFrame> { it.key })
         while (frames.size < 10) {
             val message = messages.poll(1, TimeUnit.SECONDS) ?: break
@@ -251,7 +251,7 @@ class MirrorTest {
     }
 
     /** Tela de quem controla, ligada a um "tablet" falso que transmite o vídeo gravado do lado espelhado. */
-    private class Viewer(val link: Link, val inbox: Inbox, val picture: Rect) {
+    private class Viewer(val link: Link, val inbox: TestInbox, val picture: Rect) {
         fun tapPicture() = Device.shell("input tap ${picture.left + picture.width() / 4} ${picture.top + picture.height() / 4}")
     }
 
@@ -264,7 +264,7 @@ class MirrorTest {
         Pattern.hide(control, pattern)
 
         val identity = Identity.generate()
-        val inbox = Inbox()
+        val inbox = TestInbox()
         val accepted = LinkedBlockingQueue<Link>()
         val trustAll = object : TrustPolicy {
             override fun isPaired(fingerprint: String) = fingerprint == graph.identity.fingerprint

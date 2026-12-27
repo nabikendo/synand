@@ -22,6 +22,9 @@ for test in $tests; do
   else
     echo "FALHOU $test"
     printf '%s\n' "$output" | head -40
+    # Anotação do job: é o que aparece na página de checks sem baixar o artefato.
+    detail=$(printf '%s\n' "$output" | grep -vE '^INSTRUMENTATION_|^Time:' | head -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+    echo "::error title=Teste falhou: $test::$detail"
     failed=1
   fi
 done

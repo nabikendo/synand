@@ -1,6 +1,13 @@
 package io.github.nabikendo.synand.viewer
 
 import android.graphics.Bitmap
+import android.view.View
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import android.view.MotionEvent
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
@@ -91,12 +98,14 @@ import io.github.nabikendo.synand.ui.DevicePicture
 import io.github.nabikendo.synand.ui.LocalStyle
 import io.github.nabikendo.synand.ui.MainButton
 import io.github.nabikendo.synand.ui.clearGlass
+import io.github.nabikendo.synand.ui.fileDrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import synand.core.Caps
 import synand.core.NotificationSharing
 import synand.core.PointerAction
 import synand.core.RemoteButton
+import synand.core.Route
 import synand.core.SessionAction
 import synand.core.TextAction
 import synand.core.ThreeFinger
@@ -105,6 +114,7 @@ import synand.core.TouchAction
 import synand.core.TouchpadCursor
 import synand.core.TvKey
 import synand.core.Zoom
+import synand.core.formatBytes
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -118,6 +128,8 @@ fun ViewerScreen(
     onRecordToggle: () -> Unit = {},
     onPip: () -> Unit = {},
     inPip: Boolean = false,
+    /** Um de dois aparelhos na mesma tela: sem gravar, sem janela flutuante e sem capturar o gesto de voltar. */
+    compact: Boolean = false,
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         when (val phase = state.phase) {
@@ -136,7 +148,8 @@ fun ViewerScreen(
                     }
                 },
             ) { CancelButton(onClose) }
-            is ViewerPhase.Showing -> Mirror(phase, state, model, onScreenshot, onRecordToggle, onPip, inPip)
+            is ViewerPhase.Showing -> Mirror(phase, state, model, onScreenshot, onRecordToggle, onPip, inPip, compact)
+            is ViewerPhase.Listening -> Listening(state, model)
             is ViewerPhase.Ended -> Ended(phase.ending, state, onRetry, onClose)
         }
     }
@@ -151,11 +164,14 @@ private fun Mirror(
     onRecordToggle: () -> Unit,
     onPip: () -> Unit,
     inPip: Boolean,
+    compact: Boolean,
 ) {
-    BackHandler { if (state.canTouch) model.press(RemoteButton.BACK) else model.disconnect() }
+    BackHandler(enabled = !compact) { if (state.canTouch) model.press(RemoteButton.BACK) else model.disconnect() }
     val ratio = phase.size.width.toFloat() / phase.size.height
     var textureView by remember { mutableStateOf<TextureView?>(null) }
     val tools = remember { SessionTools() }
+    val context = LocalContext.current
+    val multiWindow = LocalActivity.current?.isInMultiWindowMode == true
     tools.capture = { textureView?.bitmap }
     tools.saveScreenshot = onScreenshot
     tools.toggleRecording = onRecordToggle
@@ -175,13 +191,16 @@ private fun Mirror(
         val spaceAtSide = maxWidth / maxHeight > ratio
         RemoteSurface(
             model, state, tools,
-            Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = spaceAtSide),
+            Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = spaceAtSide).fileDrop(!state.guest) { uris ->
+                model.currentLink()?.let { link -> context.graph.inbox.sendFiles(link, uris) }
+            },
         ) { textureView = it }
         if (!inPip) {
             StatusChip(state)
             if (!state.controlEnabled && !state.guest) ControlOffNotice(state.peerName)
             if (state.guest) GuestNotice()
-            Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip)
+            Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip, compact = compact)
+            if (compact || multiWindow) DragHandle { tools.capture() }
             if (state.mode == ViewerMode.REMOTE) RemotePad(state, model)
             SessionSheets(state, model, tools)
         }
@@ -192,6 +211,12 @@ private fun Mirror(
 private fun BoxScope.StatusChip(state: ViewerState) {
     val parts = buildList {
         if (state.latencyMs >= 0) add(stringResource(R.string.latency_label, state.latencyMs))
+        when (state.route) {
+            Route.CABLE -> add(stringResource(R.string.route_cable))
+            Route.DIRECT -> add(stringResource(R.string.route_direct))
+            Route.WIFI -> Unit
+        }
+        if (state.saving) add(stringResource(R.string.eco_on))
         if (state.fps > 0) add(stringResource(R.string.fps_label, state.fps))
         if (state.battery >= 0) add(stringResource(R.string.battery_level, state.battery))
         if (state.recording) add(stringResource(R.string.recording_now))
@@ -259,6 +284,7 @@ private fun RemoteSurface(
     var zoom by remember { mutableStateOf(Zoom()) }
     val zoomMode = tools.zoom
     val pointerMode = tools.pointer
+    val helpMode = tools.help && state.canTouch
     val scope = rememberCoroutineScope()
     val cursor = remember { TouchpadCursor() }
     var touchpadLast by remember { mutableStateOf(Offset.Zero) }
@@ -269,6 +295,13 @@ private fun RemoteSurface(
     val touchpadHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var cursorPos by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
     val strokes = remember { mutableStateListOf<InkStroke>() }
+    var shownAt by remember { mutableStateOf<Offset?>(null) }
+    LaunchedEffect(shownAt) {
+        if (shownAt != null) {
+            delay(1_500)
+            shownAt = null
+        }
+    }
     var currentStroke by remember { mutableStateOf<InkStroke?>(null) }
     val threeFinger = remember { ThreeFingerGesture() }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -279,6 +312,7 @@ private fun RemoteSurface(
         if (state.mode != ViewerMode.CONTROL) {
             tools.zoom = false
             tools.pointer = false
+            tools.help = false
         }
     }
     LaunchedEffect(zoomMode) { if (!zoomMode) zoom = Zoom() }
@@ -317,6 +351,13 @@ private fun RemoteSurface(
             Modifier.fillMaxSize().onSizeChanged { boxSize = it }
                 .then(
                     when {
+                        helpMode -> Modifier.pointerInput(Unit) {
+                            detectTapGestures { place ->
+                                shownAt = place
+                                val (x, y) = zoom.toImage(place.x, place.y)
+                                model.highlight(x / size.width, y / size.height)
+                            }
+                        }
                         pointerMode -> Modifier.inkInput(
                             onBegin = { point ->
                                 currentStroke = InkStroke(listOf(point), POINTER_COLOR)
@@ -471,6 +512,12 @@ private fun RemoteSurface(
                     },
                 ),
         )
+        shownAt?.let { place ->
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(Color.White, radius = 28.dp.toPx(), center = place, style = Stroke(6.dp.toPx()))
+                drawCircle(Color(0xFFB3261E), radius = 28.dp.toPx(), center = place, style = Stroke(3.dp.toPx()))
+            }
+        }
         if (state.mode == ViewerMode.TOUCHPAD) {
             Canvas(Modifier.fillMaxSize()) {
                 val center = Offset(cursorPos.x * size.width, cursorPos.y * size.height)
@@ -504,22 +551,21 @@ private fun BoxScope.RemotePad(state: ViewerState, model: ViewerModel) {
         contentColor = Color.White,
     ) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            Control(R.drawable.ic_back, R.string.remote_up) { model.tvKey(TvKey.UP) }
+            Control(R.drawable.ic_up, R.string.remote_up) { model.tvKey(TvKey.UP) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Control(R.drawable.ic_back, R.string.remote_left) { model.tvKey(TvKey.LEFT) }
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    TextButton({ model.tvKey(TvKey.OK) }) {
-                        Text(stringResource(R.string.remote_ok), color = MaterialTheme.colorScheme.onPrimary)
-                    }
+                Control(R.drawable.ic_left, R.string.remote_left) { model.tvKey(TvKey.LEFT) }
+                val ok = ButtonDefaults.MediumContainerHeight
+                Button({ model.tvKey(TvKey.OK) }, ButtonDefaults.shapesFor(ok), Modifier.height(ok)) {
+                    Text(stringResource(R.string.remote_ok), style = MaterialTheme.typography.titleMediumEmphasized)
                 }
-                Control(R.drawable.ic_back, R.string.remote_right) { model.tvKey(TvKey.RIGHT) }
+                Control(R.drawable.ic_right, R.string.remote_right) { model.tvKey(TvKey.RIGHT) }
             }
-            Control(R.drawable.ic_back, R.string.remote_down) { model.tvKey(TvKey.DOWN) }
+            Control(R.drawable.ic_down, R.string.remote_down) { model.tvKey(TvKey.DOWN) }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Control(R.drawable.ic_volume, R.string.remote_volume_down) { model.tvKey(TvKey.VOLUME_DOWN) }
+                Control(R.drawable.ic_minus, R.string.remote_volume_down) { model.tvKey(TvKey.VOLUME_DOWN) }
                 Control(R.drawable.ic_volume_off, R.string.remote_mute) { model.tvKey(TvKey.MUTE) }
-                Control(R.drawable.ic_volume, R.string.remote_volume_up) { model.tvKey(TvKey.VOLUME_UP) }
-                Control(R.drawable.ic_watch, R.string.remote_play_pause) { model.tvKey(TvKey.PLAY_PAUSE) }
+                Control(R.drawable.ic_plus, R.string.remote_volume_up) { model.tvKey(TvKey.VOLUME_UP) }
+                Control(R.drawable.ic_play, R.string.remote_play_pause) { model.tvKey(TvKey.PLAY_PAUSE) }
                 Control(R.drawable.ic_notifications, R.string.remote_menu) { model.tvKey(TvKey.MENU) }
             }
         }
@@ -534,6 +580,7 @@ private fun BoxScope.Controls(
     vertical: Boolean,
     screenWidth: Dp,
     onPip: () -> Unit,
+    compact: Boolean,
 ) {
     val bar by LocalContext.current.graph.preferences.sessionBar.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(true) }
@@ -551,7 +598,7 @@ private fun BoxScope.Controls(
             if (!state.canTouch && state.controlEnabled) {
                 Control(R.drawable.ic_touch, R.string.resume_touch) { model.setWatchOnly(false) }
             }
-            bar.filter { it.available(state) }.forEach { action ->
+            bar.filter { it.available(state) && !(compact && it == SessionAction.RECORD) }.forEach { action ->
                 Control(action.look.icon, action.look.label, action.isOn(state, tools)) { action.run(state, model, tools) }
             }
         }
@@ -584,7 +631,7 @@ private fun BoxScope.Controls(
             showMore,
             enter = scaleIn(motion.defaultSpatialSpec(), 0.9f, origin) + fadeIn(motion.fastEffectsSpec()),
             exit = scaleOut(motion.fastSpatialSpec(), 0.95f, origin) + fadeOut(motion.fastEffectsSpec()),
-        ) { MorePanel(state, model, tools, onPip) { more = false } }
+        ) { MorePanel(state, model, tools, onPip, compact) { more = false } }
     }
     if (vertical) {
         Row(Modifier.align(side).padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -605,6 +652,7 @@ private fun MorePanel(
     model: ViewerModel,
     tools: SessionTools,
     onPip: () -> Unit,
+    compact: Boolean,
     onDone: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -631,6 +679,7 @@ private fun MorePanel(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            UsageLine(state)
             PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly, R.string.watch_only_help)
             if (state.canTouch && state.offers(Caps.QUICK) && (state.remoteVolume >= 0 || state.remoteBrightness >= 0)) {
                 Text(
@@ -649,6 +698,12 @@ private fun MorePanel(
             open(SessionAction.MEDIA)
             if (state.canTouch) {
                 PanelAction(R.drawable.ic_swap, R.string.invert) { model.invert() }
+                if (state.offers(Caps.HANDOVER)) {
+                    PanelAction(R.drawable.ic_send, R.string.hand_over) {
+                        tools.sheet = SessionSheet.HandOver
+                        onDone()
+                    }
+                }
                 PanelAction(R.drawable.ic_notifications, R.string.notifications) {
                     model.press(RemoteButton.NOTIFICATIONS)
                     onDone()
@@ -668,6 +723,9 @@ private fun MorePanel(
                 { model.setMode(if (it) ViewerMode.REMOTE else ViewerMode.CONTROL) },
                 R.string.remote_help,
             )
+            if (state.canTouch && state.offers(Caps.HELP)) {
+                PanelSwitch(R.drawable.ic_help, R.string.help_mode, tools.help, { tools.help = it }, R.string.help_mode_help)
+            }
             PanelSwitch(R.drawable.ic_pointer, R.string.pointer, tools.pointer, { tools.pointer = it }, R.string.pointer_help)
             if (tools.pointer) {
                 PanelAction(R.drawable.ic_close, R.string.pointer_clear) {
@@ -736,11 +794,11 @@ private fun MorePanel(
             open(SessionAction.SCREENSHOT)
             open(SessionAction.ANNOTATE)
             open(SessionAction.READ_SCREEN)
-            PanelAction(R.drawable.ic_record, if (state.recording) R.string.record_stop else R.string.record) {
+            if (!compact) PanelAction(R.drawable.ic_record, if (state.recording) R.string.record_stop else R.string.record) {
                 tools.toggleRecording()
                 onDone()
             }
-            PanelAction(R.drawable.ic_pip, R.string.pip) {
+            if (!compact) PanelAction(R.drawable.ic_pip, R.string.pip) {
                 onPip()
                 onDone()
             }
@@ -756,6 +814,58 @@ private fun MorePanel(
                 onDone()
             }
         }
+    }
+}
+
+/** Dados e bateria desta sessão até agora. */
+@Composable
+private fun UsageLine(state: ViewerState) {
+    val parts = buildList {
+        add(stringResource(R.string.usage_data, formatBytes(state.bytes)))
+        state.batteryUsed?.let { add(stringResource(R.string.usage_battery_here, it)) }
+        state.peerBatteryUsed?.let { add(stringResource(R.string.usage_battery_there, it)) }
+    }
+    Text(
+        parts.joinToString("\n"),
+        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Alça para arrastar a imagem até a outra tela, ou até outro app na tela dividida. */
+@Composable
+private fun BoxScope.DragHandle(capture: () -> Bitmap?) {
+    val context = LocalContext.current
+    Surface(
+        Modifier.align(Alignment.TopEnd).padding(12.dp).dragAndDropSource { _ ->
+            capture()?.let { dragImage(context, it) }?.let {
+                DragAndDropTransferData(it, flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ)
+            }
+        },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) { Icon(painterResource(R.drawable.ic_photo), stringResource(R.string.drag_image), Modifier.padding(12.dp)) }
+}
+
+/** Só o som: quem é e o volume. */
+@Composable
+private fun Listening(state: ViewerState, model: ViewerModel) {
+    BackHandler { model.disconnect() }
+    val problem = state.soundProblem
+    Notice(
+        stringResource(R.string.speaker_playing, state.peerName),
+        if (problem == null) stringResource(R.string.speaker_help) else stringResource(
+            if (problem == "permission") R.string.sound_permission else R.string.sound_blocked, state.peerName,
+        ),
+        picture = { DevicePicture(state.peerKind, lit = problem == null, it) },
+    ) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_volume), null, tint = Color.White)
+            val name = stringResource(R.string.volume)
+            Slider(state.volume, model::setVolume, Modifier.weight(1f).semantics { contentDescription = name })
+        }
+        MainButton(R.string.stop, model::disconnect)
     }
 }
 

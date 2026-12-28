@@ -25,7 +25,7 @@ import java.nio.ByteBuffer
 class ScreenEncoder(
     private val context: Context,
     private val projection: MediaProjection,
-    private val request: Message.StartMirror,
+    @Volatile private var request: Message.StartMirror,
     private val send: (Message) -> Unit,
     private val onFailure: () -> Unit,
 ) {
@@ -80,12 +80,29 @@ class ScreenEncoder(
     @Volatile
     private var qualityMaxShort = 0
 
+    @Volatile
+    private var qualityMaxFps = 0
+
+    /** Outro aparelho passou a assistir: refaz o vídeo no tamanho da tela dele, sem perder a captura. */
+    fun retarget(next: Message.StartMirror) {
+        post {
+            request = next
+            qualityCapKbps = 0
+            qualityMaxLong = 0
+            qualityMaxShort = 0
+            qualityMaxFps = 0
+            screen = null
+            matchScreen()
+        }
+    }
+
     /** Qualidade pedida por quem assiste (adaptativa ou manual). Vale no próximo codificador e no teto de taxa. */
     fun setQuality(quality: Message.Quality) {
         qualityCapKbps = quality.maxBitrateKbps
-        val sizeChanged = quality.maxLong != qualityMaxLong || quality.maxShort != qualityMaxShort
+        val sizeChanged = quality.maxLong != qualityMaxLong || quality.maxShort != qualityMaxShort || quality.maxFps != qualityMaxFps
         qualityMaxLong = quality.maxLong
         qualityMaxShort = quality.maxShort
+        qualityMaxFps = quality.maxFps
         post {
             val current = encoder ?: return@post
             if (qualityCapKbps > 0) {
@@ -163,7 +180,8 @@ class ScreenEncoder(
         val maxLong = if (qualityMaxLong > 0) minOf(request.maxLong, qualityMaxLong) else request.maxLong
         val maxShort = if (qualityMaxShort > 0) minOf(request.maxShort, qualityMaxShort) else request.maxShort
         val full = streamSize(screen, maxLong, maxShort)
-        return tryOpen(full, 60) ?: tryOpen(streamSize(screen, 1280, 720), 30)
+        val fps = if (qualityMaxFps > 0) qualityMaxFps.coerceIn(5, 60) else 60
+        return tryOpen(full, fps) ?: tryOpen(streamSize(screen, 1280, 720), minOf(fps, 30))
     }
 
     private fun tryOpen(size: Size, fps: Int): Encoder? {

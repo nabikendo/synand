@@ -67,7 +67,8 @@ sealed interface Message {
     data class Pointer(
         val action: PointerAction, val x: Int, val y: Int, val color: Int, val pressure: Int = FULL_PRESSURE,
     ) : Message
-    data class Quality(val maxBitrateKbps: Int, val maxLong: Int, val maxShort: Int) : Message
+    /** [maxFps] 0 deixa os quadros por segundo livres. */
+    data class Quality(val maxBitrateKbps: Int, val maxLong: Int, val maxShort: Int, val maxFps: Int = 0) : Message
     data class Orientation(val mode: OrientationMode) : Message
     data class Recording(val on: Boolean) : Message
     /** Brilho da tela espelhada: 0 apaga (privacidade), 1 é o normal. A captura não muda. */
@@ -109,6 +110,21 @@ sealed interface Message {
     /** Onde está o cursor de quem controla, para desenhar na tela controlada. */
     data class Cursor(val x: Int, val y: Int, val visible: Boolean) : Message
 
+    // Daqui para baixo, 0.5.0. Também só vão para quem anuncia o recurso em Caps.
+    /** "Toque aqui": quem ajuda aponta um lugar e a pessoa do outro lado é que toca. */
+    data class Highlight(val x: Int, val y: Int) : Message
+
+    /** Pede só o som, sem a imagem. */
+    data object StartAudio : Message
+
+    /** Pede para o outro aparelho abrir a tela ou o som deste, ou assumir a sessão com [fingerprint]. */
+    data class Invite(val mode: InviteMode, val fingerprint: String = "") : Message
+    data class InviteReply(val answer: InviteAnswer) : Message
+
+    /** Quem controla autoriza outro aparelho, também pareado aqui, a continuar a sessão no lugar dele. */
+    data class HandOver(val fingerprint: String) : Message
+    data class HandOverReply(val ready: Boolean) : Message
+
     /** Tipo que esta versão não conhece; é ignorado para permitir versões diferentes nos dois aparelhos. */
     data class Unknown(val type: Int) : Message
 }
@@ -130,8 +146,12 @@ object Caps {
     const val MEDIA = 1024
     const val NOTIFICATIONS = 2048
     const val CURSOR = 4096
+    const val HELP = 8192
+    const val SPEAKER = 16_384
+    const val INVITE = 32_768
+    const val HANDOVER = 65_536
     const val ALL = STATUS or AUDIO or FILES or CLIPBOARD or KEYBOARD or POINTER or GUEST or TV_REMOTE or INVERT or
-        QUICK or MEDIA or NOTIFICATIONS or CURSOR
+        QUICK or MEDIA or NOTIFICATIONS or CURSOR or HELP or SPEAKER or INVITE or HANDOVER
 }
 
 const val FULL_PRESSURE = 255
@@ -161,6 +181,8 @@ enum class OrientationMode { FREE, PORTRAIT, LANDSCAPE }
 enum class TvKey { UP, DOWN, LEFT, RIGHT, OK, VOLUME_UP, VOLUME_DOWN, MUTE, PLAY_PAUSE, MENU }
 
 enum class MediaAction { PLAY_PAUSE, PREVIOUS, NEXT, REWIND, FORWARD, SEEK, EXTRA }
+enum class InviteMode { WATCH, LISTEN, CONTINUE }
+enum class InviteAnswer { OPENED, NEEDS_TAP, BUSY, UNKNOWN_DEVICE }
 enum class NotificationSharing { ON, OFF_THERE, NEEDS_PERMISSION }
 
 /** Formato no fio: tipo (1 byte), tamanho (4 bytes) e conteúdo. */
@@ -289,7 +311,8 @@ object Wire {
             out.writeInt(message.color); out.writeByte(message.pressure); 33
         }
         is Message.Quality -> {
-            out.writeInt(message.maxBitrateKbps); out.writeShort(message.maxLong); out.writeShort(message.maxShort); 34
+            out.writeInt(message.maxBitrateKbps); out.writeShort(message.maxLong); out.writeShort(message.maxShort)
+            out.writeByte(message.maxFps); 34
         }
         is Message.Orientation -> { out.writeByte(message.mode.ordinal); 35 }
         is Message.Recording -> { out.writeBoolean(message.on); 36 }
@@ -326,6 +349,12 @@ object Wire {
         is Message.NotificationRemoved -> { out.writeUTF(message.key.take(1000)); 51 }
         is Message.NotificationOpen -> { out.writeUTF(message.key.take(1000)); 52 }
         is Message.Cursor -> { out.writeShort(message.x); out.writeShort(message.y); out.writeBoolean(message.visible); 53 }
+        is Message.Highlight -> { out.writeShort(message.x); out.writeShort(message.y); 54 }
+        is Message.StartAudio -> 55
+        is Message.Invite -> { out.writeByte(message.mode.ordinal); out.writeUTF(message.fingerprint.take(80)); 56 }
+        is Message.InviteReply -> { out.writeByte(message.answer.ordinal); 57 }
+        is Message.HandOver -> { out.writeUTF(message.fingerprint.take(80)); 58 }
+        is Message.HandOverReply -> { out.writeBoolean(message.ready); 59 }
         is Message.Unknown -> throw IllegalArgumentException("Não se envia mensagem desconhecida")
     }
 
@@ -403,7 +432,11 @@ object Wire {
             // A 0.3.x não envia a pressão.
             if (input.available() > 0) input.readUnsignedByte() else FULL_PRESSURE,
         )
-        34 -> Message.Quality(input.readInt(), input.readUnsignedShort(), input.readUnsignedShort())
+        34 -> Message.Quality(
+            input.readInt(), input.readUnsignedShort(), input.readUnsignedShort(),
+            // A 0.4.x não envia o limite de quadros.
+            if (input.available() > 0) input.readUnsignedByte() else 0,
+        )
         35 -> Message.Orientation(input.readEnum())
         36 -> Message.Recording(input.readBoolean())
         37 -> Message.DimLevel(input.readFloat().coerceIn(0f, 1f))
@@ -427,6 +460,12 @@ object Wire {
         51 -> Message.NotificationRemoved(input.readUTF())
         52 -> Message.NotificationOpen(input.readUTF())
         53 -> Message.Cursor(input.readUnsignedShort(), input.readUnsignedShort(), input.readBoolean())
+        54 -> Message.Highlight(input.readUnsignedShort(), input.readUnsignedShort())
+        55 -> Message.StartAudio
+        56 -> Message.Invite(input.readEnum(), input.readUTF())
+        57 -> Message.InviteReply(input.readEnum())
+        58 -> Message.HandOver(input.readUTF())
+        59 -> Message.HandOverReply(input.readBoolean())
         else -> Message.Unknown(type)
     }
 

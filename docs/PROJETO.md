@@ -4,9 +4,9 @@
 
 | Assunto | Decisão |
 | --- | --- |
-| Aparelhos | Celular, tablet e Android TV, no mesmo Wi-Fi |
+| Aparelhos | Celular, tablet e Android TV |
 | Uso | Pessoal, instalado por APK, sem computador |
-| Rede | Mesmo Wi-Fi |
+| Rede | Mesmo Wi-Fi, cabo USB-C ou Wi-Fi Direct |
 | Função | Ver e controlar, nos dois sentidos, um sentido por vez |
 | Confirmação | A pergunta do Android aparece a cada sessão |
 | Pareamento | QR Code uma vez, depois automático |
@@ -32,10 +32,11 @@
 4. **Correções** (0.3.1): som, gravação, arquivos, fazer tocar, qualidade automática, D-pad na TV, trava do app e convidado.
 5. **Uso diário** (0.4.0): notificações, mídia, volume, brilho e apps do outro aparelho, cursor com rastro, leitura de texto,
    links e QR, anotação com caneta, barra personalizável, saúde no cartão, aviso de aparelho novo, troca de chaves e Android 13.
+6. **Vários aparelhos** (0.5.0): cabo USB-C e Wi-Fi Direct, dois lado a lado, passar a sessão, arrastar arquivos, modo ajuda, só o
+   som, tela na TV por convite, economia de bateria, histórico com gráfico, itens da rede de casa e ícone novo.
 
 Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
 
-- **0.5.0**, vários aparelhos: 5, 10, 11, 15, 21, 27, 31, 32, 36, 47, 53.
 - **0.6.0**, além do espelho: 1, 26 (só dentro do Synand), 30, 35, 37, 39, 40, 41.
 - **Sem data:** 25, mostrando só conteúdo do Synand. Estender a tela com outros apps exigiria depuração.
 
@@ -43,6 +44,11 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
 
 - **Conexão:** TLS 1.3 com certificado dos dois lados. Cada aparelho cria a própria chave, e o QR Code leva a impressão
   digital dela e uma senha de uso único que expira em 5 minutos. Depois disso, só aparelhos pareados conectam.
+- **Cabo:** modo acessório do Android (AOA), o mesmo de carros e docas, sem depuração. Quem comanda o cabo pede ao outro para virar
+  acessório do Synand. Pelo canal passa um túnel que leva várias conexões ao mesmo tempo, cada uma com limite próprio de dados à
+  espera, e dentro dele vai o mesmo TLS do Wi-Fi: ligar o cabo não dá acesso a quem não está pareado.
+- **Wi-Fi Direct:** um aparelho cria a rede com nome e senha aleatórios, que vão no QR Code e ficam guardados no par. Trocar as
+  chaves troca também essa rede. Endereços de cabo e de rede direta nunca substituem o do Wi-Fi no cadastro.
 - **Vídeo:** captura do Android em H.264, até 60 quadros por segundo, no tamanho da tela de quem assiste. Quando o Wi-Fi
   não acompanha, o app descarta quadros e reduz a qualidade em vez de acumular atraso.
 - **Toque:** serviço de Acessibilidade que só faz gestos. Ele não lê o conteúdo da tela e só aceita toques durante uma
@@ -55,6 +61,10 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
   Synand no destino; sem isso, o texto não entra.
 - **Convidado:** senha temporária de 15 minutos no QR, só ver, sem parear e sem salvar o aparelho. Revogar ou expirar encerra também a sessão
   em andamento.
+- **Convite:** um aparelho pareado pode pedir para o outro abrir a tela ou o som dele. Quem mostra a tela ainda confirma a captura.
+  Convidado não convida.
+- **Passar a sessão:** só quem está controlando pode, e só para um aparelho pareado com o espelhado. A autorização vale uma vez e
+  por um minuto. A captura não reinicia, só o destino do vídeo muda.
 - **Notificações e mídia:** um serviço de acesso às notificações, que a pessoa libera nas configurações do Android. As
   notificações só saem com a opção ligada, numa sessão confirmada e nunca para convidado. As permanentes, os resumos de grupo e as
   secretas ficam de fora. Sem o acesso, os botões de mídia ainda funcionam como teclas.
@@ -112,4 +122,6 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
 - O cursor e o ponteiro desenhados no aparelho controlado também aparecem na imagem transmitida.
 - Bloquear o aparelho espelhado encerra a captura.
 - Um toque de verdade na tela espelhada interrompe o gesto feito à distância.
+- O cabo depende de o aparelho aceitar o modo acessório e de um cabo de dados. Alguns fabricantes desligam esse modo.
+- Aproximar para conectar (NFC) não existe: o Android retirou o Beam, e muitos tablets nem têm NFC.
 - O app usa API alvo 36. Ao passar para a 37, será preciso pedir a permissão `ACCESS_LOCAL_NETWORK`.

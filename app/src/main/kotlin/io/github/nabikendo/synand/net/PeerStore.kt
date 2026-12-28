@@ -10,6 +10,8 @@ import org.json.JSONObject
 import synand.core.DeviceKind
 import synand.core.Message
 import synand.core.Peer
+import synand.core.Route
+import synand.core.routeOf
 import java.io.File
 
 /** Aparelhos pareados, com apelido, favorito, último estado conhecido e imagens do cartão. */
@@ -49,8 +51,12 @@ class PeerStore(private val context: Context) {
     fun save(peer: Peer) {
         if (peer.guest) return
         val previous = find(peer.fingerprint)
+        val temporary = previous != null && routeOf(peer.host) != Route.WIFI
         // Apelido e favorito são escolhas locais: a apresentação do outro lado não os apaga.
         val merged = peer.copy(
+            // Cabo e Wi-Fi Direct têm endereços passageiros: guardar um deles perderia o do Wi-Fi.
+            host = if (temporary) previous.host else peer.host,
+            port = if (previous != null && routeOf(peer.host) == Route.CABLE) previous.port else peer.port,
             nickname = previous?.nickname.orEmpty(),
             favorite = previous?.favorite ?: false,
             battery = if (peer.battery >= 0) peer.battery else previous?.battery ?: -1,

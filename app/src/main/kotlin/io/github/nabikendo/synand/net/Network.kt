@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import synand.core.Endpoint
+import synand.core.Route
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -21,6 +23,10 @@ fun localAddresses(): List<String> =
         .take(4)
         .toList()
 
+/** Abre a conexão pelo caminho de [endpoint]. Cabo e Wi-Fi Direct não passam pela rede Wi-Fi de casa. */
+fun socketFor(context: Context, endpoint: Endpoint): Socket =
+    if (endpoint.route == Route.WIFI) wifiSocket(context) else Socket()
+
 /** Força a conexão pelo Wi-Fi, para não se perder numa VPN ou nos dados móveis. */
 fun wifiSocket(context: Context): Socket {
     val socket = Socket()
@@ -33,7 +39,7 @@ fun wifiSocket(context: Context): Socket {
 }
 
 @Suppress("DEPRECATION") // allNetworks é a única forma síncrona de achar o Wi-Fi quando ele não é a rede padrão.
-private fun wifiNetwork(context: Context): Network? {
+internal fun wifiNetwork(context: Context): Network? {
     val manager = context.getSystemService(ConnectivityManager::class.java)
     return manager.allNetworks.firstOrNull {
         val capabilities = manager.getNetworkCapabilities(it) ?: return@firstOrNull false

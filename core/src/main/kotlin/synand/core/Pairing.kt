@@ -14,11 +14,16 @@ class PairingCode(
     val token: ByteArray,
     /** Código de convidado: só ver, expira, não pareia. */
     val guest: Boolean = false,
+    /** Rede que este aparelho criou para conectar sem roteador, se estiver ligada. */
+    val direct: DirectNetwork? = null,
 ) {
     fun toUri(): String {
         val encodedName = URLEncoder.encode(name, "UTF-8")
         val guestPart = if (guest) "&g=1" else ""
-        return "$PREFIX?v=1&n=$encodedName&h=${hosts.joinToString(",")}&p=$port&f=$fingerprint&t=${base64Url(token)}$guestPart"
+        val directPart = direct?.let {
+            "&dn=${URLEncoder.encode(it.name, "UTF-8")}&dp=${URLEncoder.encode(it.passphrase, "UTF-8")}"
+        }.orEmpty()
+        return "$PREFIX?v=1&n=$encodedName&h=${hosts.joinToString(",")}&p=$port&f=$fingerprint&t=${base64Url(token)}$guestPart$directPart"
     }
 
     companion object {
@@ -35,12 +40,33 @@ class PairingCode(
             val fingerprint = fields["f"]?.takeIf { fromBase64Url(it)?.size == 32 } ?: return null
             val token = fields["t"]?.let(::fromBase64Url)?.takeIf { it.size == TOKEN_BYTES } ?: return null
             if (hosts.isEmpty()) return null
+            val direct: DirectNetwork?
             val name = try {
+                direct = DirectNetwork.of(
+                    URLDecoder.decode(fields["dn"].orEmpty(), "UTF-8"), URLDecoder.decode(fields["dp"].orEmpty(), "UTF-8"),
+                )
                 URLDecoder.decode(fields["n"].orEmpty(), "UTF-8")
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return PairingCode(cleanName(name), hosts, port, fingerprint, token, guest = fields["g"] == "1")
+            return PairingCode(cleanName(name), hosts, port, fingerprint, token, guest = fields["g"] == "1", direct)
+        }
+    }
+}
+
+/** Nome e senha de uma rede Wi-Fi Direct. */
+data class DirectNetwork(val name: String, val passphrase: String) {
+    companion object {
+        /** O Android só aceita nomes neste formato e senhas de 8 a 63 letras. Devolve null para o resto. */
+        fun of(name: String, passphrase: String): DirectNetwork? = DirectNetwork(name, passphrase).takeIf {
+            name.length <= 32 && Regex("DIRECT-[A-Za-z0-9]{2}[ -~]*").matches(name) && Regex("[ -~]{8,63}").matches(passphrase)
+        }
+
+        fun create(): DirectNetwork {
+            val letters = ('a'..'z') + ('A'..'Z') + ('0'..'9')
+            val random = SecureRandom()
+            fun text(length: Int) = String(CharArray(length) { letters[random.nextInt(letters.size)] })
+            return DirectNetwork("DIRECT-${text(2)}-Synand", text(16))
         }
     }
 }

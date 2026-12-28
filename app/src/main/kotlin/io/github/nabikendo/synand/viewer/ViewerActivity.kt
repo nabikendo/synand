@@ -1,20 +1,14 @@
 package io.github.nabikendo.synand.viewer
 
 import android.app.PictureInPictureParams
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,7 +24,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.wholeScreenRequest
 import io.github.nabikendo.synand.ui.LockGate
@@ -39,7 +32,6 @@ import synand.core.Endpoint
 import synand.core.RemoteButton
 import synand.core.Size
 import synand.core.TvKey
-import java.io.File
 
 class ViewerActivity : ComponentActivity() {
     private val model: ViewerModel by viewModels()
@@ -80,15 +72,20 @@ class ViewerActivity : ComponentActivity() {
                 if (phase is ViewerPhase.Showing && !inPip) matchOrientation(phase.size)
                 if (phase is ViewerPhase.Ended) RecordingService.stop()
                 if (phase == ViewerPhase.Ended(Ending.FINISHED)) finish()
+                // Só som: a tela pode apagar à vontade.
+                if (phase is ViewerPhase.Listening) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             SynandTheme(dark = true) {
                 LockGate {
                     Box {
                         ViewerScreen(
                             state, model,
-                            onRetry = ::connect,
+                            onRetry = { connect() },
                             onClose = ::finish,
-                            onScreenshot = ::saveScreenshot,
+                            onScreenshot = {
+                                saveScreenshot(this@ViewerActivity, it)
+                                model.saveLastImage(it)
+                            },
                             onRecordToggle = ::toggleRecording,
                             onPip = ::enterPip,
                             inPip = inPip,
@@ -109,14 +106,25 @@ class ViewerActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.hasExtra(EXTRA_PEER)) {
+            // Outro pedido com a tela de uma sessão encerrada ainda aberta: ele ocupa o lugar dela.
+            val replaces = model.state.value.phase is ViewerPhase.Ended
+            if (replaces) {
+                setIntent(intent)
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (!graph.lock.locked.value) connect(fresh = true)
+            }
+            return
+        }
         val key = intent.getStringExtra(EXTRA_OPEN_NOTIFICATION) ?: return
         if (!graph.lock.locked.value) model.openNotification(key)
     }
 
-    private fun connect() {
+    private fun connect(fresh: Boolean = false) {
         val bounds = windowManager.maximumWindowMetrics.bounds
         val last = model.state.value
-        val watchOnly = if (last.peerName.isEmpty()) intent.getBooleanExtra(EXTRA_WATCH_ONLY, false) else last.watchOnly
+        val first = fresh || last.peerName.isEmpty()
+        val watchOnly = if (first) intent.getBooleanExtra(EXTRA_WATCH_ONLY, false) else last.watchOnly
         val mode = ViewerMode.entries.getOrElse(intent.getIntExtra(EXTRA_MODE, 0)) { ViewerMode.CONTROL }
         val guestHost = intent.getStringExtra(EXTRA_GUEST_HOST)
         val guestEndpoint = guestHost?.let { Endpoint(it, intent.getIntExtra(EXTRA_GUEST_PORT, 0)) }
@@ -124,7 +132,7 @@ class ViewerActivity : ComponentActivity() {
             fingerprint = intent.getStringExtra(EXTRA_PEER).orEmpty(),
             screen = Size(bounds.width(), bounds.height()),
             watchOnly = watchOnly,
-            mode = if (last.peerName.isEmpty()) mode else last.mode,
+            mode = if (first) mode else last.mode,
             guestEndpoint = guestEndpoint,
             guestToken = intent.getByteArrayExtra(EXTRA_GUEST_TOKEN),
             guestName = intent.getStringExtra(EXTRA_GUEST_NAME).orEmpty(),
@@ -181,29 +189,6 @@ class ViewerActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (model.state.value.phase is ViewerPhase.Showing) enterPip()
-    }
-
-    private fun saveScreenshot(bitmap: Bitmap) {
-        Thread {
-            val name = "Synand-${System.currentTimeMillis()}.jpg"
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (Build.VERSION.SDK_INT >= 29) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Synand")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
-            }
-            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            if (uri != null) {
-                contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                if (Build.VERSION.SDK_INT >= 29) {
-                    contentResolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-                }
-            }
-            runOnUiThread { Toast.makeText(this, R.string.screenshot_saved, Toast.LENGTH_SHORT).show() }
-        }.start()
-        model.saveLastImage(bitmap)
     }
 
     private fun toggleRecording() {

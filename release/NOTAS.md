@@ -1,29 +1,27 @@
-Synand 0.4.0
+Synand 0.5.0
 
-Recursos para o dia a dia. Atualize os **dois** aparelhos: quase todos os recursos novos da sessão exigem a 0.4.0 em ambos.
+Mais jeitos de conectar e mais aparelhos ao mesmo tempo. Atualize **todos** os aparelhos: quase tudo que é novo exige a 0.5.0 nos dois lados.
 
-## Novo na sessão
+## Novos caminhos
 
-- **Volume, brilho e apps**: mude o volume e o brilho do outro aparelho e abra um app dele pela lista. O brilho volta ao normal no fim da sessão.
-- **Controles de mídia**: veja o que está tocando, pause, avance, volte e pule para qualquer ponto. Legenda e faixa de áudio aparecem quando o player oferece.
-- **Notificações de lá aqui**: durante a sessão, o que chega no outro aparelho aparece neste, e um toque abre lá. Vem desligado e pede sua autorização no aparelho que envia.
-- **Ler texto, links e QR**: copie o texto da tela remota ou abra aqui um link ou QR Code que esteja nela. Funciona sem internet.
-- **Anotar na imagem**: risque sobre uma foto da tela remota e salve. Com a S Pen, a pressão muda a grossura do traço, também no ponteiro.
-- **Meu cursor lá**: mostra no outro aparelho, com rastro, onde você está tocando.
-- **Barra personalizável**: escolha até 8 botões e a ordem deles.
+- **Cabo USB-C**: ligue os dois aparelhos com um cabo de dados e toque em **Ligar pelo cabo**. Funciona sem Wi-Fi e sem depuração.
+- **Sem roteador**: em Mostrar código, toque em **Conectar sem Wi-Fi**. Os aparelhos se ligam direto um ao outro, para usar em viagem.
 
-## Segurança
+## Vários aparelhos
 
-- **Aviso de aparelho novo**: quando alguém pareia com este aparelho, uma notificação avisa e permite remover na hora.
-- **Trocar chaves** (Configurações): se um aparelho pareado foi perdido, ninguém pareado antes entra mais. É preciso parear de novo.
+- **Dois lado a lado** na mesma tela, cada um com a própria sessão.
+- **Continuar em outro aparelho**: passe a sessão adiante sem confirmar a captura de novo.
+- **Arrastar arquivos** para o cartão ou para a imagem da sessão, e levar uma foto da tela para o outro lado.
+- **Mostrar minha tela na TV** ou em outro aparelho, a partir do cartão dele.
+- **Só o som**: ouça aqui o som do outro aparelho, com a tela apagada, ou mande o seu para lá.
 
-## Também mudou
+## Também novo
 
-- Funciona no **Android 13** ou mais novo.
-- O cartão mostra espaço livre, memória e temperatura do outro aparelho.
-- O ponteiro acerta o lugar com zoom e em telas com recorte, e o desenho some sozinho aqui também.
-- No Android 15 e anteriores, o botão voltar fecha o painel aberto antes de voltar no outro aparelho.
-- O app ficou maior por causa do leitor de texto, que vem dentro dele.
+- **Ajudar**: seu toque vira um “Toque aqui” na tela do outro, e quem toca é a pessoa de lá.
+- **Economia de bateria**: automática com 20% ou menos em um dos aparelhos.
+- **Histórico das conexões**: atraso em gráfico, dados e bateria de cada sessão.
+- **Na sua rede**: roteador, impressora e outros itens da casa na tela inicial.
+- **Ícone novo** e mais do Material 3 Expressive: botões que reagem ao toque, formas e barras de progresso onduladas.
 
 ## Instalar
 
@@ -34,7 +32,7 @@ Requer Android 13 ou mais novo.
 
 ## Limites desta versão
 
-- Ainda não testada em aparelhos reais nem com uma S Pen de verdade.
-- Nos outros apps, a caneta funciona como toque comum, sem pressão.
-- O cursor e o ponteiro desenhados lá também aparecem na imagem que você vê.
+- Cabo, conexão sem roteador e captura de som ainda não foram testados em aparelhos reais.
+- Alguns aparelhos não aceitam a ligação por cabo.
+- Para a TV abrir a sua tela sozinha, o Synand precisa estar aberto nela ou com os Toques à distância ligados.
 - TV sem Android: só detecção e Wake-on-LAN, sem controle nem espelho.

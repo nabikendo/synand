@@ -4,9 +4,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -17,12 +23,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.Morph
 
 /**
  * Desenho do outro aparelho. A tela acende quando ele está ao alcance; quem usa a imagem também escreve o
@@ -72,6 +82,25 @@ fun DevicePicture(kind: synand.core.DeviceKind, lit: Boolean, modifier: Modifier
             },
         contentAlignment = Alignment.Center,
         content = onScreen,
+    )
+}
+
+/** Forma por trás do desenho: redonda quando o aparelho está longe, com pétalas quando está ao alcance. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun DeviceBackdrop(lit: Boolean, content: @Composable BoxScope.() -> Unit) {
+    val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
+    val progress by animateFloatAsState(if (lit) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "forma")
+    val color = MaterialTheme.colorScheme.tertiaryContainer
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val side = size.minDimension * 1.18f
+            val path = morph.toPath(progress.coerceIn(0f, 1f))
+            path.transform(Matrix().apply { scale(side, side) })
+            translate((size.width - side) / 2, (size.height - side) / 2) { drawPath(path, color) }
+        }.padding(top = 22.dp, bottom = 14.dp),
+        Alignment.Center,
+        content = content,
     )
 }
 

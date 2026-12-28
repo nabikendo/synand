@@ -184,6 +184,12 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
     }
 
     /** Envia um arquivo escolhido pela pessoa. Só diz que enviou depois que o outro lado confirma que gravou tudo. */
+    /** Um de cada vez: quem recebe confirma cada arquivo. */
+    fun sendFiles(link: Link, uris: List<Uri>, onDone: () -> Unit = {}) {
+        val next = uris.firstOrNull() ?: return onDone()
+        sendFile(link, next) { if (link.isClosed) onDone() else sendFiles(link, uris.drop(1), onDone) }
+    }
+
     fun sendFile(link: Link, uri: Uri, onDone: () -> Unit = {}) {
         scope.launch {
             val name = queryName(uri) ?: "arquivo"

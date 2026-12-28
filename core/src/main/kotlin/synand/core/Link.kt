@@ -48,7 +48,19 @@ class Peer(
     ) = Peer(fingerprint, name, host, port, isTablet, kind, appVersion, capabilities, battery, charging, nickname, favorite, lastSeenMs, guest)
 }
 
-data class Endpoint(val host: String, val port: Int)
+data class Endpoint(val host: String, val port: Int) {
+    val route: Route get() = routeOf(host)
+}
+
+/** Por onde a conexão passa. */
+enum class Route { WIFI, DIRECT, CABLE }
+
+/** O cabo chega por uma porta local, e o Android usa sempre a mesma faixa de endereços no Wi-Fi Direct. */
+fun routeOf(host: String): Route = when {
+    host.startsWith("127.") -> Route.CABLE
+    host.startsWith("192.168.49.") -> Route.DIRECT
+    else -> Route.WIFI
+}
 
 /** O outro aparelho respondeu, mas recusou a conexão. */
 class DeniedException(val reason: DenyReason) : IOException("Conexão recusada: $reason")
@@ -252,7 +264,7 @@ class LinkServer(
 class LinkClient(
     private val identity: Identity,
     private val self: () -> DeviceInfo,
-    private val newSocket: () -> Socket = ::Socket,
+    private val newSocket: (Endpoint) -> Socket = { Socket() },
 ) {
     /**
      * Tenta cada endereço até encontrar o aparelho com a [fingerprint] esperada.
@@ -274,7 +286,7 @@ class LinkClient(
     }
 
     private fun connect(endpoint: Endpoint, fingerprint: String, listenPort: Int, token: ByteArray?): Link {
-        val raw = newSocket()
+        val raw = newSocket(endpoint)
         try {
             raw.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
             val socket = tlsContext(identity, fingerprint).socketFactory

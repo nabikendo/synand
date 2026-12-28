@@ -5,8 +5,8 @@ USB-C ou direto entre os dois, sem roteador. O mesmo app é instalado nos dois. 
 
 > **Requisito:** Android 13 ou mais novo.
 >
-> **Versão atual:** 0.8.0, a maior rodada até agora — todos os recursos guardados da lista de ideias entraram (veja o fim
-deste arquivo). Os recursos novos entre aparelhos exigem a 0.8.0 nos dois; aparelho em 0.7.x ignora o que não conhece.
+> **Versão atual:** 0.9.0, que termina o que a 0.8.0 deixou pela metade. Os recursos novos entre aparelhos exigem a 0.9.0 nos
+> dois; um aparelho mais antigo ignora o que não conhece.
 
 As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/PROJETO.md).
 

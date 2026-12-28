@@ -1,57 +1,49 @@
-Synand 0.8.0
+Synand 0.9.0
 
-A maior rodada até agora: todos os recursos guardados da lista entraram, junto com o polimento de fluidez e continuidade. Os recursos novos entre aparelhos exigem a 0.8.0 nos dois; o resto continua funcionando com a 0.7.x, que ignora o que não conhece. Atualize os dois aparelhos.
-
-## Casa e continuidade
-
-Ficam em **Configurações → Casa e continuidade**.
-
-- **Diagnóstico guiado:** confere permissões, acessibilidade, bateria e rede e leva direto ao ajuste.
-- **Automações e tarefas:** conectar ao chegar no Wi-Fi de casa, ao ligar no carregador e outras regras; tarefas remotas agendadas e **alarme remoto** que toca no outro aparelho.
-- **Gaveta da casa:** pasta compartilhada entre os aparelhos pareados, com backup de fotos para ela.
-- **Grupos Casa/Trabalho**, teste de velocidade entre aparelhos, medidor de latência, teste de toque remoto, saúde das baterias e teste de compatibilidade por aparelho.
-- **Quiosque/criança** com tempo limite e PIN, **leitura** da tela remota, comandos por voz e **acessibilidade por câmera** (opt-in).
-- **Código de barras remoto**, **scanner de documentos em lote**, **Wi-Fi por QR** entre pareados e **controle infravermelho** onde há emissor.
-- **Atualizar em lote** e atualização agendada de madrugada; a instalação continua respeitando o Android.
+Esta versão termina o que a 0.8.0 deixou pela metade e deixa a sessão mais firme. Atualize os dois aparelhos: o que é novo entre eles pede a 0.9.0 nos dois lados. Com a 0.8.0 do outro lado, o resto continua como antes.
 
 ## Na sessão
 
-- **Interfone** por voz durante a sessão, **legendas e tradução** do áudio remoto, **modo cinema**, **macros** de gravar e repetir, **clipe dos próximos 30 segundos**, **timer** para encerrar, **pedir ajuda** com aviso no outro aparelho e **copiar imagem** da tela remota.
-- **Gamepad Bluetooth** no controle, com botões e analógico.
-- **Clipboard automático** entre aparelhos, desligado por padrão, com filtro de senhas.
-- **Brilho sincronizado com o ambiente** e economia de bateria sincronizada.
+- **Volta sozinha:** se o Wi-Fi oscilar, a imagem fica parada com "Reconectando…" e a sessão continua, sem perguntar de novo. Só o mesmo aparelho pareado pode voltar.
+- **Modo cinema:** só a imagem; um toque mostra os controles de vídeo, brilho e volume.
+- **Macros:** gravam toques, gestos, botões e textos e repetem no mesmo ritmo.
+- **Mouse e teclado Bluetooth:** ponteiro, clique, rolagem, texto e atalhos.
+- **Voz:** comandos em português e inglês, aqui ou no outro aparelho.
+- **Leitura:** o texto da tela com a letra, o espaço e as cores que você escolher.
+- **Toque na hora:** a marca do seu toque aparece sem esperar a rede.
 
-## Fluidez e conexão
+## Entre os aparelhos
 
-- **Baixa latência** ligada ao pedido de qualidade, **até 120 Hz** em tela rápida, reenvio só das regiões da tela que mudaram e **áudio de baixa latência**.
-- **NFC:** encoste numa tag gravada com o código para parear, igual ao QR.
-- Primeiros passos em 3 telas, com a privacidade explicada: tudo local, sem nuvem e sem conta.
+- **Grupos** agora mudam a sessão: qualidade, quadros, som, economia e tela apagada.
+- **Parear encostando:** um aparelho em **Mostrar código**, o outro em **Ler código**, e encoste as costas dos dois.
+- **Backup de fotos** pede a permissão ao ligar e manda só as fotos novas.
 
-## Permissões novas, e por quê
+## No app
 
-- **NFC** — parear encostando na tag.
-- **Localização** — última localização do aparelho perdido, só com opt-in explícito; desligada por padrão.
-- **Infravermelho** — controle remoto de TV/ar, nos aparelhos que têm emissor.
-- **Fotos** — backup de fotos para a gaveta da casa, só com opt-in.
-- **Tela cheia** — pedir ajuda e alarme remoto aparecerem em tela cheia quando o Android permite.
+- **Inglês completo.** O idioma segue o Android ou o que você escolher para o app.
+- **Widget, botão rápido e primeira abertura** com as cores e os componentes do app, e uma página de privacidade.
+
+## Correções
+
+- Legendas e interfone param quando a sessão acaba. Antes, o microfone do outro aparelho podia continuar ouvindo.
+- As notas da 0.8.0 falavam em tradução das legendas e em reenviar só a parte da tela que mudou. Isso não funcionava, e voltou para a lista de ideias.
+
+## Permissão nova, e por quê
+
+- **Alarme exato** — alarmes e tarefas tocarem no minuto certo.
 
 ## Instalar
 
-Requer Android 13 ou mais novo.
+Requer Android 13 ou mais novo. Instala por cima da 0.8.0, sem perder os aparelhos pareados.
 
 - O pacote do Synand já está registrado na verificação de desenvolvedor do Android.
 - Em aparelhos Samsung, desligue o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).
 
 ## Limites desta versão
 
-- **NFC é por tag gravada:** o Android não permite mais encostar um aparelho no outro para parear.
-- **Segunda tela** é apresentação no outro aparelho, não estende a área de trabalho.
-- **Quiosque** fixa a tarefa atual; sem ser dono do aparelho, não trava o Android inteiro.
-- **Casa inteligente** descobre itens da rede; controlar luzes exige um hub compatível.
-- **Modo avião** não pode ser ligado/desligado por um app comum; a economia de bateria sincroniza.
-- **VPN** é detectada e reportada; o Synand não cria túnel próprio.
-- **Legendas/tradução** funcionam offline com frases comuns.
-- **Inglês ainda parcial:** parte das telas novas continua em português.
-- **Backup de fotos** pode precisar da permissão de fotos liberada nas configurações do Android.
-- **Grupos** organizam os aparelhos, mas ainda não mudam o comportamento da sessão.
-- Esta versão foi testada em emulador e no CI (Android 13 e 17), ainda **não em aparelhos reais**: NFC, interfone, 120 Hz, quiosque e sessão longa precisam da prova nos aparelhos.
+- **Reconexão** vale para a tela inteira, por até 20 segundos. Som, câmera, um app só e convidado encerram como antes.
+- **Digitar com o teclado Bluetooth** pede o teclado Synand escolhido no outro aparelho.
+- **Voz** usa o reconhecedor do Android, que pode usar a internet.
+- **Cinema** não mostra apps com proteção de cópia.
+- **Backup** roda quando o app é aberto, até duas vezes por dia, com 100 fotos por vez.
+- Esta versão foi testada só em emulador (Android 13 e 17), **não em aparelhos reais**. NFC, mouse e teclado Bluetooth, voz, 120 Hz, a queda de Wi-Fi e a conversa com um aparelho na 0.8.0 ainda precisam dessa prova.

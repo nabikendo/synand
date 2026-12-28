@@ -34,13 +34,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 
 private enum class Screen(val tab: Tab? = null) {
-    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS
+    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK
 }
 
 class MainActivity : ComponentActivity() {
@@ -48,7 +49,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SynandTheme { AppScreens() }
+            SynandTheme {
+                val light = MaterialTheme.colorScheme.isLight
+                // O tema pode vir do horário, e não do Android: os ícones do sistema acompanham o que está na tela.
+                LaunchedEffect(light) {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = light
+                        isAppearanceLightNavigationBars = light
+                    }
+                }
+                AppScreens()
+            }
         }
     }
 
@@ -81,7 +92,13 @@ fun AppScreens() {
         if (screen.tab != null) origin = screen
         screen = target
     }
-    val goBack = { screen = if (screen.tab == null) origin else Screen.HOME }
+    val goBack = {
+        screen = when {
+            screen == Screen.WEB || screen == Screen.LOOK -> Screen.SETTINGS
+            screen.tab == null -> origin
+            else -> Screen.HOME
+        }
+    }
     LaunchedEffect(Unit) {
         graph.justPaired.collect { peer ->
             screen = Screen.HOME
@@ -144,7 +161,14 @@ fun AppScreens() {
                             Screen.SCAN -> ScanScreen(goBack)
                             Screen.GUEST -> GuestCodeScreen(goBack)
                             Screen.NEWS -> NewsScreen { if (screen == Screen.NEWS) goBack() }
-                            else -> SettingsScreen(onNews = { screen = Screen.NEWS }, onBack = goBack)
+                            Screen.WEB -> WebScreen { screen = Screen.SETTINGS }
+                            Screen.LOOK -> LookScreen { screen = Screen.SETTINGS }
+                            else -> SettingsScreen(
+                                onNews = { screen = Screen.NEWS },
+                                onWeb = { screen = Screen.WEB },
+                                onLook = { screen = Screen.LOOK },
+                                onBack = goBack,
+                            )
                         }
                     }
                 }

@@ -538,9 +538,9 @@ private fun HostingCard(state: HostController.State, recording: Boolean, host: H
         val (title, action, onClick) = when (shown) {
             is HostController.State.Idle -> return@AnimatedVisibility
             is HostController.State.AwaitingConsent ->
-                Triple(stringResource(R.string.wants_to_see, shown.peerName), R.string.confirm, host::askConsent)
+                Triple(stringResource(shown.kind.request, shown.peerName), R.string.confirm, host::askConsent)
             is HostController.State.Mirroring ->
-                Triple(stringResource(R.string.mirroring_to, shown.peerName), R.string.stop, host::stop)
+                Triple(stringResource(shown.kind.ongoing, shown.peerName), R.string.stop, host::stop)
         }
         Surface(shape = MaterialTheme.shapes.extraLargeIncreased, color = MaterialTheme.colorScheme.primaryContainer) {
             Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(8.dp)) {
@@ -611,7 +611,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
             }
         }
     }
-    fun sendFiles(uris: List<Uri>) {
+    fun sendFiles(uris: List<Uri>, print: Boolean = false) {
         if (uris.isNotEmpty()) {
             scope.launch {
                 val link = graph.connectForFile(peer)
@@ -621,20 +621,22 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                     )
                 } else {
                     val ownLink = graph.sessionWith(peer.fingerprint) !== link
-                    graph.inbox.sendFiles(link, uris) { if (ownLink) link.close() }
+                    graph.inbox.sendFiles(link, uris, print) { if (ownLink) link.close() }
                 }
             }
         }
     }
 
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents(), ::sendFiles)
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { sendFiles(it) }
+    val pickPaper = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sendFiles(listOfNotNull(it), print = true) }
+    var extras by remember { mutableStateOf(false) }
 
     fun invite(mode: InviteMode) {
         val events = graph.inbox.events
         events.tryEmit(resources.getString(R.string.invite_sent, peer.displayName))
         scope.launch {
             val message = when (graph.invite(peer, mode)) {
-                InviteAnswer.OPENED -> R.string.invite_opened
+                InviteAnswer.OPENED -> if (mode == InviteMode.SCAN) R.string.scan_opened else R.string.invite_opened
                 InviteAnswer.NEEDS_TAP -> R.string.invite_needs_tap
                 InviteAnswer.BUSY -> R.string.ended_busy
                 InviteAnswer.UNKNOWN_DEVICE -> R.string.ended_not_paired
@@ -663,7 +665,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                 },
             )
             .focusable()
-            .fileDrop(true, ::sendFiles),
+            .fileDrop(true) { sendFiles(it) },
     ) {
         // Cabeçalho com foto, última imagem ou desenho do aparelho sobre um fundo colorido.
         Box(
@@ -777,6 +779,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                         }
                     }
                 },
+                onExtras = { extras = true },
                 onSendFile = { pickFile.launch("*/*") },
                 onListen = { open(watchOnly = true, ViewerMode.SPEAKER) },
                 onShowThere = { invite(InviteMode.WATCH) },
@@ -837,6 +840,15 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                 Text(stringResource(R.string.remote_control))
             }
         }
+    }
+    if (extras) {
+        ExtrasSheet(
+            peer,
+            onOpen = { open(watchOnly = false, it) },
+            onScan = { invite(InviteMode.SCAN) },
+            onPrint = { pickPaper.launch(arrayOf("application/pdf", "image/*")) },
+            onClose = { extras = false },
+        )
     }
     if (choosingPair) {
         AlertDialog(
@@ -959,7 +971,7 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
     }
 }
 
-private fun decodeDownsampled(file: File) = runCatching {
+internal fun decodeDownsampled(file: File) = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
     var sample = 1
@@ -978,6 +990,7 @@ private fun PeerMenu(
     onPhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
     onRing: () -> Unit,
+    onExtras: () -> Unit,
     onSendFile: () -> Unit,
     onListen: () -> Unit,
     onShowThere: () -> Unit,
@@ -1000,6 +1013,7 @@ private fun PeerMenu(
             }
             item(R.drawable.ic_watch, R.string.watch_only, onWatch)
             item(R.drawable.ic_touch, R.string.touchpad, onTouchpad)
+            item(R.drawable.ic_camera, R.string.extras, onExtras)
             if (peer.kind == DeviceKind.TV) item(R.drawable.ic_remote, R.string.remote_control, onRemote)
             if (onDirect != null) item(R.drawable.ic_wifi, R.string.direct_use, onDirect)
             if (peer.has(Caps.INVITE)) {

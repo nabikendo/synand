@@ -28,8 +28,11 @@ class HomeNetwork(private val context: Context) {
     private val waiting = ArrayDeque<Pair<String, NsdServiceInfo>>()
     private var resolving = false
 
+    /** O app e o protetor de tela podem procurar ao mesmo tempo. */
+    private var users = 0
+
     fun start() {
-        if (searches.isNotEmpty()) return
+        if (users++ > 0) return
         found.clear()
         router()?.let { found["roteador"] = HomeItem(HomeKind.ROUTER, "", it) }
         publish()
@@ -37,6 +40,7 @@ class HomeNetwork(private val context: Context) {
     }
 
     fun stop() {
+        if (users == 0 || --users > 0) return
         searches.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
         searches.clear()
         waiting.clear()

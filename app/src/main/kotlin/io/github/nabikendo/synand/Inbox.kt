@@ -11,6 +11,10 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
+import io.github.nabikendo.synand.host.Notifications
+import io.github.nabikendo.synand.host.isAppVisible
+import io.github.nabikendo.synand.paper.PrintRequest
+import io.github.nabikendo.synand.paper.isPrintable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -78,6 +82,10 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
                     link.send(Message.FileResult(message.id, FileState.REJECTED, ""))
                 } else {
                     offerState.value = IncomingOffer(link, message)
+                    if (!isAppVisible()) {
+                        val title = if (message.print) R.string.print_incoming_title else R.string.file_incoming_title
+                        Notifications.showOffer(context, context.getString(title, link.peer.displayName))
+                    }
                 }
             }
             is Message.FileChunk -> receiveChunk(link, message)
@@ -106,8 +114,17 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
         return true
     }
 
+    /** Chegou inteiro e é para imprimir: quem estiver com a tela aberta mostra a impressão e chama [printed]. */
+    private val printState = MutableStateFlow<PrintRequest?>(null)
+    val toPrint: StateFlow<PrintRequest?> = printState
+
+    fun printed() {
+        printState.value = null
+    }
+
     fun acceptOffer() {
         val incoming = offerState.value ?: return
+        Notifications.cancelOffer(context)
         offerState.value = null
         receiveScope.launch {
             val link = incoming.link
@@ -131,6 +148,7 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
 
     fun rejectOffer() {
         val incoming = offerState.value ?: return
+        Notifications.cancelOffer(context)
         offerState.value = null
         incoming.link.send(Message.FileResult(incoming.offer.id, FileState.REJECTED, ""))
     }
@@ -174,7 +192,11 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
         val state = if (wanted == FileState.DONE && !closed) FileState.ERROR else wanted
         if (state == FileState.DONE) {
             markDownloadReady(current.uri)
-            events.tryEmit(context.getString(R.string.file_received, current.offer.name))
+            if (current.offer.print && isPrintable(current.offer.mime)) {
+                printState.value = PrintRequest(current.uri, current.offer.name, current.offer.mime)
+            } else {
+                events.tryEmit(context.getString(R.string.file_received, current.offer.name))
+            }
         } else {
             runCatching { context.contentResolver.delete(current.uri, null, null) }
             events.tryEmit(context.getString(R.string.file_failed, current.offer.name))
@@ -183,20 +205,23 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
         current.link.send(Message.FileResult(id, state, ""))
     }
 
-    /** Envia um arquivo escolhido pela pessoa. Só diz que enviou depois que o outro lado confirma que gravou tudo. */
     /** Um de cada vez: quem recebe confirma cada arquivo. */
-    fun sendFiles(link: Link, uris: List<Uri>, onDone: () -> Unit = {}) {
+    fun sendFiles(link: Link, uris: List<Uri>, print: Boolean = false, onDone: () -> Unit = {}) {
         val next = uris.firstOrNull() ?: return onDone()
-        sendFile(link, next) { if (link.isClosed) onDone() else sendFiles(link, uris.drop(1), onDone) }
+        sendFile(link, next, print) { if (link.isClosed) onDone() else sendFiles(link, uris.drop(1), print, onDone) }
     }
 
-    fun sendFile(link: Link, uri: Uri, onDone: () -> Unit = {}) {
+    /**
+     * Envia um arquivo escolhido pela pessoa. Só diz que enviou depois que o outro lado confirma que gravou tudo;
+     * [done] recebe se deu certo. Com [print], o outro aparelho abre a impressão em vez de só guardar.
+     */
+    fun sendFile(link: Link, uri: Uri, print: Boolean = false, done: (Boolean) -> Unit = {}) {
         scope.launch {
             val name = queryName(uri) ?: "arquivo"
             val size = querySize(uri)
             if (size !in 1..MAX_FILE_BYTES) {
                 events.tryEmit(context.getString(R.string.file_too_big, name))
-                onDone()
+                done(false)
                 return@launch
             }
             val id = nextId.incrementAndGet()
@@ -205,7 +230,7 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
             transferState.value = Transfer(id, name, 0f, sending = true)
             try {
                 link.send(
-                    Message.FileOffer(id, safeFileName(name), size, context.contentResolver.getType(uri) ?: "application/octet-stream"),
+                    Message.FileOffer(id, safeFileName(name), size, context.contentResolver.getType(uri) ?: "application/octet-stream", print),
                 )
                 // Espera a pessoa aceitar (ou recusar) por até 2 minutos.
                 waitFor(state, 120_000) { state.accepted }
@@ -225,7 +250,7 @@ class Inbox(private val context: Context, private val preferences: Preferences) 
             } finally {
                 sending.remove(id)
                 transferState.value = Transfer(id, name, 1f, sending = true, done = true, error = if (state.done) null else "erro")
-                onDone()
+                done(state.done)
             }
         }
     }

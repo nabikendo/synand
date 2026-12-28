@@ -1,26 +1,30 @@
-Synand 0.6.1
+Synand 0.7.0
 
-O estilo Vidro ficou limpo, a navegação foi refeita e o tablet ganhou um layout próprio. Funciona com a 0.5.0 e a 0.6.0 no outro aparelho.
+O Synand vai além de espelhar a tela. Os recursos entre aparelhos exigem a 0.7.0 nos dois; o resto continua funcionando com as versões anteriores.
 
-## Estilo Vidro
+## Com o outro aparelho
 
-- **Fundo liso e cartões opacos**, sem as formas coloridas que atrapalhavam a leitura.
-- O vidro fica só nos botões do topo e na barra de abas, e está mais fosco.
+Ficam em **Câmera, papel e mais**, no menu do cartão.
 
-## Navegação
+- **Câmera:** veja ao vivo, troque de lente, use a lanterna, tire foto e grave.
+- **Só um app:** mostra um app no lugar da tela inteira, só para ver. Exige Android 14 no aparelho mostrado.
+- **Só comandos:** botões, setas, volume e texto, sem imagem.
+- **Escanear:** fotografa páginas no outro aparelho e recebe um PDF aqui.
+- **Imprimir:** manda PDF ou imagem para a impressora que o outro aparelho alcança.
 
-- **Conexões**, **Histórico** e **Perfil** agora são abas, sempre à mão.
-- O botão **+** ao lado delas mostra ou lê um código para parear e cria o código de convidado.
+## Quando o Wi-Fi cai
 
-## Tablet e telas largas
+- **Comandos por Bluetooth**, sem imagem. Ligue a opção nos dois e pareie os aparelhos também no Bluetooth do Android.
 
-- **Barra lateral** com as abas, as Configurações e as opções de parear. Dá para esconder, e o app lembra a escolha.
-- Em telas médias, as abas ficam no topo.
-- Conexões, Histórico e Perfil usam colunas quando há espaço.
+## No computador
 
-## Correção
+- **Ver pelo navegador**, na mesma rede, com código. Controlar é uma opção à parte. A página não é criptografada: use só em redes de confiança.
 
-- "Última sessão" não diz mais "Nenhuma sessão ainda" quando já existe uma.
+## Aparelhos em sintonia
+
+- **Não Perturbe igual em todos** os aparelhos pareados que usam a opção.
+- **Papel de parede por horário**, um para o dia e outro para a noite, com envio aos outros. O tema do Synand acompanha.
+- **Protetor de tela** com relógio, data e os aparelhos online.
 
 ## Instalar
 
@@ -31,5 +35,5 @@ Requer Android 13 ou mais novo.
 
 ## Limites desta versão
 
-- Cabo, conexão sem roteador e captura de som ainda não foram testados em aparelhos reais.
-- O efeito do Vidro também não: o emulador usado nos testes não o mostra.
+- Bluetooth, impressão numa impressora de verdade, cabo, conexão sem roteador e captura de som ainda não foram testados em aparelhos reais.
+- A câmera foi testada só com a câmera simulada do emulador.

@@ -67,7 +67,7 @@ import kotlinx.coroutines.launch
 import synand.core.EcoMode
 
 @Composable
-fun SettingsScreen(onNews: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(onNews: () -> Unit, onWeb: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val preferences = context.graph.preferences
     val style by preferences.style.collectAsStateWithLifecycle()
@@ -113,6 +113,7 @@ fun SettingsScreen(onNews: () -> Unit, onBack: () -> Unit) {
             }
             PrivacySection()
             DirectSection()
+            MoreSection(onWeb, onLook)
             WifiDiagnostics()
             Column {
                 SectionTitle(R.string.to_be_controlled)
@@ -395,7 +396,7 @@ private fun openNotificationAccess(context: android.content.Context) {
 
 /** Uma opção de liga e desliga dentro de um grupo de [count]. */
 @Composable
-private fun ToggleItem(index: Int, count: Int, icon: Int, title: Int, help: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleItem(index: Int, count: Int, icon: Int, title: Int, help: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     SegmentedListItem(
         checked = checked,
         onCheckedChange = onChange,
@@ -426,6 +427,60 @@ private fun DirectSection() {
             if (it) turnOn() else graph.direct.stop()
         }
     }
+}
+
+/** O que vale entre os aparelhos ou só neste, fora da sessão. */
+@Composable
+private fun MoreSection(onWeb: () -> Unit, onLook: () -> Unit) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val preferences = graph.preferences
+    val bluetooth by preferences.bluetooth.collectAsStateWithLifecycle()
+    val focus by preferences.focusSync.collectAsStateWithLifecycle()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val focusAllowed = remember(lifecycle) { graph.focus.allowed }
+    val bluetoothAllowed = remember(lifecycle, bluetooth) { graph.bluetooth.allowed }
+    fun turnBluetooth(on: Boolean) {
+        preferences.setBluetooth(on)
+        graph.bluetooth.refresh()
+    }
+    val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) turnBluetooth(true) }
+    val missing = stringResource(R.string.dream_missing)
+    fun openSettings(action: String) = try {
+        context.startActivity(android.content.Intent(action))
+    } catch (_: android.content.ActivityNotFoundException) {
+        graph.inbox.events.tryEmit(missing)
+        Unit
+    }
+    Column {
+        SectionTitle(R.string.more_section)
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            ToggleItem(0, 5, R.drawable.ic_bluetooth, R.string.bluetooth_setting, R.string.bluetooth_setting_help, bluetooth && bluetoothAllowed) {
+                if (it && !graph.bluetooth.allowed) askBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT) else turnBluetooth(it)
+            }
+            val needsAccess = focus && !focusAllowed
+            ToggleItem(1, 5, R.drawable.ic_moon, R.string.focus_setting, if (needsAccess) R.string.focus_needs_access else R.string.focus_setting_help, focus && focusAllowed) {
+                preferences.setFocusSync(it)
+                if (it && !focusAllowed) openSettings(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            }
+            LinkItem(2, 5, R.drawable.ic_web, R.string.web_title, R.string.web_row_help, onWeb)
+            LinkItem(3, 5, R.drawable.ic_photo, R.string.look_title, R.string.look_row_help, onLook)
+            LinkItem(4, 5, R.drawable.ic_clock, R.string.dream_title, R.string.dream_row_help) { openSettings(android.provider.Settings.ACTION_DREAM_SETTINGS) }
+        }
+    }
+}
+
+/** Um item de grupo que abre outra tela. */
+@Composable
+private fun LinkItem(index: Int, count: Int, icon: Int, title: Int, help: Int, onClick: () -> Unit) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.card()),
+        leadingContent = { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Icon(painterResource(R.drawable.ic_right), null) },
+        supportingContent = { Text(stringResource(help)) },
+    ) { Text(stringResource(title)) }
 }
 
 @Composable

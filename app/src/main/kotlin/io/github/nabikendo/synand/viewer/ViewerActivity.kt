@@ -162,7 +162,7 @@ class ViewerActivity : ComponentActivity() {
     @android.annotation.SuppressLint("GestureBackNavigation")
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val state = model.state.value
-        if (state.phase !is ViewerPhase.Showing || graph.lock.locked.value) return super.onKeyDown(keyCode, event)
+        if ((state.phase !is ViewerPhase.Showing && state.phase !is ViewerPhase.Commanding) || graph.lock.locked.value) return super.onKeyDown(keyCode, event)
         val handled = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> model.tvKey(TvKey.UP)
             KeyEvent.KEYCODE_DPAD_DOWN -> model.tvKey(TvKey.DOWN)

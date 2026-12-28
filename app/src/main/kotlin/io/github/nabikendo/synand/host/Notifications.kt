@@ -24,14 +24,14 @@ object Notifications {
             NotificationChannel(MIRROR_CHANNEL, context.getString(R.string.channel_mirror), NotificationManager.IMPORTANCE_LOW),
         )
         val stop = PendingIntent.getService(context, 0, MirrorService.stopIntent(context), PendingIntent.FLAG_IMMUTABLE)
-        val name = when (val state = context.graph.host.state.value) {
-            is HostController.State.AwaitingConsent -> state.peerName
-            is HostController.State.Mirroring -> state.peerName
-            is HostController.State.Idle -> ""
+        val (name, kind) = when (val state = context.graph.host.state.value) {
+            is HostController.State.AwaitingConsent -> state.peerName to state.kind
+            is HostController.State.Mirroring -> state.peerName to state.kind
+            is HostController.State.Idle -> "" to HostController.Kind.SCREEN
         }
         return Notification.Builder(context, MIRROR_CHANNEL)
             .setSmallIcon(R.drawable.ic_mirror)
-            .setContentTitle(context.getString(R.string.mirroring_to, name))
+            .setContentTitle(context.getString(kind.ongoing, name))
             .addAction(Notification.Action.Builder(null, context.getString(R.string.stop), stop).build())
             .setOngoing(true)
             .build()
@@ -40,6 +40,51 @@ object Notifications {
     /** A sessão passou para outro aparelho: o aviso mostra quem está vendo agora. */
     fun updateMirroring(context: Context) =
         context.getSystemService(NotificationManager::class.java).notify(MIRROR_ID, mirroring(context))
+
+    fun cancelMirroring(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(MIRROR_ID)
+
+    const val WEB_ID = 11
+
+    /** A tela está aberta para um navegador da rede; o botão fecha na hora. */
+    fun web(context: Context): Notification {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(MIRROR_CHANNEL, context.getString(R.string.channel_mirror), NotificationManager.IMPORTANCE_LOW),
+        )
+        val stop = PendingIntent.getService(context, 4, WebService.stopIntent(context), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(context, MIRROR_CHANNEL)
+            .setSmallIcon(R.drawable.ic_mirror)
+            .setContentTitle(context.getString(R.string.web_ongoing))
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.stop), stop).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    private const val OFFER_ID = 12
+
+    /** Chegou um pedido de arquivo ou impressão com o Synand fechado. */
+    fun showOffer(context: Context, title: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(REQUEST_CHANNEL, context.getString(R.string.channel_request), NotificationManager.IMPORTANCE_HIGH),
+        )
+        val open = PendingIntent.getActivity(
+            context, 5, Intent(context, io.github.nabikendo.synand.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        manager.notify(
+            OFFER_ID,
+            Notification.Builder(context, REQUEST_CHANNEL)
+                .setSmallIcon(R.drawable.ic_file)
+                .setContentTitle(title)
+                .setContentText(context.getString(R.string.offer_tap))
+                .setContentIntent(open)
+                .setTimeoutAfter(120_000)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    fun cancelOffer(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(OFFER_ID)
 
     private const val INVITE_ID = 9
     const val SPEAKER_ID = 10
@@ -55,6 +100,7 @@ object Notifications {
             InviteMode.WATCH -> R.string.invite_watch
             InviteMode.LISTEN -> R.string.invite_listen
             InviteMode.CONTINUE -> R.string.invite_continue
+            InviteMode.SCAN -> R.string.invite_scan
         }
         manager.notify(
             INVITE_ID,
@@ -81,17 +127,17 @@ object Notifications {
             .build()
     }
 
-    fun showRequest(context: Context, consent: Intent, peerName: String) {
+    fun showRequest(context: Context, consent: Intent, title: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(REQUEST_CHANNEL, context.getString(R.string.channel_request), NotificationManager.IMPORTANCE_HIGH),
         )
-        val open = PendingIntent.getActivity(context, 0, consent, PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 0, consent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(
             REQUEST_ID,
             Notification.Builder(context, REQUEST_CHANNEL)
                 .setSmallIcon(R.drawable.ic_mirror)
-                .setContentTitle(context.getString(R.string.wants_to_see, peerName))
+                .setContentTitle(title)
                 .setContentText(context.getString(R.string.tap_to_confirm))
                 .setContentIntent(open)
                 .setAutoCancel(true)

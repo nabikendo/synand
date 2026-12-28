@@ -192,4 +192,5 @@ private val Route.label
         Route.WIFI -> R.string.route_wifi
         Route.DIRECT -> R.string.route_direct
         Route.CABLE -> R.string.route_cable
+        Route.BLUETOOTH -> R.string.route_bluetooth
     }

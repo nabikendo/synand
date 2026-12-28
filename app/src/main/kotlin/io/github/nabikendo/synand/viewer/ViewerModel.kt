@@ -42,6 +42,7 @@ import synand.core.NotificationSharing
 import synand.core.OrientationMode
 import synand.core.Peer
 import synand.core.PointerAction
+import synand.core.CameraAction
 import synand.core.RemoteButton
 import synand.core.Route
 import synand.core.SessionMeter
@@ -59,8 +60,14 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 enum class Ending { FINISHED, UNREACHABLE, NOT_PAIRED, INCOMPATIBLE_VERSION, CONSENT_DENIED, BUSY, CAPTURE_STOPPED, FAILED, CONNECTION_LOST }
-/** SPEAKER é só o som, sem imagem nem controle. */
-enum class ViewerMode { CONTROL, TOUCHPAD, REMOTE, SPEAKER }
+
+/** SPEAKER é só o som, sem imagem nem controle; COMMANDS, só o controle, sem imagem. A ordem vai no pedido de abrir a tela. */
+enum class ViewerMode {
+    CONTROL, TOUCHPAD, REMOTE, SPEAKER, COMMANDS, CAMERA, ONE_APP;
+
+    /** Só para ver: não há onde tocar do outro lado. */
+    val pictureOnly get() = this == CAMERA || this == ONE_APP
+}
 
 sealed interface ViewerPhase {
     data object Connecting : ViewerPhase
@@ -68,6 +75,8 @@ sealed interface ViewerPhase {
     data class Showing(val size: Size) : ViewerPhase
     /** Tocando aqui o som do outro aparelho. */
     data object Listening : ViewerPhase
+    /** Comandando sem imagem. */
+    data object Commanding : ViewerPhase
     data class Ended(val ending: Ending) : ViewerPhase
 }
 
@@ -156,12 +165,14 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             return
         }
         graph.host.stop()
+        graph.web.stop()
         graph.setViewing(this, true)
         status.value = ViewerState(
             peerName = peer?.displayName ?: guestName.ifBlank { "Aparelho" },
             peerIsTablet = peer?.isTablet ?: false,
             peerKind = peer?.kind ?: DeviceKind.PHONE,
-            watchOnly = watchOnly || guestEndpoint != null,
+            watchOnly = (watchOnly && mode != ViewerMode.COMMANDS) || mode.pictureOnly || guestEndpoint != null,
+            capabilities = peer?.capabilities ?: 0,
             mode = mode,
             guest = guestEndpoint != null,
             soundOn = graph.preferences.soundOn.value,
@@ -184,9 +195,17 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 } catch (denied: DeniedException) {
                     throw denied
                 } catch (e: IOException) {
-                    val fresh = if (guestEndpoint == null) graph.discovery.search(fingerprint) else null
-                    if (fresh == null || fresh in endpoints || thisAttempt != attempt) throw e
-                    open(listOf(fresh), fingerprint, guestToken)
+                    val fresh = if (guestEndpoint == null) graph.discovery.search(fingerprint)?.takeIf { it !in endpoints } else null
+                    if (thisAttempt != attempt) throw e
+                    val moved = fresh?.let { runCatching { open(listOf(it), fingerprint, guestToken) }.getOrNull() }
+                    if (moved != null) {
+                        moved
+                    } else {
+                        // Bluetooth é o último recurso e só carrega comandos.
+                        if (mode != ViewerMode.COMMANDS || thisAttempt != attempt) throw e
+                        val nearby = graph.bluetooth.open(fingerprint) ?: throw e
+                        open(listOf(nearby), fingerprint, guestToken)
+                    }
                 }
                 if (opened == null || thisAttempt != attempt) {
                     opened?.close()
@@ -203,11 +222,14 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 graph.sessionStarted(opened)
                 opened.statusProvider = { statusMessage(getApplication()) }
                 opened.start(Listener(opened))
-                if (mode == ViewerMode.SPEAKER) {
-                    opened.send(Message.StartAudio)
-                } else {
-                    val size = pictureSize(screen)
-                    opened.send(Message.StartMirror(size.width, size.height))
+                when (mode) {
+                    ViewerMode.SPEAKER -> opened.send(Message.StartAudio)
+                    ViewerMode.CAMERA -> opened.send(Message.StartCamera(front = false))
+                    ViewerMode.COMMANDS -> opened.send(Message.StartRemote)
+                    else -> {
+                        val size = pictureSize(screen)
+                        opened.send(Message.StartMirror(size.width, size.height, singleApp = mode == ViewerMode.ONE_APP))
+                    }
                 }
                 opened.send(Message.StatusRequest)
                 sessionStartedMs = System.currentTimeMillis()
@@ -475,6 +497,10 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         if (status.value.canTouch) link?.send(Message.Invert)
     }
 
+    fun camera(action: CameraAction) {
+        link?.send(Message.CameraControl(action))
+    }
+
     fun currentLink(): Link? = link
 
     /** Guarda a última imagem da sessão para o cartão do aparelho. */
@@ -510,13 +536,14 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         audio.release()
         graph.setViewing(this, false)
         graph.sessionEnded(link)
+        graph.releaseBluetooth()
         SpeakerService.stop(getApplication())
         Notifications.cancelAllPeer(getApplication())
     }
 
     private fun end(ending: Ending) {
         val phase = status.value.phase
-        val wasShowing = phase is ViewerPhase.Showing || phase is ViewerPhase.Listening
+        val wasShowing = phase is ViewerPhase.Showing || phase is ViewerPhase.Listening || phase is ViewerPhase.Commanding
         status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending), recording = false) }
         graph.setViewing(this, false)
         graph.sessionEnded(link)
@@ -539,9 +566,15 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             when (message) {
                 is Message.HostState -> status.update {
                     val waiting = message.awaitingConsent && it.phase is ViewerPhase.Connecting
+                    val starts = !message.awaitingConsent && it.mode == ViewerMode.COMMANDS &&
+                        (it.phase is ViewerPhase.Connecting || it.phase is ViewerPhase.AwaitingConsent)
                     it.copy(
                         controlEnabled = message.controlEnabled,
-                        phase = if (waiting) ViewerPhase.AwaitingConsent else it.phase,
+                        phase = when {
+                            waiting -> ViewerPhase.AwaitingConsent
+                            starts -> ViewerPhase.Commanding
+                            else -> it.phase
+                        },
                     )
                 }
                 is Message.Status -> {
@@ -582,10 +615,10 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     decoder.configure(message)
                     val first = status.value.phase !is ViewerPhase.Showing
                     status.update { it.copy(phase = ViewerPhase.Showing(Size(message.width, message.height))) }
-                    if (first) {
+                    if (first && status.value.mode != ViewerMode.CAMERA) {
                         if (status.value.soundOn) source.send(Message.SetAudio(true))
                         if (status.value.blackout) source.send(Message.DimLevel(0f))
-                        if (graph.preferences.peerNotifications.value && status.value.offers(Caps.NOTIFICATIONS) && !status.value.guest) {
+                        if (graph.preferences.peerNotifications.value && status.value.offers(Caps.NOTIFICATIONS) && !status.value.guest && !status.value.mode.pictureOnly) {
                             source.send(Message.NotificationWatch(true))
                         }
                     }

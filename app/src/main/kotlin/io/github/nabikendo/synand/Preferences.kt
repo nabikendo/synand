@@ -70,6 +70,22 @@ class Preferences(context: Context) {
     /** Em telas largas, navegar pela barra lateral em vez das abas no topo. */
     val sidebar: StateFlow<Boolean> = sidebarState
 
+    private val bluetoothState = MutableStateFlow(prefs.getBoolean("bluetooth", false))
+    private val focusState = MutableStateFlow(prefs.getBoolean("focus_sync", false))
+    private val lookState = MutableStateFlow(prefs.getBoolean("look_sync", false))
+
+    /** Comandos pelo Bluetooth quando o Wi-Fi cair. */
+    val bluetooth: StateFlow<Boolean> = bluetoothState
+
+    /** Não Perturbe igual nos aparelhos pareados. */
+    val focusSync: StateFlow<Boolean> = focusState
+
+    /** Aceitar o papel de parede que outro aparelho pareado mandar. */
+    val lookSync: StateFlow<Boolean> = lookState
+
+    fun setBluetooth(value: Boolean) = save(bluetoothState, "bluetooth", value, value)
+    fun setFocusSync(value: Boolean) = save(focusState, "focus_sync", value, value)
+    fun setLookSync(value: Boolean) = save(lookState, "look_sync", value, value)
     fun setSidebar(value: Boolean) = save(sidebarState, "sidebar", value, value)
     fun setDeviceName(value: String) = save(deviceNameState, "device_name", value, value)
     fun setEco(value: EcoMode) = save(ecoState, "eco", value.name, value)

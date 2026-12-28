@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -9,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.paper.print
 import synand.core.formatBytes
 
 /** Confirmação de arquivo recebido e progresso da transferência, em qualquer tela. */
@@ -26,14 +29,23 @@ fun InboxOverlay() {
     val offer by graph.inbox.incomingOffer.collectAsStateWithLifecycle()
     val transfer by graph.inbox.transfer.collectAsStateWithLifecycle()
 
+    val toPrint by graph.inbox.toPrint.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    LaunchedEffect(toPrint) {
+        val request = toPrint ?: return@LaunchedEffect
+        graph.inbox.printed()
+        activity?.let { print(it, request) }
+    }
+
     offer?.let { incoming ->
+        val printing = incoming.offer.print
         AlertDialog(
             onDismissRequest = graph.inbox::rejectOffer,
-            title = { Text(stringResource(R.string.file_incoming_title, incoming.link.peer.displayName)) },
+            title = { Text(stringResource(if (printing) R.string.print_incoming_title else R.string.file_incoming_title, incoming.link.peer.displayName)) },
             text = {
                 Text(
                     stringResource(
-                        R.string.file_incoming_body,
+                        if (printing) R.string.print_incoming_body else R.string.file_incoming_body,
                         incoming.offer.name,
                         formatBytes(incoming.offer.size),
                     ),

@@ -1,8 +1,6 @@
 package io.github.nabikendo.synand.host
 
 import android.app.Activity
-import android.app.ActivityManager
-import android.app.ActivityManager.RunningAppProcessInfo
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjection
@@ -15,8 +13,10 @@ import android.media.RingtoneManager
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import androidx.annotation.StringRes
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.paper.PaperActivity
 import io.github.nabikendo.synand.statusMessage
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import io.github.nabikendo.synand.viewer.ViewerMode
@@ -35,6 +35,9 @@ import synand.core.InviteMode
 import synand.core.Link
 import synand.core.Message
 import synand.core.NotificationSharing
+import synand.core.Route
+import synand.core.Size
+import synand.core.routeOf
 
 /**
  * Lado de quem é espelhado. Recebe o pedido do outro aparelho, busca a confirmação na tela, transmite a
@@ -43,12 +46,25 @@ import synand.core.NotificationSharing
 class HostController(private val context: Context) {
     sealed interface State {
         data object Idle : State
-        data class AwaitingConsent(val peerName: String) : State
-        data class Mirroring(val peerName: String) : State
+        data class AwaitingConsent(val peerName: String, val kind: Kind = Kind.SCREEN) : State
+        data class Mirroring(val peerName: String, val kind: Kind = Kind.SCREEN) : State
     }
 
-    /** [request] null é uma sessão só de som. [link] muda quando a sessão passa para outro aparelho. */
-    private class Session(@Volatile var link: Link, val request: Message.StartMirror?) {
+    /**
+     * O que o outro aparelho pediu: [request] é a pergunta e [ongoing], o aviso enquanto durar. Só com a tela inteira
+     * os toques caem no lugar certo; [control] diz se vale algum comando.
+     */
+    enum class Kind(@StringRes val request: Int, @StringRes val ongoing: Int, val control: Boolean) {
+        SCREEN(R.string.wants_to_see, R.string.mirroring_to, true),
+        ONE_APP(R.string.wants_one_app, R.string.one_app_to, false),
+        SOUND(R.string.wants_sound, R.string.sound_to, true),
+        CAMERA(R.string.wants_camera, R.string.camera_to, false),
+        COMMANDS(R.string.wants_commands, R.string.commands_from, true),
+    }
+
+    /** [link] muda quando a sessão passa para outro aparelho. */
+    private class Session(@Volatile var link: Link, val kind: Kind, val request: Message.StartMirror?, val frontCamera: Boolean) {
+        var camera: CameraStream? = null
         var encoder: ScreenEncoder? = null
         var projection: MediaProjection? = null
         var audio: HostAudio? = null
@@ -81,6 +97,14 @@ class HostController(private val context: Context) {
         .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "synand:espelhamento")
         .apply { setReferenceCounted(false) }
 
+    /** Só câmera: a tela pode apagar, o processador não. */
+    private val cpuOn = context.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "synand:camera")
+        .apply { setReferenceCounted(false) }
+
+    /** Há uma sessão, confirmada ou à espera da resposta. */
+    val isBusy: Boolean get() = session != null
+
     init {
         MainScope().launch {
             ControlService.current.collect { session?.sendState() }
@@ -94,14 +118,17 @@ class HostController(private val context: Context) {
             override fun onMessage(message: Message) {
                 if (message is Message.Touch) {
                     // Convidado só vê: toque dele nunca chega à tela.
-                    if (confirmed?.link === link && !link.peer.guest) ControlService.current.value?.touch(message)
+                    if (confirmed?.let { it.link === link && it.kind == Kind.SCREEN } == true && !link.peer.guest) ControlService.current.value?.touch(message)
                 } else {
                     main.post { handle(link, message) }
                 }
             }
 
             override fun onCongestion() {
-                confirmed?.takeIf { it.link === link }?.encoder?.onCongestion()
+                confirmed?.takeIf { it.link === link }?.let {
+                    it.encoder?.onCongestion()
+                    it.camera?.onCongestion()
+                }
             }
 
             override fun onClosed() {
@@ -116,15 +143,17 @@ class HostController(private val context: Context) {
         session?.let { finish(it, EndReason.FINISHED) }
     }
 
-    /** Abre a pergunta do Android "Compartilhar a tela?". */
+    /** Abre a pergunta do Android "Compartilhar a tela?", ou a do Synand para câmera e comandos. */
     fun askConsent() {
-        val intent = Intent(context, ConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val asking = session ?: return
+        val question = if (asking.kind == Kind.CAMERA || asking.kind == Kind.COMMANDS) AskActivity::class.java else ConsentActivity::class.java
+        val intent = Intent(context, question).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val control = ControlService.current.value
         when {
             // Um serviço de Acessibilidade pode abrir telas mesmo com o app fechado.
             control != null -> control.startActivity(intent)
             isAppVisible() -> context.startActivity(intent)
-            else -> Notifications.showRequest(context, intent, session?.link?.peer?.name ?: return)
+            else -> Notifications.showRequest(context, intent, context.getString(asking.kind.request, asking.link.peer.name))
         }
     }
 
@@ -138,6 +167,51 @@ class HostController(private val context: Context) {
         }
     }
 
+    /** Resposta à pergunta do Synand sobre câmera ou comandos. */
+    fun onAnswer(allowed: Boolean) {
+        val session = session?.takeIf { it !== confirmed } ?: return
+        when {
+            !allowed -> finish(session, EndReason.CONSENT_DENIED)
+            session.kind == Kind.CAMERA -> CameraService.start(context)
+            session.kind == Kind.COMMANDS -> {
+                confirm(session)
+                // Sem captura não há serviço em primeiro plano; o aviso com o botão de encerrar fica igual.
+                Notifications.updateMirroring(context)
+            }
+        }
+    }
+
+    /** O serviço da câmera está no ar. */
+    fun onCameraReady() {
+        val session = session?.takeIf { it !== confirmed && it.kind == Kind.CAMERA }
+        if (session == null) {
+            CameraService.stop(context)
+            return
+        }
+        val camera = CameraStream(context, session.frontCamera, { session.link.send(it) }) {
+            main.post { finish(session, EndReason.FAILED) }
+        }
+        session.camera = camera
+        confirm(session)
+        camera.start()
+        // O texto do aviso foi feito antes da confirmação.
+        Notifications.updateMirroring(context)
+    }
+
+    private fun confirm(session: Session) {
+        session.startedAtMs = System.currentTimeMillis()
+        context.graph.sessionStarted(session.link)
+        confirmed = session
+        when (session.kind) {
+            Kind.CAMERA -> cpuOn.acquire()
+            Kind.COMMANDS -> Unit
+            else -> screenOn.acquire()
+        }
+        Notifications.cancelRequest(context)
+        status.value = State.Mirroring(session.link.peer.name, session.kind)
+        session.sendState()
+    }
+
     /** O serviço em primeiro plano está no ar e a captura foi liberada. */
     fun onProjectionReady(projection: MediaProjection) {
         val session = session?.takeIf { it !== confirmed }
@@ -149,22 +223,20 @@ class HostController(private val context: Context) {
         }
         projection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() = finish(session, EndReason.SCREEN_CAPTURE_STOPPED)
+
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                if (session.kind == Kind.ONE_APP && width > 0 && height > 0) session.encoder?.onCapturedSize(Size(width, height))
+            }
         }, main)
         session.projection = projection
-        session.startedAtMs = System.currentTimeMillis()
-        context.graph.sessionStarted(session.link)
         session.encoder = session.request?.let { request ->
             ScreenEncoder(context, projection, request, { session.link.send(it) }) {
                 main.post { finish(session, EndReason.FAILED) }
             }
         }
-        confirmed = session
-        screenOn.acquire()
-        Notifications.cancelRequest(context)
-        status.value = State.Mirroring(session.link.peer.name)
-        session.sendState()
+        confirm(session)
         session.encoder?.start()
-        if (session.request == null) setAudio(session, true)
+        if (session.kind == Kind.SOUND) setAudio(session, true)
     }
 
     fun onProjectionFailed() {
@@ -188,11 +260,27 @@ class HostController(private val context: Context) {
             return
         }
         if (message is Message.StartMirror) {
-            begin(link, message)
+            begin(link, if (message.singleApp) Kind.ONE_APP else Kind.SCREEN, message)
             return
         }
         if (message is Message.StartAudio) {
-            begin(link, null)
+            begin(link, Kind.SOUND)
+            return
+        }
+        if (message is Message.StartCamera) {
+            if (!link.peer.guest) begin(link, Kind.CAMERA, frontCamera = message.front)
+            return
+        }
+        if (message is Message.StartRemote) {
+            if (!link.peer.guest) begin(link, Kind.COMMANDS)
+            return
+        }
+        if (message is Message.Focus) {
+            if (!link.peer.guest) context.graph.focus.onPeer(message.on)
+            return
+        }
+        if (message is Message.Look) {
+            if (!link.peer.guest) context.graph.look.onPeer(message, link.peer.displayName)
             return
         }
         if (message is Message.Invite) {
@@ -206,10 +294,14 @@ class HostController(private val context: Context) {
             return
         }
         val session = session?.takeIf { it.link === link } ?: return
-        val control = session === confirmed && !link.peer.guest
+        val control = session === confirmed && !link.peer.guest && session.kind.control
         when (message) {
             is Message.End -> finish(session, null)
-            is Message.RequestKeyFrame -> session.encoder?.refresh()
+            is Message.RequestKeyFrame -> {
+                session.encoder?.refresh()
+                session.camera?.refresh()
+            }
+            is Message.CameraControl -> if (session === confirmed) session.camera?.control(message.action)
             is Message.Press -> if (control) ControlService.current.value?.press(message.button)
             is Message.Dim -> if (control) {
                 session.brightness = null
@@ -229,7 +321,7 @@ class HostController(private val context: Context) {
             is Message.Cursor -> if (control) ControlService.current.value?.cursor(message)
             is Message.Highlight -> if (control) ControlService.current.value?.highlight(message)
             is Message.HandOver -> if (control) {
-                val known = context.graph.peers.find(message.fingerprint) != null && session.request != null
+                val known = context.graph.peers.find(message.fingerprint) != null && session.kind == Kind.SCREEN
                 if (known) handOver.allow(message.fingerprint)
                 link.send(Message.HandOverReply(known))
             }
@@ -248,7 +340,7 @@ class HostController(private val context: Context) {
             is Message.NotificationOpen -> if (control) NotificationRelay.open(message.key)
             is Message.TextInput -> if (control) SynandKeyboard.current?.type(message)
             is Message.Quality -> if (session === confirmed) session.encoder?.setQuality(message)
-            is Message.SetAudio -> if (session === confirmed) setAudio(session, message.enabled)
+            is Message.SetAudio -> if (session === confirmed && session.projection != null) setAudio(session, message.enabled)
             is Message.Recording -> {
                 session.recording = message.on
                 recordingState.value = message.on
@@ -269,11 +361,16 @@ class HostController(private val context: Context) {
         val target = if (invite.mode == InviteMode.CONTINUE) invite.fingerprint else link.peer.fingerprint
         val peer = graph.peers.find(target) ?: return InviteAnswer.UNKNOWN_DEVICE
         if (graph.viewing.value || session != null) return InviteAnswer.BUSY
-        val intent = ViewerActivity.intent(
-            context, target,
-            watchOnly = invite.mode == InviteMode.WATCH,
-            mode = if (invite.mode == InviteMode.LISTEN) ViewerMode.SPEAKER else ViewerMode.CONTROL,
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = if (invite.mode == InviteMode.SCAN) {
+            PaperActivity.intent(context, target)
+        } else {
+            ViewerActivity.intent(
+                context, target,
+                watchOnly = invite.mode == InviteMode.WATCH,
+                mode = if (invite.mode == InviteMode.LISTEN) ViewerMode.SPEAKER else ViewerMode.CONTROL,
+            )
+        }
+        val intent = open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val control = ControlService.current.value
         when {
             control != null -> control.startActivity(intent)
@@ -383,31 +480,36 @@ class HostController(private val context: Context) {
         Notifications.showRing(context)
     }
 
-    private fun begin(link: Link, request: Message.StartMirror?) {
+    private fun begin(link: Link, kind: Kind, request: Message.StartMirror? = null, frontCamera: Boolean = false) {
         val guests = context.graph.guestTokens
         if (link.peer.guest && !guests.isActive) {
             link.end(EndReason.FINISHED)
             return
         }
         val previous = session
-        if (previous != null && previous === confirmed && request != null && !link.peer.guest && handOver.redeem(link.peer.fingerprint)) {
+        if (request != null && routeOf(link.peer.host) == Route.BLUETOOTH) {
+            // Vídeo não cabe no Bluetooth.
+            link.end(EndReason.FAILED)
+            return
+        }
+        if (previous != null && previous === confirmed && kind == Kind.SCREEN && request != null && !link.peer.guest && handOver.redeem(link.peer.fingerprint)) {
             continueWith(previous, link, request)
             return
         }
-        val busy = context.graph.viewing.value ||
+        val busy = context.graph.viewing.value || context.graph.web.isActive ||
             (previous != null && previous.link.peer.fingerprint != link.peer.fingerprint)
         if (busy) {
             link.end(EndReason.BUSY)
             return
         }
         previous?.let { finish(it, EndReason.FINISHED) }
-        val next = Session(link, request)
+        val next = Session(link, kind, request, frontCamera)
         session = next
         if (link.peer.guest) {
             // O convite vale até a hora mostrada na tela, inclusive para quem já entrou.
             main.postDelayed({ finish(next, EndReason.FINISHED) }, guests.expiresAtMs - System.currentTimeMillis())
         }
-        status.value = State.AwaitingConsent(link.peer.name)
+        status.value = State.AwaitingConsent(link.peer.name, kind)
         next.sendState()
         askConsent()
     }
@@ -425,11 +527,15 @@ class HostController(private val context: Context) {
         ending.media?.stop()
         ending.audio?.stop()
         ending.encoder?.stop()
+        ending.camera?.stop()
         ending.projection?.stop()
         ControlService.current.value?.reset()
         screenOn.release()
+        cpuOn.release()
         if (reason == null) ending.link.close() else ending.link.end(reason)
         context.stopService(Intent(context, MirrorService::class.java))
+        CameraService.stop(context)
+        Notifications.cancelMirroring(context)
         Notifications.cancelRequest(context)
         status.value = State.Idle
     }
@@ -438,7 +544,7 @@ class HostController(private val context: Context) {
         link.send(
             Message.HostState(
                 awaitingConsent = this !== confirmed,
-                controlEnabled = ControlService.current.value != null && !link.peer.guest,
+                controlEnabled = ControlService.current.value != null && !link.peer.guest && kind.control,
             ),
         )
         link.send(statusMessage(context))
@@ -446,14 +552,8 @@ class HostController(private val context: Context) {
     }
 
     private fun Session.sendLevels() {
-        if (this !== confirmed || link.peer.guest) return
+        if (this !== confirmed || link.peer.guest || !kind.control) return
         val now = currentLevels(context)
         link.send(brightness?.let { now.copy(brightness = it) } ?: now)
-    }
-
-    private fun isAppVisible(): Boolean {
-        val info = RunningAppProcessInfo()
-        ActivityManager.getMyMemoryState(info)
-        return info.importance == RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 }

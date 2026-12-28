@@ -4,4 +4,6 @@
     <cache-path name="updates" path="updates/" />
     <!-- Imagem da sessão arrastada para outro app ou para a outra tela. -->
     <cache-path name="drag" path="drag/" />
+    <!-- PDF digitalizado, a caminho do outro aparelho. -->
+    <cache-path name="scan" path="scan/" />
 </paths>

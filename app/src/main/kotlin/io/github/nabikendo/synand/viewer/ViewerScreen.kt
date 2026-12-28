@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -51,6 +52,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -104,6 +106,7 @@ import io.github.nabikendo.synand.ui.clearGlass
 import io.github.nabikendo.synand.ui.fileDrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import synand.core.CameraAction
 import synand.core.Caps
 import synand.core.NotificationSharing
 import synand.core.PointerAction
@@ -141,7 +144,11 @@ fun ViewerScreen(
             ) { CancelButton(onClose) }
             is ViewerPhase.AwaitingConsent -> Notice(
                 stringResource(R.string.confirm_on, state.peerName),
-                stringResource(R.string.confirm_hint, state.peerName),
+                if (state.mode == ViewerMode.CAMERA || state.mode == ViewerMode.COMMANDS) {
+                    stringResource(R.string.confirm_there, state.peerName)
+                } else {
+                    stringResource(R.string.confirm_hint, state.peerName)
+                },
                 picture = {
                     DevicePicture(state.peerKind, lit = true, it) {
                         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.inverseSurface) {
@@ -152,7 +159,11 @@ fun ViewerScreen(
             ) { CancelButton(onClose) }
             is ViewerPhase.Showing -> Mirror(phase, state, model, onScreenshot, onRecordToggle, onPip, inPip, compact)
             is ViewerPhase.Listening -> Listening(state, model)
-            is ViewerPhase.Ended -> Ended(phase.ending, state, onRetry, onClose)
+            is ViewerPhase.Commanding -> CommandsScreen(state, model)
+            is ViewerPhase.Ended -> Ended(phase.ending, state, onRetry, onClose) {
+                model.setMode(ViewerMode.COMMANDS)
+                onRetry()
+            }
         }
     }
 }
@@ -199,9 +210,13 @@ private fun Mirror(
         ) { textureView = it }
         if (!inPip) {
             StatusChip(state)
-            if (!state.controlEnabled && !state.guest) ControlOffNotice(state.peerName)
+            if (!state.controlEnabled && !state.guest && !state.mode.pictureOnly) ControlOffNotice(state.peerName)
             if (state.guest) GuestNotice()
-            Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip, compact = compact)
+            if (state.mode.pictureOnly) {
+                PictureControls(state, model, tools)
+            } else {
+                Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip, compact = compact)
+            }
             if (compact || multiWindow) DragHandle { tools.capture() }
             if (state.mode == ViewerMode.REMOTE) RemotePad(state, model)
             SessionSheets(state, model, tools)
@@ -216,6 +231,7 @@ private fun BoxScope.StatusChip(state: ViewerState) {
         when (state.route) {
             Route.CABLE -> add(stringResource(R.string.route_cable))
             Route.DIRECT -> add(stringResource(R.string.route_direct))
+            Route.BLUETOOTH -> add(stringResource(R.string.route_bluetooth))
             Route.WIFI -> Unit
         }
         if (state.saving) add(stringResource(R.string.eco_on))
@@ -552,25 +568,54 @@ private fun BoxScope.RemotePad(state: ViewerState, model: ViewerModel) {
         color = Color.Black.copy(alpha = 0.6f),
         contentColor = Color.White,
     ) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            Control(R.drawable.ic_up, R.string.remote_up) { model.tvKey(TvKey.UP) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Control(R.drawable.ic_left, R.string.remote_left) { model.tvKey(TvKey.LEFT) }
-                val ok = ButtonDefaults.MediumContainerHeight
-                Button({ model.tvKey(TvKey.OK) }, ButtonDefaults.shapesFor(ok), Modifier.height(ok)) {
-                    Text(stringResource(R.string.remote_ok), style = MaterialTheme.typography.titleMediumEmphasized)
-                }
-                Control(R.drawable.ic_right, R.string.remote_right) { model.tvKey(TvKey.RIGHT) }
+        PadKeys(model)
+    }
+}
+
+/** Setas, volume e mídia, como num controle de TV. */
+@Composable
+internal fun PadKeys(model: ViewerModel) {
+    Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Control(R.drawable.ic_up, R.string.remote_up) { model.tvKey(TvKey.UP) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Control(R.drawable.ic_left, R.string.remote_left) { model.tvKey(TvKey.LEFT) }
+            val ok = ButtonDefaults.MediumContainerHeight
+            Button({ model.tvKey(TvKey.OK) }, ButtonDefaults.shapesFor(ok), Modifier.height(ok)) {
+                Text(stringResource(R.string.remote_ok), style = MaterialTheme.typography.titleMediumEmphasized)
             }
-            Control(R.drawable.ic_down, R.string.remote_down) { model.tvKey(TvKey.DOWN) }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Control(R.drawable.ic_minus, R.string.remote_volume_down) { model.tvKey(TvKey.VOLUME_DOWN) }
-                Control(R.drawable.ic_volume_off, R.string.remote_mute) { model.tvKey(TvKey.MUTE) }
-                Control(R.drawable.ic_plus, R.string.remote_volume_up) { model.tvKey(TvKey.VOLUME_UP) }
-                Control(R.drawable.ic_play, R.string.remote_play_pause) { model.tvKey(TvKey.PLAY_PAUSE) }
-                Control(R.drawable.ic_notifications, R.string.remote_menu) { model.tvKey(TvKey.MENU) }
+            Control(R.drawable.ic_right, R.string.remote_right) { model.tvKey(TvKey.RIGHT) }
+        }
+        Control(R.drawable.ic_down, R.string.remote_down) { model.tvKey(TvKey.DOWN) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Control(R.drawable.ic_minus, R.string.remote_volume_down) { model.tvKey(TvKey.VOLUME_DOWN) }
+            Control(R.drawable.ic_volume_off, R.string.remote_mute) { model.tvKey(TvKey.MUTE) }
+            Control(R.drawable.ic_plus, R.string.remote_volume_up) { model.tvKey(TvKey.VOLUME_UP) }
+            Control(R.drawable.ic_play, R.string.remote_play_pause) { model.tvKey(TvKey.PLAY_PAUSE) }
+            Control(R.drawable.ic_notifications, R.string.remote_menu) { model.tvKey(TvKey.MENU) }
+        }
+    }
+}
+
+/** Câmera ou um só app: não há o que tocar, só guardar o que se vê. */
+@Composable
+private fun BoxScope.PictureControls(state: ViewerState, model: ViewerModel, tools: SessionTools) {
+    var torch by remember { mutableStateOf(false) }
+    HorizontalFloatingToolbar(true, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
+        if (state.mode == ViewerMode.CAMERA) {
+            Control(R.drawable.ic_swap, R.string.camera_switch) {
+                torch = false
+                model.camera(CameraAction.SWITCH)
+            }
+            Control(R.drawable.ic_torch, R.string.camera_torch, torch) {
+                torch = !torch
+                model.camera(if (torch) CameraAction.TORCH_ON else CameraAction.TORCH_OFF)
             }
         }
+        Control(R.drawable.ic_camera, if (state.mode == ViewerMode.CAMERA) R.string.camera_photo else R.string.screenshot) {
+            tools.capture()?.let(tools.saveScreenshot)
+        }
+        Control(R.drawable.ic_record, if (state.recording) R.string.record_stop else R.string.record, state.recording) { tools.toggleRecording() }
+        Control(R.drawable.ic_close, R.string.disconnect) { model.disconnect() }
     }
 }
 
@@ -899,7 +944,7 @@ private fun PanelAction(@DrawableRes icon: Int, @StringRes label: Int, onClick: 
 }
 
 @Composable
-private fun Control(@DrawableRes icon: Int, @StringRes label: Int, on: Boolean = false, onClick: () -> Unit) {
+internal fun Control(@DrawableRes icon: Int, @StringRes label: Int, on: Boolean = false, onClick: () -> Unit) {
     val colors = if (on) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.iconButtonColors()
     IconButton(onClick, IconButtonDefaults.shapes(), colors = colors) { Icon(painterResource(icon), stringResource(label)) }
 }
@@ -910,7 +955,8 @@ private fun CancelButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun Ended(ending: Ending, state: ViewerState, onRetry: () -> Unit, onClose: () -> Unit) {
+private fun Ended(ending: Ending, state: ViewerState, onRetry: () -> Unit, onClose: () -> Unit, onCommands: () -> Unit) {
+    val bluetooth by LocalContext.current.graph.preferences.bluetooth.collectAsStateWithLifecycle()
     val message = when (ending) {
         Ending.FINISHED -> R.string.ended_finished
         Ending.UNREACHABLE -> R.string.ended_unreachable
@@ -927,6 +973,10 @@ private fun Ended(ending: Ending, state: ViewerState, onRetry: () -> Unit, onClo
         picture = { DevicePicture(state.peerKind, lit = false, it) },
     ) {
         if (ending != Ending.NOT_PAIRED && ending != Ending.INCOMPATIBLE_VERSION) MainButton(R.string.retry, onRetry)
+        val outOfReach = ending == Ending.UNREACHABLE || ending == Ending.CONNECTION_LOST
+        if (outOfReach && bluetooth && !state.guest && state.offers(Caps.REMOTE_ONLY) && state.mode != ViewerMode.COMMANDS) {
+            OutlinedButton(onCommands) { Text(stringResource(R.string.commands_bluetooth)) }
+        }
         TextButton(onClose) { Text(stringResource(R.string.close)) }
     }
 }

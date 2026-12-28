@@ -54,9 +54,9 @@ class PeerStore(private val context: Context) {
         val temporary = previous != null && routeOf(peer.host) != Route.WIFI
         // Apelido e favorito são escolhas locais: a apresentação do outro lado não os apaga.
         val merged = peer.copy(
-            // Cabo e Wi-Fi Direct têm endereços passageiros: guardar um deles perderia o do Wi-Fi.
+            // Cabo, Bluetooth e Wi-Fi Direct têm endereços passageiros: guardar um deles perderia o do Wi-Fi.
             host = if (temporary) previous.host else peer.host,
-            port = if (previous != null && routeOf(peer.host) == Route.CABLE) previous.port else peer.port,
+            port = if (previous != null && routeOf(peer.host).let { it == Route.CABLE || it == Route.BLUETOOTH }) previous.port else peer.port,
             nickname = previous?.nickname.orEmpty(),
             favorite = previous?.favorite ?: false,
             battery = if (peer.battery >= 0) peer.battery else previous?.battery ?: -1,

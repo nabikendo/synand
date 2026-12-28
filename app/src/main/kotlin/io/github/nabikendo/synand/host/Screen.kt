@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.host
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Point
@@ -34,6 +35,16 @@ fun MediaProjection.mirrorTo(surface: Surface, name: String, size: Size, density
     return display
 }
 
+/** Pergunta do Android em que a pessoa escolhe um app para mostrar. Só existe do Android 14 em diante. */
+fun oneAppRequest(context: Context): Intent {
+    val manager = context.getSystemService(MediaProjectionManager::class.java)
+    return if (Build.VERSION.SDK_INT >= 34) {
+        manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
+    } else {
+        manager.createScreenCaptureIntent()
+    }
+}
+
 /** Pergunta do Android para capturar a tela inteira. No Android 13 não há a opção de compartilhar um app só. */
 fun wholeScreenRequest(context: Context): Intent {
     val manager = context.getSystemService(MediaProjectionManager::class.java)
@@ -42,4 +53,11 @@ fun wholeScreenRequest(context: Context): Intent {
     } else {
         manager.createScreenCaptureIntent()
     }
+}
+
+/** Há uma tela do Synand à vista. Fora disso o Android não deixa o app abrir outra sozinho. */
+fun isAppVisible(): Boolean {
+    val info = ActivityManager.RunningAppProcessInfo()
+    ActivityManager.getMyMemoryState(info)
+    return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 }

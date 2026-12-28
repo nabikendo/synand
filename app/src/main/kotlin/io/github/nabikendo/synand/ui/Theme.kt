@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.graph
+import synand.core.LookSlot
 
 /** Estilo que está valendo na tela. */
 val LocalStyle = staticCompositionLocalOf { AppStyle.EXPRESSIVE }
@@ -32,9 +33,16 @@ val ColorScheme.isLight get() = surface.luminance() > 0.5f
 /** Cor dos cartões. */
 fun ColorScheme.card(): Color = surfaceBright
 
+/** Com o papel de parede por horário ligado, o Synand segue o mesmo horário; sem ele, segue o Android. */
+@Composable
+private fun isNightNow(): Boolean {
+    val look by LocalContext.current.graph.look.state.collectAsStateWithLifecycle()
+    return if (look.on) look.slot == LookSlot.NIGHT else isSystemInDarkTheme()
+}
+
 /** Usa as cores do papel de parede, como os apps do próprio aparelho. */
 @Composable
-fun SynandTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun SynandTheme(dark: Boolean = isNightNow(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val chosen by context.graph.preferences.style.collectAsStateWithLifecycle()
     // Com o contraste aumentado, transparência atrapalha a leitura: fica o estilo opaco.

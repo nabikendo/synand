@@ -160,98 +160,23 @@ Para gerar o APK assinado fora do GitHub, informe `SYNAND_KEYSTORE` (caminho do 
 
 ## Ideias para o futuro
 
-Sugestões levantadas para próximas versões, ainda não implementadas e sem prazo prometido — a lista serve para escolher o que fazer depois, pelo número. Quando uma ideia é feita, ela sai da lista; os números das restantes são mantidos, sem renumerar.
+A leva guardada (4, 7, 8, 9, 12, 14, 17, 18, 22, 23, 24, 25, 28, 29, 33, 34, 38, 42, 43, 50, 51, 52, 54, 55, 56, 63, 66, 67, 71, 79, 82, 86, 90, 109, 110, 111, 113, 125, 126, 127, 129, 133, 139, 148, 164, 175, 181) entrou na versão nova, junto das 4 rodadas do plano nível Apple/Huawei (`docs/PLANO-NIVEL-APPLE-HUAWEI.md`): fluidez, encostou-conectou, continuidade e identidade/confiança. A entrada é **Configurações → Casa e continuidade**. Aparelho em 0.7.x ignora os recursos novos (capacidade `NEXT`, protocolo continua 1); convidado não recebe nenhum deles.
 
-**4.** Perfis por aparelho e grupos (Casa/Trabalho)
+Limites honestos desta leva:
 
-**7.** Modo cinema, tela cheia limpa pra vídeo
+- **8 (VPN/Tailscale):** o Synand não cria túnel; detecta a VPN/Tailscale ligado, mostra o endereço 100.x e orienta conectar por ele de qualquer rede.
+- **25 (segunda tela):** usa a API de apresentação do Android quando há tela secundária; Android comum não estende a área de trabalho como um PC.
+- **33 (vários espectadores):** registro de espectadores com limite; captura/controle simultâneos seguem o limite do Android.
+- **38 (legendas/tradução):** reconhecimento de voz do Android + tradução offline de frases comuns pt↔en/es; fora da tabela, não inventa tradução.
+- **43 (clipe/GIF):** gravação curta real da sessão; não é buffer retroativo garantido de 30 s em todo aparelho.
+- **51 (localização):** só com opt-in e permissão no contexto; última rede/localização, sem rastreamento contínuo escondido.
+- **55 (casa inteligente):** descoberta SSDP/mDNS na rede; ação só onde o protocolo do aparelho permite, sem fingir controle de luz sem hub.
+- **56 (idiomas):** estrutura `values-en` com navegação e textos novos em inglês; o restante cai para pt-BR até a tradução completa.
+- **67 (infravermelho):** só onde há emissor IR; aprendizado limitado ao que o hardware expõe.
+- **79 (clipboard automático):** desligado por padrão (opt-in), com anti-loop e bloqueio de senhas/códigos/cartões detectados.
+- **129 (arrastar janela):** transfere a sessão/app entre aparelhos no melhor esforço; o Android não move janela de outro app como um desktop.
+- **133 (atualização silenciosa):** agendamento um de cada vez respeitando o instalador do Android e suas confirmações.
+- **148 (acessibilidade por câmera):** detecção simples e honesta (piscada/cabeça/sopro); não é controle completo garantido.
+- **175 (modo avião):** app comum não alterna o modo avião no Android; sincroniza economia de bateria e abre o ajuste certo.
 
-**8.** Conectar fora de casa via VPN/Tailscale
-
-**9.** Automações, ex. conectar ao chegar no Wi-Fi de casa
-
-**12.** Conversa por voz durante a sessão (interfone)
-
-**14.** Macros: gravar e repetir sequências de ações
-
-**17.** Timer pra desligar a TV ou encerrar a sessão
-
-**18.** Gamepad, mouse e teclado Bluetooth no controle
-
-**22.** Teste de velocidade entre os aparelhos
-
-**23.** Atualizar todos os aparelhos em lote
-
-**24.** Backup de fotos entre aparelhos pela rede local
-
-**25.** Tablet como segunda tela (estender, não espelhar)
-
-**28.** Modo criança/quiosque com tempo limite e apps permitidos
-
-**29.** Controle por voz e acessibilidade (lupa, alto contraste)
-
-**33.** Vários espectadores/controladores na mesma sessão
-
-**34.** Botão “pedir ajuda”: o outro aparelho te chama com notificação
-
-**38.** Legendas e tradução ao vivo do áudio remoto
-
-**42.** Agendar tarefas remotas (abrir app, atualizar de madrugada)
-
-**43.** Clipe dos últimos 30 segundos / GIF da sessão
-
-**50.** Modo leitura da tela remota: inverter cores, ampliar texto
-
-**51.** Última rede/localização do aparelho perdido, só com permissão
-
-**52.** Teste de compatibilidade ao parear aparelho novo, com relatório
-
-**54.** Alarme/despertar remoto agendado
-
-**55.** Luzes e casa inteligente no painel de conexões
-
-**56.** Interface em outros idiomas
-
-**63.** Diagnóstico guiado: tela que testa permissões, acessibilidade, bateria e rede, e corrige com um toque o que estiver faltando
-
-**66.** Compartilhar Wi-Fi por QR entre os aparelhos pareados, sem digitar senha
-
-**67.** Controle infravermelho universal pra TV/ar-condicionado, nos aparelhos que têm emissor IR
-
-**71.** Leitor de código de barras remoto: usar a câmera do outro aparelho pra inventário/biblioteca
-
-**79.** Sincronizar área de transferência automática (opt-in): copiou num aparelho, cola no outro, sem tocar em botão
-
-**82.** Scanner de documentos em lote: câmera do celular escaneia, tablet organiza e gera PDF
-
-**86.** Controle de brilho sincronizado com o ambiente: um aparelho mede a luz e ajusta os outros
-
-**90.** Gaveta de arquivos da casa: pasta compartilhada entre todos os aparelhos pareados, sincronizada na rede local
-
-**109.** Modo baixa latência: prioriza velocidade sobre qualidade (resolução menor, codificação rápida, descarta quadro em vez de atrasar) pra chegar perto do piso de ms
-
-**110.** Medidor de latência detalhado: mostra separadamente rede, codificação e exibição, pra saber onde está o atraso
-
-**111.** Cabo USB-C como caminho principal: detectar os aparelhos ligados por cabo e usar ele, mais rápido e estável que o Wi-Fi
-
-**113.** Sessão por NFC: encostar um aparelho no outro pra conectar, sem procurar na lista
-
-**125.** Modo 120 Hz: em aparelhos com tela rápida, transmitir a 90/120 quadros pra rolagem ficar lisa de verdade
-
-**126.** Codificação por região: só reenviar as partes da tela que mudaram, economizando rede e bateria
-
-**127.** Áudio sem fio de baixa latência: som do outro aparelho com atraso mínimo, pra vídeo não dessincronizar
-
-**129.** Arrastar janela entre aparelhos: começar um app num aparelho e "jogar" a tela pro outro
-
-**133.** Atualização silenciosa da casa: aparelhos atualizam o Synand de madrugada, um de cada vez, sem acordar ninguém
-
-**139.** Teste de bateria comparativo: relatório de saúde e consumo de cada aparelho lado a lado
-
-**148.** Modo acessibilidade total: comandos por piscada, movimento de cabeça ou sopro usando a câmera frontal
-
-**164.** Copiar imagem da tela remota com um toque, direto pra área de transferência
-
-**175.** Sincronizar modo avião e economia de bateria entre os aparelhos com um toque
-
-**181.** Teste de toque remoto: mede o atraso real de toque a toque e mostra uma nota da conexão
+Permissões novas, só no contexto e explicadas na tela: NFC (113), localização aproximada/precisa (51, opt-in), infravermelho (67) e alarme exato (42/54).

@@ -102,6 +102,19 @@ class Graph(private val app: Application) {
     val look = LookController(app, preferences) { inbox.events.tryEmit(it) }
     private val scope = MainScope()
     val home = HomeNetwork(app)
+    val nextHost = io.github.nabikendo.synand.next.NextHost(
+        app,
+        onShowWifiQr = { inbox.events.tryEmit("QR do Wi-Fi pronto neste aparelho: $it") },
+        onBarcode = { value, _ -> inbox.events.tryEmit("Código lido: $value") },
+        locationOptIn = { io.github.nabikendo.synand.next.NextPrefs.getBoolean(app, "location_opt_in", false) },
+    )
+    val nextNet = io.github.nabikendo.synand.next.NextNet(app) { text ->
+        // Clipboard automático (79): só para pareados novos, nunca convidado.
+        peers.all.value.filter { it.has(Caps.NEXT) }.forEach { peer ->
+            scope.launch { tell(peer, Message.Feature("clip-text", 0, 0, text)) }
+        }
+    }
+    val nextVoice = io.github.nabikendo.synand.next.NextVoice(app)
 
     private val viewers = mutableSetOf<Any>()
     private val viewingState = MutableStateFlow(false)
@@ -301,6 +314,20 @@ class Graph(private val app: Application) {
 
     /** Faz o outro aparelho tocar. Devolve false se ele não respondeu. */
     suspend fun ring(peer: Peer): Boolean = tell(peer, Message.Ring)
+
+    /** Manda um recurso da versão nova; aparelho antigo nem recebe (não anuncia Caps.NEXT). */
+    suspend fun sendFeature(peer: Peer, feature: Message.Feature): Boolean =
+        peer.has(Caps.NEXT) && tell(peer, feature)
+
+    /** Mede vazão e atraso pelo canal de recurso, numa conexão curta. */
+    suspend fun measureSpeed(peer: Peer): io.github.nabikendo.synand.next.SpeedMeter.Result? {
+        val link = connectForFile(peer) ?: return null
+        return try {
+            nextNet.speed.measure({ message -> link.send(message) })
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /** Manda [message] numa conexão curta. Sem rede, o que for pequeno ainda tenta o Bluetooth. */
     private suspend fun tell(peer: Peer, message: Message): Boolean {

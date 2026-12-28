@@ -218,6 +218,18 @@ private fun Mirror(
                 Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip, compact = compact)
             }
             if (compact || multiWindow) DragHandle { tools.capture() }
+            io.github.nabikendo.synand.next.CinemaOverlay(
+                visible = tools.cinema, playing = state.media?.playing ?: true,
+                volume = state.remoteVolume.coerceAtLeast(0) / 100f,
+                brightness = state.remoteBrightness.coerceAtLeast(0) / 100f,
+                onTogglePlay = { model.media(synand.core.MediaAction.PLAY_PAUSE) },
+                onVolume = { model.setRemoteVolume((it * 100).toInt()) },
+                onBrightness = { model.setRemoteBrightness((it * 100).toInt()) },
+                onExit = { tools.cinema = false },
+            )
+            if (tools.captions && state.caption.isNotBlank()) {
+                io.github.nabikendo.synand.next.CaptionsBar(state.caption, true, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
+            }
             if (state.mode == ViewerMode.REMOTE) RemotePad(state, model)
             SessionSheets(state, model, tools)
         }
@@ -855,6 +867,25 @@ private fun MorePanel(
             }
             PanelAction(R.drawable.ic_clipboard, R.string.clipboard_ask) {
                 model.currentLink()?.let(graph.inbox::requestClipboard)
+            }
+            if (!state.guest && state.offers(Caps.NEXT)) {
+                PanelSwitch(R.drawable.ic_tv, R.string.next_cinema, tools.cinema, { tools.cinema = it }, R.string.next_cinema_help)
+                PanelSwitch(R.drawable.ic_notifications, R.string.next_captions, tools.captions, {
+                    tools.captions = it
+                    model.sendFeature(Message.Feature("voice-listen", if (it) 1 else 0))
+                }, R.string.next_captions_help)
+                PanelAction(R.drawable.ic_help, R.string.next_help_button) {
+                    model.sendFeature(Message.Feature("help", 0, 0, state.peerName)); onDone()
+                }
+                PanelAction(R.drawable.ic_clipboard, R.string.next_copy_image) {
+                    tools.capture()?.let { bitmap ->
+                        io.github.nabikendo.synand.next.ImageClipboard.copyBitmap(context, bitmap)
+                    }
+                    onDone()
+                }
+                PanelAction(R.drawable.ic_clock, R.string.next_timer) {
+                    model.sendFeature(Message.Feature("timer-end", 30, 0)); onDone()
+                }
             }
             PanelAction(R.drawable.ic_settings, R.string.bar_title) {
                 tools.sheet = SessionSheet.Bar

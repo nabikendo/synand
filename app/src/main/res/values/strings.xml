@@ -582,4 +582,14 @@
     <string name="look_received">Papel de parede recebido de %1$s.</string>
     <string name="look_bad_image">Não deu para ler essa imagem. Escolha outra.</string>
     <string name="look_same_time">O dia e a noite precisam começar em horários diferentes.</string>
+    <string name="next_title">Casa e continuidade</string>
+    <string name="next_row_help">Diagnóstico, grupos, automações, gaveta da casa, NFC e mais</string>
+    <string name="next_subtitle">Recursos novos entre os aparelhos pareados</string>
+    <string name="next_cinema">Modo cinema</string>
+    <string name="next_cinema_help">Tela cheia limpa, controles somem sozinhos</string>
+    <string name="next_captions">Legendas e tradução</string>
+    <string name="next_captions_help">Ouve lá e legenda aqui; frases comuns traduzidas sem internet</string>
+    <string name="next_help_button">Pedir ajuda</string>
+    <string name="next_copy_image">Copiar imagem da tela</string>
+    <string name="next_timer">Encerrar em 30 min</string>
 </resources>

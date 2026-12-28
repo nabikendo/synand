@@ -41,7 +41,7 @@ import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 
 private enum class Screen(val tab: Tab? = null) {
-    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK
+    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT
 }
 
 class MainActivity : ComponentActivity() {
@@ -94,7 +94,7 @@ fun AppScreens() {
     }
     val goBack = {
         screen = when {
-            screen == Screen.WEB || screen == Screen.LOOK -> Screen.SETTINGS
+            screen == Screen.WEB || screen == Screen.LOOK || screen == Screen.NEXT -> Screen.SETTINGS
             screen.tab == null -> origin
             else -> Screen.HOME
         }
@@ -163,10 +163,12 @@ fun AppScreens() {
                             Screen.NEWS -> NewsScreen { if (screen == Screen.NEWS) goBack() }
                             Screen.WEB -> WebScreen { screen = Screen.SETTINGS }
                             Screen.LOOK -> LookScreen { screen = Screen.SETTINGS }
+                            Screen.NEXT -> io.github.nabikendo.synand.next.NextHubScreen { screen = Screen.SETTINGS }
                             else -> SettingsScreen(
                                 onNews = { screen = Screen.NEWS },
                                 onWeb = { screen = Screen.WEB },
                                 onLook = { screen = Screen.LOOK },
+                                onNext = { screen = Screen.NEXT },
                                 onBack = goBack,
                             )
                         }

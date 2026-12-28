@@ -30,6 +30,9 @@ class SessionTools {
 
     /** Ajudar: tocar na imagem só mostra o lugar no outro aparelho. */
     var help by mutableStateOf(false)
+    var cinema by mutableStateOf(false)
+    var captions by mutableStateOf(false)
+    var talking by mutableStateOf(false)
     var sheet by mutableStateOf<SessionSheet?>(null)
 
     /** A imagem remota como está agora. */

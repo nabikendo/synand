@@ -116,6 +116,7 @@ data class ViewerState(
     val bytes: Long = 0,
     val batteryUsed: Int? = null,
     val peerBatteryUsed: Int? = null,
+    val caption: String = "",
 ) {
     fun offers(capability: Int) = capabilities and capability != 0
     val canTouch get() = controlEnabled && !watchOnly && !guest
@@ -503,6 +504,11 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
     fun currentLink(): Link? = link
 
+    /** Recurso da versão nova nesta sessão; aparelho antigo não anuncia Caps.NEXT e nada vai. */
+    fun sendFeature(feature: Message.Feature) {
+        if (status.value.offers(Caps.NEXT) && !status.value.guest) link?.send(feature)
+    }
+
     /** Guarda a última imagem da sessão para o cartão do aparelho. */
     fun saveLastImage(bitmap: Bitmap) {
         if (fingerprint.isEmpty() || status.value.guest) return
@@ -651,6 +657,11 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 is Message.InvertAccepted -> {
                     // O outro lado vai conectar de volta; esta tela fecha e espera como hospedeiro.
                     Handler(Looper.getMainLooper()).post { disconnect() }
+                }
+                is Message.Feature -> {
+                    if (message.text.isNotBlank()) status.update { it.copy(caption = message.text) }
+                    graph.nextNet.handle(message) { link?.send(it) }
+                    graph.nextVoice.handle(message) { link?.send(it) }
                 }
                 is Message.End -> end(
                     when (message.reason) {

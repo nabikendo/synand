@@ -22,8 +22,22 @@ class PeerStore(private val context: Context) {
 
     fun find(fingerprint: String): Peer? = state.value.find { it.fingerprint == fingerprint }
 
+    /** O favorito ou, sem favorito, o último que a pessoa abriu. */
     fun favoriteOrLast(): Peer? =
-        state.value.lastOrNull { it.favorite } ?: state.value.lastOrNull()
+        state.value.lastOrNull { it.favorite }
+            ?: prefs.getString("last_used", null)?.let(::find)
+            ?: state.value.lastOrNull()
+
+    fun markUsed(fingerprint: String) = prefs.edit { putString("last_used", fingerprint) }
+
+    /**
+     * Atualiza o que se sabe de um aparelho pareado. Se ele foi despareado enquanto a resposta vinha,
+     * não faz nada: guardar de novo devolveria a confiança que a pessoa tirou.
+     */
+    @Synchronized
+    fun refresh(peer: Peer) {
+        if (find(peer.fingerprint) != null) save(peer)
+    }
 
     @Synchronized
     fun save(peer: Peer) {
@@ -37,7 +51,13 @@ class PeerStore(private val context: Context) {
             charging = if (peer.battery >= 0) peer.charging else previous?.charging ?: false,
             lastSeenMs = if (peer.lastSeenMs > 0) peer.lastSeenMs else previous?.lastSeenMs ?: 0,
         )
-        store(state.value.filter { it.fingerprint != peer.fingerprint } + merged)
+        store(
+            if (previous == null) {
+                state.value + merged
+            } else {
+                state.value.map { if (it.fingerprint == peer.fingerprint) merged else it }
+            },
+        )
     }
 
     @Synchronized

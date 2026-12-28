@@ -89,6 +89,7 @@ class HostController(private val context: Context) {
             }
 
             override fun onClosed() {
+                context.graph.inbox.onLinkClosed(link)
                 main.post { session?.takeIf { it.link === link }?.let { finish(it, null) } }
             }
         })
@@ -151,7 +152,22 @@ class HostController(private val context: Context) {
         session?.let { finish(it, EndReason.FAILED) }
     }
 
+    /** Encerra a sessão do convidado, se houver uma: o código dele foi revogado. */
+    fun stopGuest() {
+        session?.takeIf { it.link.peer.guest }?.let { finish(it, EndReason.FINISHED) }
+    }
+
+    /** O aparelho deixou de ser pareado: se estiver vendo esta tela, para agora. */
+    fun stopPeer(fingerprint: String) {
+        session?.takeIf { it.link.peer.fingerprint == fingerprint }?.let { finish(it, EndReason.FINISHED) }
+    }
+
     private fun handle(link: Link, message: Message) {
+        // Despareado com a conexão ainda aberta: não vale mais nada do que ele mandar.
+        if (!link.peer.guest && context.graph.peers.find(link.peer.fingerprint) == null) {
+            link.close()
+            return
+        }
         if (message is Message.StartMirror) {
             begin(link, message)
             return
@@ -204,6 +220,7 @@ class HostController(private val context: Context) {
             return
         }
         val projection = session.projection ?: return
+        session.audio?.stop()
         val audio = HostAudio(projection, session.link::send) { state -> session.link.send(state) }
         session.audio = audio
         audio.start()
@@ -234,6 +251,11 @@ class HostController(private val context: Context) {
     }
 
     private fun begin(link: Link, request: Message.StartMirror) {
+        val guests = context.graph.guestTokens
+        if (link.peer.guest && !guests.isActive) {
+            link.end(EndReason.FINISHED)
+            return
+        }
         val previous = session
         val busy = context.graph.viewing.value ||
             (previous != null && previous.link.peer.fingerprint != link.peer.fingerprint)
@@ -244,6 +266,10 @@ class HostController(private val context: Context) {
         previous?.let { finish(it, EndReason.FINISHED) }
         val next = Session(link, request)
         session = next
+        if (link.peer.guest) {
+            // O convite vale até a hora mostrada na tela, inclusive para quem já entrou.
+            main.postDelayed({ finish(next, EndReason.FINISHED) }, guests.expiresAtMs - System.currentTimeMillis())
+        }
         status.value = State.AwaitingConsent(link.peer.name)
         next.sendState()
         askConsent()

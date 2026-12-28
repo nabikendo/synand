@@ -76,6 +76,11 @@
             android:foregroundServiceType="mediaProjection|microphone" />
 
         <service
+            android:name=".viewer.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
             android:name=".host.SynandKeyboard"
             android:exported="true"
             android:label="@string/keyboard_name"

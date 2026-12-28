@@ -70,6 +70,20 @@ object Notifications {
         )
     }
 
+    const val LOCAL_RECORDING_ID = 6
+
+    /** Gravação feita neste aparelho; o Android exige o aviso enquanto ela durar. */
+    fun recordingHere(context: Context): Notification {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(MIRROR_CHANNEL, context.getString(R.string.channel_mirror), NotificationManager.IMPORTANCE_LOW),
+        )
+        return Notification.Builder(context, MIRROR_CHANNEL)
+            .setSmallIcon(R.drawable.ic_record)
+            .setContentTitle(context.getString(R.string.recording_now))
+            .setOngoing(true)
+            .build()
+    }
+
     fun cancelRecording(context: Context) =
         context.getSystemService(NotificationManager::class.java).cancel(RECORDING_ID)
 
@@ -83,7 +97,7 @@ object Notifications {
             Notification.Builder(context, REQUEST_CHANNEL)
                 .setSmallIcon(R.drawable.ic_mirror)
                 .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(R.string.ring_sent, context.getString(R.string.this_device_card)))
+                .setContentText(context.getString(R.string.ring_here))
                 .setAutoCancel(true)
                 .build(),
         )

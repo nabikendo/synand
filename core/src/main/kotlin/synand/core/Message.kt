@@ -210,7 +210,7 @@ object Wire {
             18
         }
         is Message.TextInput -> { out.writeByte(message.action.ordinal); out.writeUTF(message.text.take(4000)); 19 }
-        is Message.Clipboard -> { out.writeUTF(message.text.take(60_000)); 20 }
+        is Message.Clipboard -> { out.writeUTF(utfPrefix(message.text)); 20 }
         is Message.ClipboardRequest -> 21
         is Message.FileOffer -> {
             out.writeLong(message.id); out.writeUTF(message.name.take(180)); out.writeLong(message.size)
@@ -294,7 +294,7 @@ object Wire {
         19 -> Message.TextInput(input.readEnum(), input.readUTF())
         20 -> Message.Clipboard(input.readUTF())
         21 -> Message.ClipboardRequest
-        22 -> Message.FileOffer(input.readLong(), cleanName(input.readUTF()), input.readLong(), input.readUTF())
+        22 -> Message.FileOffer(input.readLong(), safeFileName(input.readUTF()), input.readLong(), input.readUTF())
         23 -> {
             if (size < 16) throw IOException("Pedaço de arquivo incompleto")
             Message.FileChunk(input.readLong(), input.readLong(), ByteArray(size - 16).also { input.readFully(it) })
@@ -319,6 +319,20 @@ object Wire {
         38 -> Message.RemoteKey(input.readEnum())
         else -> Message.Unknown(type)
     }
+
+    /** Começo do texto que cabe em writeUTF, cujo limite é em bytes: letra acentuada ocupa 2 e emoji, 6. */
+    internal fun utfPrefix(text: String): String {
+        var bytes = 0
+        for (i in text.indices) {
+            val code = text[i].code
+            bytes += if (code in 1..0x7F) 1 else if (code <= 0x7FF) 2 else 3
+            // Não separa as duas metades de um emoji.
+            if (bytes > MAX_UTF_BYTES) return text.substring(0, if (text[i].isLowSurrogate()) i - 1 else i)
+        }
+        return text
+    }
+
+    private const val MAX_UTF_BYTES = 65_535
 
     private fun DataOutputStream.writeBlob(bytes: ByteArray) {
         writeShort(bytes.size)

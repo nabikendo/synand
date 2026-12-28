@@ -58,6 +58,21 @@ class LinkTest {
     }
 
     @Test
+    fun `pedido curto chega antes de a conexao fechar`() {
+        val link = client.connect(here, tablet.fingerprint, 1, trust.tokens.issue())
+        val inbox = Recorder()
+        accepted.poll(5, TimeUnit.SECONDS)!!.start(inbox)
+        val mine = Recorder()
+        link.start(mine)
+        link.send(Message.Ring)
+        link.end(EndReason.FINISHED)
+        assertEquals(Message.Ring, inbox.next())
+        assertEquals(Message.End(EndReason.FINISHED), inbox.next())
+        mine.awaitClosed()
+        assertTrue(link.isClosed)
+    }
+
+    @Test
     fun `aparelho desconhecido e recusado`() {
         val denied = assertThrows(DeniedException::class.java) { client.connect(here, tablet.fingerprint, 1) }
         assertEquals(DenyReason.NOT_PAIRED, denied.reason)

@@ -1,11 +1,14 @@
 package io.github.nabikendo.synand
 
+import android.content.ContentUris
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
+import android.media.MediaMetadataRetriever
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.util.Log
 import android.view.MotionEvent
 import android.view.PixelCopy
@@ -353,6 +356,43 @@ class MirrorTest {
             inbox.next<Message.Lock>()
             assertEquals(EndReason.FINISHED, inbox.next<Message.End>().reason)
         }
+    }
+
+    @Test
+    fun gravarASessaoSalvaUmVideo() = withViewer("gravacao") {
+        val started = System.currentTimeMillis() / 1000 - 1
+        Device.tap("Mais opções")
+        val screen = screenSize(Device.context)
+        Device.waitFor("opção de gravar", timeoutMs = 30_000) {
+            Unit.takeIf { Device.isShowing("Gravar sessão") }
+                ?: null.also {
+                    Device.shell("input swipe ${screen.width / 2} ${screen.height * 7 / 10} ${screen.width / 2} ${screen.height / 2} 300")
+                    Thread.sleep(500)
+                }
+        }
+        Device.tap("Gravar sessão")
+        inbox.next<Message.Recording> { it.on }
+        // Movimento na tela, para o vídeo ter quadros.
+        repeat(4) {
+            Device.shell("input keyevent KEYCODE_VOLUME_UP")
+            Thread.sleep(500)
+        }
+        link.end(EndReason.SCREEN_CAPTURE_STOPPED)
+        val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val resolver = Device.context.contentResolver
+        val video = Device.waitFor("vídeo salvo") {
+            resolver.query(
+                videos, arrayOf(MediaStore.Video.Media._ID),
+                "${MediaStore.Video.Media.DATE_ADDED} >= ? AND ${MediaStore.Video.Media.IS_PENDING} = 0", arrayOf("$started"), null,
+            )?.use { if (it.moveToFirst()) ContentUris.withAppendedId(videos, it.getLong(0)) else null }
+        }
+        val duration = MediaMetadataRetriever().use {
+            it.setDataSource(Device.context, video)
+            it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+        }
+        resolver.delete(video, null, null)
+        assertTrue("o vídeo tem $duration ms", duration > 500)
+        Device.shell("input keyevent KEYCODE_BACK")
     }
 
     @Test

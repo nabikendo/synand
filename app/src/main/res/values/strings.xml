@@ -150,6 +150,7 @@
     <string name="choose_photo">Foto do cartão</string>
     <string name="remove_photo">Tirar foto do cartão</string>
     <string name="ring_device">Fazer tocar</string>
+    <string name="ring_here">Seu outro aparelho está procurando este.</string>
     <string name="ring_sent">Pedindo para %1$s tocar…</string>
     <string name="send_file">Enviar arquivo</string>
     <string name="last_seen">Visto por último em %1$s</string>
@@ -167,6 +168,7 @@
     <string name="wake_no_mac">Esta TV não informou o endereço para acordar. Informe o MAC dela para tentar.</string>
     <string name="tv_mac">Endereço MAC da TV</string>
     <string name="tv_detected">Detectada na rede</string>
+    <string name="guest_short">Convidado</string>
     <string name="guest_code">Código de convidado</string>
     <string name="guest_help">Quem ler vê esta tela por 15 minutos, sem tocar e sem parear. O código expira sozinho.</string>
     <string name="guest_active">Convidado conectado: só vendo, sem tocar.</string>
@@ -196,14 +198,15 @@
     <string name="record">Gravar sessão</string>
     <string name="record_stop">Parar gravação</string>
     <string name="record_help">Grava esta tela, com um aviso visível nos dois aparelhos</string>
+    <string name="record_failed">Não foi possível gravar a sessão.</string>
     <string name="record_saved">Gravação salva em Filmes/Synand.</string>
     <string name="recording_now">Gravando</string>
     <string name="recording_remote">%1$s está gravando esta sessão.</string>
     <string name="pointer">Ponteiro</string>
     <string name="pointer_help">Desenhe sobre a tela dele, como um laser de apresentação</string>
     <string name="pointer_clear">Limpar desenho</string>
-    <string name="blackout">Apagar a tela dele</string>
-    <string name="blackout_help">Privacidade: a tela física apaga, você continua vendo aqui</string>
+    <string name="blackout">Escurecer ao máximo</string>
+    <string name="blackout_help">A tela dele fica no brilho mínimo e você continua vendo aqui. Quem estiver perto ainda pode enxergar.</string>
     <string name="orientation_lock">Travar orientação dele</string>
     <string name="quality_auto">Automática</string>
     <string name="quality_auto_help">Ajusta sozinha conforme o Wi-Fi</string>
@@ -244,7 +247,7 @@
     <!-- Configurações novas -->
     <string name="privacy">Privacidade e acesso</string>
     <string name="biometric_lock">Trava com digital</string>
-    <string name="biometric_lock_help">Pede digital ou rosto para abrir o Synand</string>
+    <string name="biometric_lock_help">Pede digital, rosto ou a senha do aparelho para abrir o Synand, inclusive pelo widget e pelos atalhos</string>
     <string name="biometric_title">Desbloquear o Synand</string>
     <string name="biometric_subtitle">Confirme que é você</string>
     <string name="biometric_unavailable">Este aparelho não tem digital ou rosto configurado.</string>
@@ -254,7 +257,6 @@
     <string name="sound_default_help">Pede o som do outro aparelho no início da sessão</string>
     <string name="sound_permission_title">Permitir som deste aparelho</string>
     <string name="sound_permission_help">O Android pede a permissão de microfone para capturar o som dos apps e mandar para o outro aparelho. Nada é gravado aqui.</string>
-    <string name="blackout_default">Apagar a tela dele ao conectar</string>
     <string name="access_log">Registro de acessos</string>
     <string name="access_log_empty">Nenhuma sessão registrada ainda.</string>
     <string name="access_hosting">%1$s viu esta tela</string>
@@ -284,8 +286,8 @@
     <string name="clipboard_setting_help">Permite enviar e pedir o texto copiado. Só acontece quando você toca no botão; nada é enviado sozinho.</string>
     <string name="sound_setting">Som ao conectar</string>
     <string name="sound_setting_help">Liga o som do outro aparelho assim que a sessão começa.</string>
-    <string name="blackout_setting">Escurecer a tela ao ser controlado</string>
-    <string name="blackout_setting_help">A tela deste aparelho fica quase apagada enquanto o outro controla. Quem controla continua vendo tudo.</string>
+    <string name="blackout_setting">Escurecer o outro aparelho ao conectar</string>
+    <string name="blackout_setting_help">A tela dele vai para o brilho mínimo enquanto você controla. Quem estiver perto ainda pode enxergar.</string>
     <string name="keyboard_section">Teclado Synand</string>
     <string name="keyboard_section_help">Para digitar neste aparelho a partir do outro, ative o teclado Synand e escolha ele quando for digitar. Ele só escreve o que chega do aparelho pareado.</string>
     <string name="keyboard_enable">Ativar teclado</string>

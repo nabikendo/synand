@@ -88,7 +88,8 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         onFailure = { end(Ending.FAILED) },
     )
     private val audio = ViewerAudio()
-    private val adaptive = AdaptiveQuality()
+    private var adaptive = AdaptiveQuality()
+    private var batteryWarned = false
     private var framesThisSecond = 0
     private var sessionStartedMs = 0L
     private var fingerprint: String = ""
@@ -126,6 +127,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             blackout = graph.preferences.privacyBlackout.value,
         )
         link = null
+        adaptive = AdaptiveQuality()
+        batteryWarned = false
+        trafficSamples.clear()
         val thisAttempt = ++attempt
         val endpoints = if (guestEndpoint != null) {
             listOf(guestEndpoint)
@@ -147,7 +151,10 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     opened?.close()
                     return@launch
                 }
-                if (guestEndpoint == null) graph.peers.save(opened.peer.copy(lastSeenMs = System.currentTimeMillis()))
+                if (guestEndpoint == null) {
+                    graph.peers.markUsed(fingerprint)
+                    graph.peers.refresh(opened.peer.copy(lastSeenMs = System.currentTimeMillis()))
+                }
                 link = opened
                 graph.activeLink.value = opened
                 opened.statusProvider = { statusMessage(getApplication()) }
@@ -389,7 +396,10 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                                 lastSeenMs = System.currentTimeMillis(),
                             )
                         }
-                        if (message.battery in 0..15 && !message.charging) {
+                        val low = message.battery in 0..15 && !message.charging
+                        val warn = low && !batteryWarned
+                        batteryWarned = low
+                        if (warn) {
                             graph.inbox.events.tryEmit(
                                 getApplication<Application>().getString(
                                     io.github.nabikendo.synand.R.string.battery_low,
@@ -443,6 +453,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         }
 
         override fun onClosed() {
+            graph.inbox.onLinkClosed(source)
             if (source === link) end(Ending.CONNECTION_LOST)
         }
     }

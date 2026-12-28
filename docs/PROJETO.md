@@ -13,8 +13,9 @@
 | Som | Vai junto, com escolha de onde sai |
 | Digitação | Teclado de quem controla ou o da imagem |
 | Tela do aparelho espelhado | Brilho normal ou reduzido, à escolha |
-| Jogos | Simples agora; de ação no modo avançado |
-| S Pen | Com pressão, no modo avançado |
+| Jogos | Simples, com o toque da Acessibilidade |
+| S Pen | Toque comum nos apps; pressão só nos desenhos do próprio Synand (0.4.0) |
+| Depuração | O app não usa depuração, nem sem fio, por enquanto |
 | Extras | Copiar e colar, enviar arquivos, foto e gravação da tela |
 | Aparência | Expressivo (Material 3 Expressive) ou Vidro (barras translúcidas), à escolha |
 
@@ -25,10 +26,17 @@
 2. **Painel Conexões, widgets e TV**: cartões ricos com foto/última imagem/bateria/latência, apelidos, favoritos, busca,
    painel de estatísticas, widget, botão rápido, PiP, Android TV com controle remoto e detecção de TVs sem Android.
 3. **Sessão completa**: zoom, touchpad, som do outro aparelho, teclado de quem controla, inverter, copiar e colar opt-in,
-   arquivos com confirmação, captura, gravação com indicador nos dois lados, ponteiro, tela do controlado apagada, gestos de
+   arquivos com confirmação, captura, gravação com indicador nos dois lados, ponteiro, tela do controlado no brilho mínimo, gestos de
    três dedos, qualidade automática, bateria e “fazer tocar”, diagnóstico de Wi-Fi, registro de acessos, aviso de versão
    desencontrada e convidado temporário só ver.
-4. **Modo avançado**: depuração sem fio para jogos de ação e pressão da S Pen. Depende de confirmação nos aparelhos.
+4. **Correções** (0.3.1): som, gravação, arquivos, fazer tocar, qualidade automática, D-pad na TV, trava do app e convidado.
+
+Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
+
+- **0.4.0**, uso diário: 2, 3, 6, 13, 16, 19 (sem pressão nos outros apps), 20, 44, 45, 46, 49, novo visual e Android 13.
+- **0.5.0**, vários aparelhos: 5, 10, 11, 15, 21, 27, 31, 32, 36, 47, 53.
+- **0.6.0**, além do espelho: 1, 26 (só dentro do Synand), 30, 35, 37, 39, 40, 41.
+- **Sem data:** 25, mostrando só conteúdo do Synand. Estender a tela com outros apps exigiria depuração.
 
 ## Como funciona
 
@@ -44,8 +52,9 @@
   e o Synand avisa, em vez de fingir que funciona.
 - **Teclado:** um IME próprio no aparelho controlado escreve o texto enviado por quem controla. Exige escolher o teclado
   Synand no destino; sem isso, o texto não entra.
-- **Convidado:** senha temporária de 15 minutos no QR, só ver, sem parear e sem salvar o aparelho. Pode ser revogada.
-- **TV sem Android:** descoberta SSDP/UPnP e Wake-on-LAN quando há MAC conhecido ou informado. Sem controle nem espelho:
+- **Convidado:** senha temporária de 15 minutos no QR, só ver, sem parear e sem salvar o aparelho. Revogar ou expirar encerra também a sessão
+  em andamento.
+- **TV sem Android:** descoberta SSDP/UPnP (o nome vem de um pedido HTTP feito só à própria TV) e Wake-on-LAN quando há MAC conhecido ou informado. Sem controle nem espelho:
   essas TVs não executam o app.
 
 ## Aparência
@@ -85,7 +94,8 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
 ## Limites do Android
 
 - Apps protegidos, como os de banco e de filmes, aparecem com a tela preta, e alguns também bloqueiam a captura do som.
-- Apagar a tela do controlado é brilho mínimo com camada preta, não desligar o painel: a captura precisa continuar.
+- Escurecer ao máximo é só brilho mínimo: quem está perto ainda pode enxergar. Uma camada preta apareceria também na
+  imagem transmitida, e desligar o painel encerraria a captura.
 - Travar a orientação usa uma camada invisível sobre a tela; alguns apps ignoram e giram mesmo assim.
 - A gravação grava a tela de quem controla (com a imagem remota), não o vídeo puro do outro aparelho.
 - Bloquear o aparelho espelhado encerra a captura.

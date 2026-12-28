@@ -283,6 +283,7 @@ fun GuestCodeScreen(onBack: () -> Unit) {
             )
             MainButton(R.string.guest_revoke, {
                 graph.guestTokens.revoke()
+                graph.host.stopGuest()
                 revoked = true
                 onBack()
             })

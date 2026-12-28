@@ -7,12 +7,8 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.media.MediaRecorder
-import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -38,6 +34,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.ui.LockGate
 import io.github.nabikendo.synand.ui.SynandTheme
 import synand.core.Endpoint
 import synand.core.RemoteButton
@@ -48,14 +45,10 @@ import java.io.File
 class ViewerActivity : ComponentActivity() {
     private val model: ViewerModel by viewModels()
     private var inPip by mutableStateOf(false)
-    private var recorder: MediaRecorder? = null
-    private var projection: MediaProjection? = null
-    private var virtualDisplay: VirtualDisplay? = null
-    private var recordingUri: Uri? = null
 
     private val recordConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
-            startRecording(result.resultCode, result.data!!)
+            RecordingService.start(this, result.resultCode, result.data!!)
         }
     }
 
@@ -67,28 +60,38 @@ class ViewerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        if (model.state.value.peerName.isEmpty()) connect()
 
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val phase = state.phase
+            val locked by graph.lock.locked.collectAsStateWithLifecycle()
+            // Widget, atalho e botão rápido chegam direto aqui: com a trava ligada, só conecta depois de liberar.
+            LaunchedEffect(locked) {
+                if (!locked && model.state.value.peerName.isEmpty()) connect()
+            }
+            LaunchedEffect(Unit) {
+                RecordingService.active.collect { if (it != model.state.value.recording) model.setRecording(it) }
+            }
             LaunchedEffect(phase) {
                 if (phase is ViewerPhase.Showing && !inPip) matchOrientation(phase.size)
+                if (phase is ViewerPhase.Ended) RecordingService.stop()
                 if (phase == ViewerPhase.Ended(Ending.FINISHED)) finish()
             }
             SynandTheme(dark = true) {
-                Box {
-                    ViewerScreen(
-                        state, model,
-                    onRetry = ::connect,
-                    onClose = ::finish,
-                    onScreenshot = ::saveScreenshot,
-                    onRecordToggle = ::toggleRecording,
-                    onPip = ::enterPip,
-                        inPip = inPip,
-                    )
-                    Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
-                        io.github.nabikendo.synand.ui.InboxOverlay()
+                LockGate {
+                    Box {
+                        ViewerScreen(
+                            state, model,
+                            onRetry = ::connect,
+                            onClose = ::finish,
+                            onScreenshot = ::saveScreenshot,
+                            onRecordToggle = ::toggleRecording,
+                            onPip = ::enterPip,
+                            inPip = inPip,
+                        )
+                        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+                            io.github.nabikendo.synand.ui.InboxOverlay()
+                        }
                     }
                 }
             }
@@ -132,7 +135,7 @@ class ViewerActivity : ComponentActivity() {
     @android.annotation.SuppressLint("GestureBackNavigation")
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val state = model.state.value
-        if (state.phase !is ViewerPhase.Showing) return super.onKeyDown(keyCode, event)
+        if (state.phase !is ViewerPhase.Showing || graph.lock.locked.value) return super.onKeyDown(keyCode, event)
         val handled = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> model.tvKey(TvKey.UP)
             KeyEvent.KEYCODE_DPAD_DOWN -> model.tvKey(TvKey.DOWN)
@@ -193,72 +196,16 @@ class ViewerActivity : ComponentActivity() {
     }
 
     private fun toggleRecording() {
-        if (recorder != null) {
-            stopRecording()
+        if (RecordingService.active.value) {
+            RecordingService.stop()
             return
         }
         val manager = getSystemService(MediaProjectionManager::class.java)
-        recordConsent.launch(manager.createScreenCaptureIntent())
-    }
-
-    private fun startRecording(resultCode: Int, data: Intent) {
-        val manager = getSystemService(MediaProjectionManager::class.java)
-        val mediaProjection = runCatching { manager.getMediaProjection(resultCode, data) }.getOrNull() ?: return
-        projection = mediaProjection
-        val bounds = windowManager.currentWindowMetrics.bounds
-        val width = bounds.width() / 2 * 2
-        val height = bounds.height() / 2 * 2
-        val name = "Synand-${System.currentTimeMillis()}.mp4"
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, name)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Synand")
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
-        }
-        val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return
-        recordingUri = uri
-        val descriptor = contentResolver.openFileDescriptor(uri, "w") ?: return
-        val mediaRecorder = MediaRecorder(this).apply {
-            setVideoSource(MediaRecorder.VideoSource.SURFACE)
-            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-            setVideoSize(width, height)
-            setVideoFrameRate(30)
-            setVideoEncodingBitRate(8_000_000)
-            setOutputFile(descriptor.fileDescriptor)
-            prepare()
-        }
-        recorder = mediaRecorder
-        virtualDisplay = mediaProjection.createVirtualDisplay(
-            "Synand-gravacao", width, height, resources.displayMetrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, mediaRecorder.surface, null, null,
-        )
-        mediaRecorder.start()
-        model.setRecording(true)
-    }
-
-    private fun stopRecording() {
-        runCatching { recorder?.stop() }
-        recorder?.release()
-        recorder = null
-        virtualDisplay?.release()
-        virtualDisplay = null
-        projection?.stop()
-        projection = null
-        recordingUri?.let { uri ->
-            if (Build.VERSION.SDK_INT >= 29) {
-                contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-            }
-        }
-        recordingUri = null
-        model.setRecording(false)
-        Toast.makeText(this, R.string.record_saved, Toast.LENGTH_SHORT).show()
+        recordConsent.launch(manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()))
     }
 
     override fun onDestroy() {
-        if (recorder != null) stopRecording()
+        if (isFinishing) RecordingService.stop()
         super.onDestroy()
     }
 

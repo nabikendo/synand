@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -168,7 +169,7 @@ fun HomeScreen(
             ActionBar {
                 PairButton(R.drawable.ic_qr, R.string.show_code, onShowCode)
                 PairButton(R.drawable.ic_scan, R.string.scan_code, onScan)
-                PairButton(R.drawable.ic_key, R.string.guest_code, onGuest)
+                PairButton(R.drawable.ic_key, R.string.guest_short, onGuest)
             }
         },
         snackbar = snackbar,
@@ -692,7 +693,9 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
                 onRing = {
                     scope.launch {
                         graph.inbox.events.tryEmit(resources.getString(R.string.ring_sent, peer.displayName))
-                        graph.ring(peer)
+                        if (!graph.ring(peer)) {
+                            graph.inbox.events.tryEmit(resources.getString(R.string.ended_unreachable, peer.displayName))
+                        }
                     }
                 },
                 onSendFile = { pickFile.launch("*/*") },
@@ -764,7 +767,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
             title = { Text(stringResource(R.string.unpair_title, peer.displayName)) },
             text = { Text(stringResource(R.string.unpair_body)) },
             confirmButton = {
-                TextButton({ graph.peers.remove(peer.fingerprint) }) { Text(stringResource(R.string.unpair)) }
+                TextButton({ graph.unpair(peer.fingerprint) }) { Text(stringResource(R.string.unpair)) }
             },
             dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -867,11 +870,15 @@ private fun RowScope.PairButton(icon: Int, label: Int, onClick: () -> Unit) {
     TextButton(
         onClick,
         ButtonDefaults.shapes(),
-        Modifier.weight(1f, fill = false),
+        Modifier.weight(1f),
         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp))
-        Text(stringResource(label), maxLines = 1)
+        // Ícone em cima: lado a lado, os três nomes não cabem num celular.
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

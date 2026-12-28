@@ -16,8 +16,10 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import io.github.nabikendo.synand.deviceKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import synand.core.DeviceKind
 import synand.core.GestureEngine
 import synand.core.Message
 import synand.core.OrientationMode
@@ -106,7 +108,7 @@ class ControlService : AccessibilityService() {
         dimmer = View(this).also { windows.addView(it, params) }
     }
 
-    /** Brilho da tela física: 1 normal, 0 apagada (privacidade). A captura não muda. Thread principal. */
+    /** Brilho da tela física: 1 normal, 0 o mínimo que o painel permite. A captura não muda. Thread principal. */
     fun dimLevel(level: Float) {
         if (level >= 0.99f) {
             dim(false)
@@ -167,7 +169,10 @@ class ControlService : AccessibilityService() {
         orientationView = View(this).also { windows.addView(it, params) }
     }
 
-    /** Teclas de controle remoto: direção vira deslize, OK vira toque no centro, volume é do sistema. */
+    /**
+     * Teclas de controle remoto. Na TV, direção e OK são as teclas de verdade, que movem o foco. Em celular e
+     * tablet, que não têm foco, direção vira deslize e OK vira toque no centro.
+     */
     fun tvKey(key: TvKey) {
         val audio = getSystemService(AudioManager::class.java)
         when (key) {
@@ -179,10 +184,15 @@ class ControlService : AccessibilityService() {
                 audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
             }
             TvKey.MENU -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-            TvKey.OK -> tapCenter()
-            TvKey.UP, TvKey.DOWN, TvKey.LEFT, TvKey.RIGHT -> swipe(key)
+            TvKey.OK -> if (!dpad(GLOBAL_ACTION_DPAD_CENTER)) tapCenter()
+            TvKey.UP -> if (!dpad(GLOBAL_ACTION_DPAD_UP)) swipe(key)
+            TvKey.DOWN -> if (!dpad(GLOBAL_ACTION_DPAD_DOWN)) swipe(key)
+            TvKey.LEFT -> if (!dpad(GLOBAL_ACTION_DPAD_LEFT)) swipe(key)
+            TvKey.RIGHT -> if (!dpad(GLOBAL_ACTION_DPAD_RIGHT)) swipe(key)
         }
     }
+
+    private fun dpad(action: Int) = deviceKind(this) == DeviceKind.TV && performGlobalAction(action)
 
     private fun tapCenter() {
         val screen = screenSize(this)

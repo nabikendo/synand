@@ -3,7 +3,7 @@
 Aplicativo Android para ver e controlar um aparelho pelo outro (celular, tablet e Android TV) no mesmo Wi-Fi.
 O mesmo app é instalado nos dois.
 
-> **Requisito:** Android 14 ou mais novo. A próxima versão terá suporte ao **Android 13 ou superior**.
+> **Requisito:** Android 14 ou mais novo. A 0.4.0 terá suporte ao **Android 13 ou superior**.
 
 As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/PROJETO.md).
 
@@ -22,12 +22,12 @@ tráfego da última sessão e acessos recentes.
 
 Durante a sessão, o painel de opções traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),
 controle remoto para TV (D-pad, OK, volume), som do outro aparelho, teclado de quem controla, ponteiro de apresentação,
-escurecer ou apagar a tela do controlado, travar a orientação, captura da tela remota, gravação, janela flutuante (PiP),
+escurecer a tela do controlado até o brilho mínimo, travar a orientação, captura da tela remota, gravação, janela flutuante (PiP),
 envio de arquivos, copiar e colar, inverter quem controla e bloquear e sair. Gestos de três dedos: para a esquerda volta,
 para cima vai ao início, para a direita abre os recentes e para baixo as notificações.
 
 Também tem widget de tela inicial e botão nas Configurações Rápidas para reconectar, código de **convidado** (só ver, expira
-em 15 minutos, sem parear), trava do app com digital, diagnóstico de Wi-Fi e registro de acessos em **Configurações**.
+em 15 minutos, sem parear), trava do app com digital (vale também para o widget e os atalhos), diagnóstico de Wi-Fi e registro de acessos em **Configurações**.
 
 ### TVs
 

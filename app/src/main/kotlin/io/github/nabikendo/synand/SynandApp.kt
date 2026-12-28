@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import synand.core.EndReason
 import synand.core.Endpoint
 import synand.core.GuestTokens
 import synand.core.Identity
@@ -56,6 +57,7 @@ class Graph(private val app: Application) {
     val identity = loadIdentity(File(app.noBackupFilesDir, "identity"))
     val peers = PeerStore(app)
     val preferences = Preferences(app)
+    val lock = AppLock(app, preferences)
     val updater = Updater(app)
     val pairingTokens = PairingTokens({ System.currentTimeMillis() })
     val guestTokens = GuestTokens({ System.currentTimeMillis() })
@@ -77,7 +79,7 @@ class Graph(private val app: Application) {
         override fun redeemToken(token: ByteArray) = pairingTokens.redeem(token)
         override fun redeemGuestToken(token: ByteArray) = guestTokens.redeem(token)
         override fun onAccepted(peer: Peer, justPaired: Boolean) {
-            peers.save(peer)
+            if (justPaired) peers.save(peer) else peers.refresh(peer)
             if (justPaired) this@Graph.justPaired.tryEmit(peer)
         }
     }
@@ -127,7 +129,7 @@ class Graph(private val app: Application) {
         }
         val latency = System.currentTimeMillis() - started
         peers.setLatency(peer.fingerprint, latency)
-        peers.save(
+        peers.refresh(
             link.peer.copy(
                 battery = status?.battery ?: -1,
                 charging = status?.charging ?: false,
@@ -152,7 +154,7 @@ class Graph(private val app: Application) {
                     inbox.handle(link, message)
                 }
 
-                override fun onClosed() = Unit
+                override fun onClosed() = inbox.onLinkClosed(link)
             })
             link
         } catch (_: Exception) {
@@ -160,14 +162,24 @@ class Graph(private val app: Application) {
         }
     }
 
-    /** Liga um aparelho a partir do cartão, do widget ou do botão rápido: sonda curta com o pedido. */
+    /** Esquece um aparelho e encerra o que ele estiver fazendo aqui. */
+    fun unpair(fingerprint: String) {
+        peers.remove(fingerprint)
+        host.stopPeer(fingerprint)
+    }
+
+    /** Faz o outro aparelho tocar. Devolve false se ele não respondeu. */
     suspend fun ring(peer: Peer): Boolean {
         val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
         return try {
             val link = withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
+            link.start(object : Link.Listener {
+                override fun onMessage(message: Message) = Unit
+                override fun onClosed() = Unit
+            })
             link.send(Message.Ring)
-            kotlinx.coroutines.delay(300)
-            link.close()
+            // Fecha sozinha depois que o pedido sair.
+            link.end(EndReason.FINISHED)
             true
         } catch (_: Exception) {
             false

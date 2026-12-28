@@ -269,14 +269,14 @@ private fun PrivacySection() {
                     ) { Text(stringResource(R.string.keyboard_choose)) }
                 }
                 HorizontalDivider()
-                Text(stringResource(R.string.sound_permission), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(stringResource(R.string.sound_permission_title), style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
                     stringResource(R.string.sound_permission_help),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (micGranted) {
-                    Text(stringResource(R.string.notifications_on), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.done), style = MaterialTheme.typography.bodyMedium)
                 } else {
                     FilledTonalButton({ askMic.launch(android.Manifest.permission.RECORD_AUDIO) }, ButtonDefaults.shapes()) {
                         Text(stringResource(R.string.allow))

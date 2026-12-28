@@ -11,11 +11,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import synand.core.DetectedTv
 import synand.core.Ssdp
+import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.HttpURLConnection
 import java.net.InetAddress
-import java.net.URL
+import java.net.InetSocketAddress
 
 /**
  * TVs sem Synand (Samsung, LG e outras) achadas por SSDP na rede local. Só descoberta e
@@ -107,13 +107,29 @@ class TvDiscovery(private val context: Context) {
         }
     }
 
+    /**
+     * TVs só oferecem a descrição em HTTP, que o Android bloqueia nos apps. Em vez de liberar HTTP para o app
+     * inteiro, faz este único pedido direto à TV da rede local, com limite de tamanho e de tempo.
+     */
+    private fun fetch(host: String, port: Int, path: String): String = wifiSocket(context).use { socket ->
+        socket.connect(InetSocketAddress(host, port), 2_000)
+        socket.soTimeout = 2_000
+        socket.getOutputStream().write("GET $path HTTP/1.0\r\nHost: $host:$port\r\nConnection: close\r\n\r\n".toByteArray())
+        val deadline = System.currentTimeMillis() + 4_000
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        val input = socket.getInputStream()
+        while (out.size() < 128 * 1024 && System.currentTimeMillis() < deadline) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+        }
+        out.toString(Charsets.UTF_8.name())
+    }
+
     private fun describe(tv: DetectedTv): DetectedTv = try {
-        val connection = URL(tv.location).openConnection() as HttpURLConnection
-        connection.connectTimeout = 2_000
-        connection.readTimeout = 2_000
-        val xml = connection.inputStream.bufferedReader().use { it.readText() }
-        connection.disconnect()
-        Ssdp.parseDescription(xml, tv)
+        val target = Ssdp.descriptionTarget(tv)
+        if (target == null) tv else Ssdp.parseDescription(fetch(tv.host, target.first, target.second), tv)
     } catch (_: Exception) {
         tv
     }

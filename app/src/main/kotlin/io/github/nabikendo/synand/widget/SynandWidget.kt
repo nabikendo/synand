@@ -36,14 +36,14 @@ class SynandWidget : AppWidgetProvider() {
             if (peer == null) {
                 views.setTextViewText(R.id.widget_name, context.getString(R.string.app_name))
                 views.setTextViewText(R.id.widget_status, context.getString(R.string.widget_no_device))
-                views.setOnClickPendingIntent(
-                    R.id.widget_root,
-                    PendingIntent.getActivity(
-                        context, 0,
-                        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        PendingIntent.FLAG_IMMUTABLE,
-                    ),
+                val open = PendingIntent.getActivity(
+                    context, 0,
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE,
                 )
+                views.setTextViewText(R.id.widget_action, context.getString(R.string.widget_pair))
+                views.setOnClickPendingIntent(android.R.id.background, open)
+                views.setOnClickPendingIntent(R.id.widget_action, open)
                 return views
             }
             val status = buildString {
@@ -66,6 +66,15 @@ class SynandWidget : AppWidgetProvider() {
                     )
                 }
             }
+            views.setImageViewResource(
+                R.id.widget_icon,
+                when (peer.kind) {
+                    synand.core.DeviceKind.TV -> R.drawable.ic_tv
+                    synand.core.DeviceKind.TABLET -> R.drawable.ic_tablet
+                    else -> R.drawable.ic_phone
+                },
+            )
+            views.setTextViewText(R.id.widget_action, context.getString(R.string.widget_connect))
             views.setTextViewText(R.id.widget_name, peer.displayName)
             views.setTextViewText(R.id.widget_status, status)
             val connect = PendingIntent.getActivity(
@@ -74,7 +83,7 @@ class SynandWidget : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            views.setOnClickPendingIntent(R.id.widget_root, connect)
+            views.setOnClickPendingIntent(android.R.id.background, connect)
             views.setOnClickPendingIntent(R.id.widget_action, connect)
             return views
         }
@@ -88,17 +97,26 @@ class SynandTileService : TileService() {
         val peer = runCatching { graph.peers.favoriteOrLast() }.getOrNull()
         qsTile?.apply {
             label = getString(R.string.tile_label)
-            if (Build.VERSION.SDK_INT >= 29) {
-                subtitle = peer?.let { getString(R.string.tile_subtitle, it.displayName) }
-                    ?: getString(R.string.widget_no_device)
+            subtitle = when {
+                graph.inSession -> getString(R.string.tile_active)
+                peer != null -> getString(R.string.tile_subtitle, peer.displayName)
+                else -> getString(R.string.widget_no_device)
             }
-            state = if (peer == null) Tile.STATE_UNAVAILABLE else Tile.STATE_INACTIVE
+            state = when {
+                graph.inSession -> Tile.STATE_ACTIVE
+                else -> Tile.STATE_INACTIVE
+            }
             updateTile()
         }
     }
 
     override fun onClick() {
         super.onClick()
+        // Aceso, o botão encerra a sessão; apagado, começa uma.
+        if (graph.inSession) {
+            graph.endSessions()
+            return
+        }
         val peer = runCatching { graph.peers.favoriteOrLast() }.getOrNull()
         val intent = if (peer == null) {
             Intent(this, MainActivity::class.java)

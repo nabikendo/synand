@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import synand.core.Caps
 import synand.core.EndReason
@@ -56,6 +57,11 @@ class SynandApp : Application() {
         graph.cable.refresh()
         graph.bluetooth.refresh()
         graph.look.refresh()
+        MainScope().launch {
+            combine(graph.viewing, graph.host.state) { viewing, host -> viewing to host }.collect {
+                io.github.nabikendo.synand.widget.SynandWidget.refresh(this@SynandApp)
+            }
+        }
         MainScope().launch {
             graph.peers.all.collect {
                 publishShortcuts(this@SynandApp, it)
@@ -131,15 +137,18 @@ class Graph(private val app: Application) {
     /** Verdadeiro enquanto este aparelho está vendo a tela de outro. */
     val viewing: StateFlow<Boolean> = viewingState
 
-    /** Cada tela de controle avisa quando começa e quando termina. */
-    @Synchronized
+    val inSession: Boolean get() = viewing.value || host.isBusy
+
     /** Encerra o que houver: esta tela sendo vista, ou outra vista daqui. */
+    @Synchronized
     fun endSessions(): Boolean {
         val viewing = viewers.filterIsInstance<io.github.nabikendo.synand.viewer.ViewerModel>()
         viewing.forEach { it.disconnect() }
         return host.stopAny() || viewing.isNotEmpty()
     }
 
+    /** Cada tela de controle avisa quando começa e quando termina. */
+    @Synchronized
     fun setViewing(viewer: Any, on: Boolean) {
         if (on) viewers += viewer else viewers -= viewer
         viewingState.value = viewers.isNotEmpty()

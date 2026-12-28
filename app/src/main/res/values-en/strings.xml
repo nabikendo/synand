@@ -19,4 +19,9 @@
     <string name="next_voice">Voice command</string>
     <string name="next_face">Control with your face</string>
     <string name="next_face_help">Turn your head to move, nod to confirm, shake to go back and blow to move down. The camera image never leaves this device.</string>
+    <string name="widget_pair">Pair a device</string>
+    <string name="widget_preview_status">Ready to connect</string>
+    <string name="tile_active">In session. Tap to end</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_row_help">What the app sees and where it goes</string>
 </resources>

@@ -783,23 +783,28 @@ private fun GroupNameDialog(
 // 9 / 42 / 54 — Automação: regras por Wi-Fi, tarefas agendadas e alarme remoto
 // ---------------------------------------------------------------------------
 
-enum class NextTrigger(val label: String, val valueLabel: String, val valueHint: String) {
-    WIFI_CONNECTED("Ao entrar no Wi-Fi", "Nome da rede (SSID)", "Casa_5G"),
-    WIFI_LEFT("Ao sair do Wi-Fi", "Nome da rede (SSID)", "Escritório"),
-    TIME("Em um horário", "Horário (HH:MM)", "22:30"),
-    BATTERY_LOW("Bateria abaixo de", "Porcentagem", "20"),
-    CHARGING("Ao ligar no carregador", "", ""),
+enum class NextTrigger(private val labelId: Int, private val valueLabelId: Int, val valueHint: String) {
+    WIFI_CONNECTED(RES("Ao entrar no Wi-Fi"), RES("Nome da rede (SSID)"), "Wifi_5G"),
+    WIFI_LEFT(RES("Ao sair do Wi-Fi"), RES("Nome da rede (SSID)"), "Wifi_5G"),
+    TIME(RES("Em um horário"), RES("Horário (HH:MM)"), "22:30"),
+    BATTERY_LOW(RES("Bateria abaixo de"), RES("Porcentagem"), "20"),
+    CHARGING(RES("Ao ligar no carregador"), RES(""), "");
+
+    val label: String get() = tr(labelId)
+    val valueLabel: String get() = if (valueLabelId == 0) "" else tr(valueLabelId)
 }
 
-enum class NextAction(val label: String) {
-    CONNECT("Conectar"),
-    DISCONNECT("Encerrar a sessão"),
-    MUTE("Silenciar"),
-    UNMUTE("Tirar do silencioso"),
-    LOCK("Bloquear a tela"),
-    WAKE("Vibrar"),
-    START_BACKUP("Começar o backup de fotos"),
-    ALARM("Tocar alarme"),
+enum class NextAction(private val labelId: Int) {
+    CONNECT(RES("Conectar")),
+    DISCONNECT(RES("Encerrar a sessão")),
+    MUTE(RES("Silenciar")),
+    UNMUTE(RES("Tirar do silencioso")),
+    LOCK(RES("Bloquear a tela")),
+    WAKE(RES("Vibrar")),
+    START_BACKUP(RES("Começar o backup de fotos")),
+    ALARM(RES("Tocar alarme"));
+
+    val label: String get() = tr(labelId)
 }
 
 /**
@@ -828,7 +833,7 @@ data class NextScheduledTask(
     val enabled: Boolean = true,
 )
 
-private val NEXT_DAY_LABELS = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+private val NEXT_DAY_LABELS get() = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 
 private fun nextDaysLabel(days: Set<Int>): String = when {
     days.isEmpty() -> "uma vez só"
@@ -1292,8 +1297,10 @@ private fun AlarmTab(
 // 90 / 24 — Gaveta de arquivos da casa + backup de fotos
 // ---------------------------------------------------------------------------
 
-enum class NextFileKind(val label: String) {
-    PHOTO("Fotos"), VIDEO("Vídeos"), DOCUMENT("Documentos"), OTHER("Outros"),
+enum class NextFileKind(private val labelId: Int) {
+    PHOTO(RES("Fotos")), VIDEO(RES("Vídeos")), DOCUMENT(RES("Documentos")), OTHER(RES("Outros"));
+
+    val label: String get() = tr(labelId)
 }
 
 /** Arquivo da gaveta. [backedUp] só faz sentido para foto/vídeo do backup (24). */
@@ -1306,8 +1313,10 @@ data class NextDrawerFile(
     val kind: NextFileKind,
 )
 
-private enum class NextDrawerSort(val label: String) {
-    RECENT("Mais recentes"), NAME("Nome"), SIZE("Maiores primeiro"),
+private enum class NextDrawerSort(private val labelId: Int) {
+    RECENT(RES("Mais recentes")), NAME(RES("Nome")), SIZE(RES("Maiores primeiro"));
+
+    val label: String get() = tr(labelId)
 }
 
 /**
@@ -1612,8 +1621,10 @@ data class NextBatteryDevice(
     val drainPerHourPercent: Float? = null,
 )
 
-private enum class NextBatterySort(val label: String) {
-    LEVEL("Menor carga"), DRAIN("Quem gasta mais"), HEALTH("Pior saúde"), NAME("Nome"),
+private enum class NextBatterySort(private val labelId: Int) {
+    LEVEL(RES("Menor carga")), DRAIN(RES("Quem gasta mais")), HEALTH(RES("Pior saúde")), NAME(RES("Nome"));
+
+    val label: String get() = tr(labelId)
 }
 
 /** Comparar baterias (139): quem está acabando, quem gasta mais rápido, quem está cansada. */

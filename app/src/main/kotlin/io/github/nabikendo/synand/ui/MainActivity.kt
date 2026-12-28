@@ -43,7 +43,7 @@ import io.github.nabikendo.synand.graph
 import kotlinx.coroutines.launch
 
 private enum class Screen(val tab: Tab? = null) {
-    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT
+    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT, PRIVACY
 }
 
 class MainActivity : ComponentActivity() {
@@ -110,12 +110,11 @@ fun AppScreens() {
     val onboardingContext = LocalContext.current
     var onboarding by rememberSaveable {
         mutableStateOf(
-            // Em build de teste (debug) não bloqueia a tela inicial dos testes instrumentados.
-            onboardingContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0 &&
+            // Quem atualizou e já tem aparelhos não precisa da apresentação.
+            graph.peers.all.value.isEmpty() &&
                 !io.github.nabikendo.synand.next.NextPrefs.getBoolean(onboardingContext, "onboarding_done", false),
         )
     }
-    if (onboarding) io.github.nabikendo.synand.next.NextOnboarding { onboarding = false }
     val snackbar = remember { SnackbarHostState() }
     // Cada tela aberta por cima volta para onde estava; as abas voltam para a primeira.
     var origin by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -126,10 +125,14 @@ fun AppScreens() {
     }
     val goBack = {
         screen = when {
-            screen == Screen.WEB || screen == Screen.LOOK || screen == Screen.NEXT -> Screen.SETTINGS
+            screen == Screen.WEB || screen == Screen.LOOK || screen == Screen.NEXT || screen == Screen.PRIVACY -> Screen.SETTINGS
             screen.tab == null -> origin
             else -> Screen.HOME
         }
+    }
+    if (onboarding) {
+        io.github.nabikendo.synand.next.NextOnboarding({ open(Screen.SHOW_CODE) }, { open(Screen.SCAN) }) { onboarding = false }
+        return
     }
     LaunchedEffect(Unit) {
         graph.justPaired.collect { peer ->
@@ -196,11 +199,13 @@ fun AppScreens() {
                             Screen.WEB -> WebScreen { screen = Screen.SETTINGS }
                             Screen.LOOK -> LookScreen { screen = Screen.SETTINGS }
                             Screen.NEXT -> io.github.nabikendo.synand.next.NextHubScreen { screen = Screen.SETTINGS }
+                            Screen.PRIVACY -> io.github.nabikendo.synand.next.PrivacyScreen { screen = Screen.SETTINGS }
                             else -> SettingsScreen(
                                 onNews = { screen = Screen.NEWS },
                                 onWeb = { screen = Screen.WEB },
                                 onLook = { screen = Screen.LOOK },
                                 onNext = { screen = Screen.NEXT },
+                                onPrivacy = { screen = Screen.PRIVACY },
                                 onBack = goBack,
                             )
                         }

@@ -97,7 +97,6 @@ class NextNet(
 
     val nfc = NfcSession(context)
     val speed = SpeedMeter()
-    val spectators = SpectatorRegistry()
     val drawer = HomeDrawer(context)
     val scanner = BatchScanner(context)
     val clipboard = AutoClipboard(context) { text ->
@@ -614,68 +613,6 @@ class VpnInfo private constructor(
             "Para usar de fora de casa: instale o Tailscale nos dois aparelhos, entre com a " +
                 "mesma conta, ligue o túnel nos dois e conecte pelo endereço 100.x que " +
                 "aparece aqui. O Synand não liga a VPN por você — o Android não permite."
-    }
-}
-
-// ---------------------------------------------------------------------- 33: multi-espectador
-
-/**
- * Registro de quem está assistindo ao mesmo tempo. Hoje o HostController atende um
- * aparelho por vez; esta peça guarda a lista, limita a quantidade e distribui
- * mensagens para todos. Ligar o vídeo para vários é trabalho do coordenador
- * (o codificador precisa de um "T" para cada Link), mas o registro e a distribuição
- * de comandos/avisos já funcionam por aqui.
- */
-class SpectatorRegistry(private val maxSpectators: Int = 8) {
-    class Spectator(
-        val fingerprint: String,
-        val name: String,
-        val send: (Message) -> Boolean,
-        val joinedAtMs: Long = System.currentTimeMillis(),
-    )
-
-    private val spectators = ConcurrentHashMap<String, Spectator>()
-    private val state = MutableStateFlow<List<Spectator>>(emptyList())
-    val all: StateFlow<List<Spectator>> = state
-
-    /** Devolve false se já está cheio (e quem chamou avisa o aparelho). */
-    fun register(fingerprint: String, name: String, send: (Message) -> Boolean): Boolean {
-        if (!spectators.containsKey(fingerprint) && spectators.size >= maxSpectators) return false
-        spectators[fingerprint] = Spectator(fingerprint, name, send)
-        publish()
-        return true
-    }
-
-    fun unregister(fingerprint: String) {
-        spectators.remove(fingerprint)
-        publish()
-    }
-
-    fun clear() {
-        spectators.clear()
-        publish()
-    }
-
-    val count: Int get() = spectators.size
-
-    /** Manda para todos (menos [exceptFingerprint]); devolve quantos receberam. */
-    fun broadcast(message: Message, exceptFingerprint: String? = null): Int {
-        var delivered = 0
-        for (spectator in spectators.values) {
-            if (spectator.fingerprint == exceptFingerprint) continue
-            if (runCatching { spectator.send(message) }.getOrDefault(false)) {
-                delivered++
-            } else {
-                // Link morto sai da lista na hora, sem esperar o fechamento formal.
-                spectators.remove(spectator.fingerprint)
-            }
-        }
-        publish()
-        return delivered
-    }
-
-    private fun publish() {
-        state.value = spectators.values.sortedBy { it.joinedAtMs }
     }
 }
 

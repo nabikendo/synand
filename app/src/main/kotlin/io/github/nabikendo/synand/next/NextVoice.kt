@@ -136,9 +136,7 @@ class NextVoice(context: Context) {
                     reply(
                         Message.Feature(
                             "voice-result", feature.a, 0,
-                            "A opção \"Legendas ouvindo aqui\" está desligada neste aparelho. " +
-                                "Quem está com ele precisa ligá-la nas configurações do Synand " +
-                                "para o outro aparelho poder ouvir.",
+                            "\"Permitir legendas e voz\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
                         ),
                     )
                 } else {
@@ -168,9 +166,7 @@ class NextVoice(context: Context) {
                     reply(
                         Message.Feature(
                             "voice-result", 0, 0,
-                            "Comando de voz à distância está desligado neste aparelho. " +
-                                "Quem está com ele precisa ligar \"Legendas ouvindo aqui\" " +
-                                "nas configurações do Synand.",
+                            "\"Permitir legendas e voz\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
                         ),
                     )
                 } else {
@@ -231,9 +227,7 @@ class NextVoice(context: Context) {
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, 0,
-                                "A opção \"Interfone\" está desligada neste aparelho. " +
-                                    "Quem está com ele precisa ligá-la nas configurações " +
-                                    "do Synand para o outro aparelho poder falar aqui.",
+                                "\"Permitir interfone\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
                             ),
                         )
                     } else {
@@ -257,7 +251,7 @@ class NextVoice(context: Context) {
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, 0,
-                                "A opção \"Interfone\" está desligada neste aparelho.",
+                                "\"Permitir interfone\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
                             ),
                         )
                     } else {
@@ -286,10 +280,7 @@ class NextVoice(context: Context) {
                     reply(
                         Message.Feature(
                             "a11y-result", feature.a, 0,
-                            "A opção \"Acessibilidade por câmera\" está desligada neste " +
-                                "aparelho. Quem está com ele precisa ligá-la nas " +
-                                "configurações do Synand para o outro aparelho poder " +
-                                "ligar a câmera de acessibilidade.",
+                            "\"Permitir gestos do rosto\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
                         ),
                     )
                 } else {
@@ -1376,20 +1367,3 @@ class BlowDetector(
         private const val FRAMES_NEEDED = 6 // ~300 ms de sopro
     }
 }
-
-/** Resumo honesto do que cada peça de voz consegue neste aparelho. */
-fun voiceCapabilities(context: Context): List<String> = listOf(
-    "Comandos por voz pt-BR: " +
-        if (VoiceCommands.available(context)) "disponível" else "sem serviço de reconhecimento",
-    "Microfone: " +
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        ) "permitido" else "sem permissão",
-    "Câmera frontal: " +
-        if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) {
-            "presente"
-        } else {
-            "ausente"
-        },
-    "Piscada: não detectada (exige marcos faciais); rosto escondido e sopro fazem o papel",
-)

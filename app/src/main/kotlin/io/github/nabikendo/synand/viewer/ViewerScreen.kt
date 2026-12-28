@@ -414,6 +414,7 @@ private fun RemoteSurface(
         val withMouse = state.canTouch && !zoomMode && !pointerMode && !helpMode
         Box(
             Modifier.fillMaxSize().onSizeChanged { boxSize = it }
+                .then(if (withMouse && state.mode == ViewerMode.CONTROL) Modifier.touchEcho() else Modifier)
                 .then(
                     if (!withMouse) Modifier else Modifier.mouse(
                         onHover = { place ->

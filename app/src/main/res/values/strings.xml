@@ -600,4 +600,9 @@
     <string name="next_voice">Comando de voz</string>
     <string name="next_face">Comandar com o rosto</string>
     <string name="next_face_help">Vire a cabeça para navegar, acene para confirmar, balance para voltar e sopre para descer. A imagem da câmera não sai daqui.</string>
+    <string name="widget_pair">Parear um aparelho</string>
+    <string name="widget_preview_status">Pronto para conectar</string>
+    <string name="tile_active">Em sessão. Toque para encerrar</string>
+    <string name="privacy_title">Privacidade</string>
+    <string name="privacy_row_help">O que o app vê e para onde vai</string>
 </resources>

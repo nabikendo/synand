@@ -94,7 +94,7 @@ import kotlin.math.roundToInt
  * - "airplane-sync" / "battery-saver-sync" a=1 ligar, a=0 desligar (melhor esforço). (175)
  * - "location-report" só com o opt-in de localização deste aparelho responde rede
  *   (SSID, IPs, operadora, modelo) e, com permissão, a localização; sem opt-in,
- *   responde só "opt-in desligado", sem dado nenhum. (51)
+ *   responde só que está desligado, sem dado nenhum. (51)
  * - "update-check" a=0 consultar, a=1 consultar manual, a=2 agendar de madrugada,
  *   a=3 baixar/instalar se houver oferta e tela na frente. (23/133)
  * - "smart-home" descobre SSDP + mDNS e responde a lista, só com o opt-in local
@@ -748,17 +748,17 @@ class NextHost(
         // SSID, IPs, operadora e modelo identificam onde o aparelho está: tudo isso
         // só sai com o mesmo opt-in da localização. Sem ele, nem a rede é descrita.
         if (!locationOptIn()) {
-            reply(result("location", 0, false, "opt-in desligado"))
+            reply(result("location", 0, false, "\"Permitir “Onde está?”\" está desligado neste aparelho."))
             return
         }
         val lines = mutableListOf<String>()
-        lines += "aparelho=${android.os.Build.MODEL}"
-        lines += "rede=${networkSummary()}"
-        currentSsid()?.let { lines += "wifi=$it" }
-        localAddresses().takeIf { it.isNotEmpty() }?.let { lines += "ips=${it.joinToString(",")}" }
+        lines += "Aparelho: ${android.os.Build.MODEL}"
+        lines += "Rede: ${networkSummary()}"
+        currentSsid()?.let { lines += "Wi-Fi: $it" }
+        localAddresses().takeIf { it.isNotEmpty() }?.let { lines += "IP: ${it.joinToString(",")}" }
         runCatching {
             context.getSystemService(TelephonyManager::class.java).networkOperatorName
-        }.getOrNull()?.takeIf { it.isNotBlank() }?.let { lines += "operadora=$it" }
+        }.getOrNull()?.takeIf { it.isNotBlank() }?.let { lines += "Operadora: $it" }
 
         val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
@@ -767,18 +767,16 @@ class NextHost(
         var located = false
         when {
             !fine && !coarse ->
-                lines += "localizacao=sem permissão (ACCESS_FINE_LOCATION não concedida)"
+                lines += "Lugar: falta a permissão de localização neste aparelho."
             else -> {
                 val location = currentLocation()
                 if (location == null) {
-                    lines += "localizacao=indisponível agora"
+                    lines += "Lugar: indisponível agora."
                 } else {
+                    val at = "${location.latitude},${location.longitude}"
                     located = true
-                    lines += "latitude=${location.latitude}"
-                    lines += "longitude=${location.longitude}"
-                    lines += "precisao_m=${location.accuracy.roundToInt()}"
-                    lines += "fonte=${location.provider}"
-                    lines += "idade_s=${(System.currentTimeMillis() - location.time) / 1000}"
+                    lines += "Lugar: $at"
+                    lines += "Precisão de ${location.accuracy.roundToInt()} m, há ${(System.currentTimeMillis() - location.time) / 60_000} min"
                 }
             }
         }
@@ -788,13 +786,13 @@ class NextHost(
     private fun networkSummary(): String {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val capabilities = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) }
-            ?: return "sem rede"
+            ?: return "Sem rede"
         val kinds = mutableListOf<String>()
         if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) kinds += "Wi-Fi"
-        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) kinds += "dados móveis"
-        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) kinds += "cabo"
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) kinds += "Dados móveis"
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) kinds += "Cabo"
         if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) kinds += "VPN"
-        return kinds.ifEmpty { listOf("outra") }.joinToString(" + ")
+        return kinds.ifEmpty { listOf("Outra") }.joinToString(" + ")
     }
 
     private fun localAddresses(): List<String> = runCatching {

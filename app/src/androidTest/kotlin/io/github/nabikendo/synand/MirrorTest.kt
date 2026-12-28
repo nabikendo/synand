@@ -21,6 +21,7 @@ import io.github.nabikendo.synand.viewer.VideoDecoder
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -478,7 +479,7 @@ class MirrorTest {
         prefs.edit()
             .putLong("last_check", System.currentTimeMillis())
             .putString("cached_version", "99.0.0")
-            .putString("cached_notes", "Synand 99.0.0\n\nVersão de teste.")
+            .putString("cached_notes", "Synand 99.0.0\n\nVersão de teste.\n\n## Também novo\n\n- **Perfil**: deste aparelho.")
             .putString(
                 "cached_url",
                 "https://github.com/nabikendo/synand/releases/download/v99.0.0/Synand-99.0.0.apk",
@@ -493,9 +494,15 @@ class MirrorTest {
                 Unit.takeIf { Device.isShowing("Synand 99.0.0 disponível") }
             }
             Device.screenshot("atualizacao-disponivel")
+            Device.tap("Ver novidades")
+            Device.waitFor("tela de novidades") {
+                Unit.takeIf { Device.isShowing("Novidades da 99.0.0") && Device.isShowing("Também novo") && Device.isShowing("Atualizar") }
+            }
+            assertFalse("abrir as novidades não pode baixar nada", graph.updater.updates.value.downloading)
+            Device.screenshot("novidades")
             Device.tap("Mais tarde")
             Device.waitFor("cartão some") {
-                Unit.takeIf { !Device.isShowing("Synand 99.0.0 disponível") }
+                Unit.takeIf { !Device.isShowing("Synand 99.0.0 disponível") && !Device.isShowing("Novidades da 99.0.0") }
             }
             assertTrue(
                 "o Mais tarde deveria ficar guardado",

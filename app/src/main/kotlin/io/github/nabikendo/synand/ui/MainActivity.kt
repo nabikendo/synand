@@ -22,7 +22,7 @@ import androidx.compose.runtime.setValue
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 
-private enum class Screen { HOME, SHOW_CODE, SCAN, GUEST, SETTINGS, HISTORY }
+private enum class Screen { HOME, SHOW_CODE, SCAN, GUEST, SETTINGS, HISTORY, PROFILE, NEWS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,6 +33,13 @@ class MainActivity : ComponentActivity() {
                 var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
                 val snackbar = remember { SnackbarHostState() }
                 val goHome = { screen = Screen.HOME }
+                // O código e as novidades abrem de mais de um lugar e voltam para ele.
+                var origin by rememberSaveable { mutableStateOf(Screen.HOME) }
+                val openFrom = { from: Screen, target: Screen ->
+                    origin = from
+                    screen = target
+                }
+                val goBack = { screen = if (screen == Screen.SHOW_CODE || screen == Screen.NEWS) origin else Screen.HOME }
                 LaunchedEffect(Unit) {
                     graph.justPaired.collect { peer ->
                         screen = Screen.HOME
@@ -43,7 +50,7 @@ class MainActivity : ComponentActivity() {
                     graph.inbox.events.collect { message -> snackbar.showSnackbar(message) }
                 }
                 LockGate {
-                    BackHandler(enabled = screen != Screen.HOME, onBack = goHome)
+                    BackHandler(enabled = screen != Screen.HOME, onBack = goBack)
                     val motion = MaterialTheme.motionScheme
                     AnimatedContent(
                         screen,
@@ -57,17 +64,21 @@ class MainActivity : ComponentActivity() {
                         when (current) {
                             Screen.HOME -> HomeScreen(
                                 snackbar,
-                                onShowCode = { screen = Screen.SHOW_CODE },
+                                onShowCode = { openFrom(Screen.HOME, Screen.SHOW_CODE) },
                                 onScan = { screen = Screen.SCAN },
                                 onGuest = { screen = Screen.GUEST },
                                 onSettings = { screen = Screen.SETTINGS },
                                 onHistory = { screen = Screen.HISTORY },
+                                onProfile = { screen = Screen.PROFILE },
+                                onNews = { openFrom(Screen.HOME, Screen.NEWS) },
                             )
-                            Screen.SHOW_CODE -> ShowCodeScreen(goHome)
+                            Screen.SHOW_CODE -> ShowCodeScreen(goBack)
                             Screen.SCAN -> ScanScreen(goHome)
                             Screen.GUEST -> GuestCodeScreen(goHome)
-                            Screen.SETTINGS -> SettingsScreen(goHome)
+                            Screen.SETTINGS -> SettingsScreen(onNews = { openFrom(Screen.SETTINGS, Screen.NEWS) }, onBack = goHome)
                             Screen.HISTORY -> HistoryScreen(goHome)
+                            Screen.PROFILE -> ProfileScreen(onShowCode = { openFrom(Screen.PROFILE, Screen.SHOW_CODE) }, onBack = goHome)
+                            Screen.NEWS -> NewsScreen { if (screen == Screen.NEWS) goBack() }
                         }
                     }
                     InboxOverlay()

@@ -34,10 +34,12 @@
    links e QR, anotação com caneta, barra personalizável, saúde no cartão, aviso de aparelho novo, troca de chaves e Android 13.
 6. **Vários aparelhos** (0.5.0): cabo USB-C e Wi-Fi Direct, dois lado a lado, passar a sessão, arrastar arquivos, modo ajuda, só o
    som, tela na TV por convite, economia de bateria, histórico com gráfico, itens da rede de casa e ícone novo.
+7. **Perfil e novidades** (0.6.0): perfil do aparelho com nome próprio e tempo em sessão, novidades antes de baixar, números grandes,
+   botões que reagem ao toque e itens agrupados.
 
 Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
 
-- **0.6.0**, além do espelho: 1, 26 (só dentro do Synand), 30, 35, 37, 39, 40, 41.
+- **0.7.0**, além do espelho: 1, 26 (só dentro do Synand), 30, 35, 37, 39, 40, 41.
 - **Sem data:** 25, mostrando só conteúdo do Synand. Estender a tela com outros apps exigiria depuração.
 
 ## Como funciona
@@ -73,6 +75,8 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
   manifesto. Só abre `http` e `https`, com o endereço inteiro à vista.
 - **Troca de chaves:** cria outra identidade e esquece todos os pares. A chave nova não é apresentada pela antiga, porque isso não
   protegeria se a antiga tivesse vazado.
+- **Nome e tempo em sessão:** o nome escolhido no perfil vai na apresentação do protocolo; sem escolha, vale o do Android. O tempo
+  soma sessões vistas e mostradas, sem contar em dobro as simultâneas. Fica só no aparelho e some com o registro de acessos.
 - **TV sem Android:** descoberta SSDP/UPnP (o nome vem de um pedido HTTP feito só à própria TV) e Wake-on-LAN quando há MAC conhecido ou informado. Sem controle nem espelho:
   essas TVs não executam o app.
 
@@ -81,7 +85,7 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
 - As cores vêm do papel de parede, em claro e escuro, nos dois estilos.
 - **Expressivo** usa os componentes, as formas e as molas do Material 3 Expressive.
 - **Vidro** fica só no que flutua: botões do topo e barra do rodapé. Eles desfocam e refratam o conteúdo que passa atrás. Os
-  cartões são apenas translúcidos. Com o contraste aumentado no Android, o app volta ao Expressivo, que é opaco. No emulador
+  cartões são apenas translúcidos, menos no Perfil, onde são foscos: o fundo é desfocado uma vez e reaproveitado. Com o contraste aumentado no Android, o app volta ao Expressivo, que é opaco. No emulador
   também: sem GPU de verdade, o desfoque saía preto e levava segundos por quadro. A escolha continua guardada e vale nos
   aparelhos. O conteúdo é desenhado direto na tela; a camada do desfoque guarda só uma cópia para as barras, então uma falha
   dela nunca apaga a tela.
@@ -102,7 +106,8 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
 ## Atualização
 
 - Ao abrir, no máximo a cada 12 horas, o app consulta a Release mais recente no GitHub. Havendo versão nova, um cartão na
-  tela inicial mostra as novidades, com **Atualizar** e **Mais tarde** (que cala o aviso daquela versão por um dia). Em
+  tela inicial avisa, com **Ver novidades** e **Mais tarde** (que cala o aviso daquela versão por um dia). A tela de novidades
+  mostra as notas da Release, sem a parte de instalação, e é o único lugar que baixa. Em
   Configurações dá para procurar na hora.
 - Atualizar baixa o APK da Release, confere tamanho, resumo informado pelo GitHub e assinatura igual à do app instalado, e
   abre o instalador do Android. Nada instala sozinho. Para isso o app pede a permissão de instalar apps

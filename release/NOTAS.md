@@ -1,27 +1,23 @@
-Synand 0.5.0
+Synand 0.6.0
 
-Mais jeitos de conectar e mais aparelhos ao mesmo tempo. Atualize **todos** os aparelhos: quase tudo que é novo exige a 0.5.0 nos dois lados.
+Um perfil para este aparelho, novidades para ler antes de atualizar e números mais fáceis de ver. Funciona com a 0.5.0 no outro aparelho.
 
-## Novos caminhos
+## Perfil
 
-- **Cabo USB-C**: ligue os dois aparelhos com um cabo de dados e toque em **Ligar pelo cabo**. Funciona sem Wi-Fi e sem depuração.
-- **Sem roteador**: em Mostrar código, toque em **Conectar sem Wi-Fi**. Os aparelhos se ligam direto um ao outro, para usar em viagem.
+- **Este aparelho num lugar só**: bateria, quantos estão pareados, tempo em sessão e o uso de cada dia da semana. Abre pelo botão novo ao lado das Configurações.
+- **Troque o nome** que os outros aparelhos veem, sem mudar o do Android.
+- **Mostrar código** para parear também fica ali.
 
-## Vários aparelhos
+## Novidades antes de baixar
 
-- **Dois lado a lado** na mesma tela, cada um com a própria sessão.
-- **Continuar em outro aparelho**: passe a sessão adiante sem confirmar a captura de novo.
-- **Arrastar arquivos** para o cartão ou para a imagem da sessão, e levar uma foto da tela para o outro lado.
-- **Mostrar minha tela na TV** ou em outro aparelho, a partir do cartão dele.
-- **Só o som**: ouça aqui o som do outro aparelho, com a tela apagada, ou mande o seu para lá.
+- O aviso de versão nova agora abre uma tela com tudo o que muda e o tamanho do download. Só baixa quando você toca em **Atualizar**.
+- Vale a partir da próxima atualização: esta ainda aparece no cartão antigo.
 
-## Também novo
+## Visual
 
-- **Ajudar**: seu toque vira um “Toque aqui” na tela do outro, e quem toca é a pessoa de lá.
-- **Economia de bateria**: automática com 20% ou menos em um dos aparelhos.
-- **Histórico das conexões**: atraso em gráfico, dados e bateria de cada sessão.
-- **Na sua rede**: roteador, impressora e outros itens da casa na tela inicial.
-- **Ícone novo** e mais do Material 3 Expressive: botões que reagem ao toque, formas e barras de progresso onduladas.
+- **Números grandes** para bateria, atraso e dados.
+- **Botões que reagem**: o nome engrossa enquanto você toca.
+- **Itens agrupados** no registro de acessos e em Na sua rede.
 
 ## Instalar
 
@@ -33,6 +29,4 @@ Requer Android 13 ou mais novo.
 ## Limites desta versão
 
 - Cabo, conexão sem roteador e captura de som ainda não foram testados em aparelhos reais.
-- Alguns aparelhos não aceitam a ligação por cabo.
-- Para a TV abrir a sua tela sozinha, o Synand precisa estar aberto nela ou com os Toques à distância ligados.
-- TV sem Android: só detecção e Wake-on-LAN, sem controle nem espelho.
+- O tempo em sessão começa pelas sessões que ainda estão no registro. **Limpar registro** também zera esse tempo.

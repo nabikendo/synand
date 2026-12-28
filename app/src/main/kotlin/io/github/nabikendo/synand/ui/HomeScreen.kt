@@ -141,6 +141,8 @@ fun HomeScreen(
     onGuest: () -> Unit,
     onSettings: () -> Unit,
     onHistory: () -> Unit,
+    onProfile: () -> Unit,
+    onNews: () -> Unit,
 ) {
     val context = LocalContext.current
     val graph = context.graph
@@ -189,7 +191,10 @@ fun HomeScreen(
     Page(
         stringResource(R.string.connections),
         subtitle = stringResource(R.string.connections_subtitle),
-        action = { BarButton(R.drawable.ic_settings, R.string.settings, onSettings) },
+        action = {
+            BarButton(R.drawable.ic_person, R.string.profile, onProfile)
+            BarButton(R.drawable.ic_settings, R.string.settings, onSettings)
+        },
         bottomBar = {
             ActionBar {
                 PairButton(R.drawable.ic_qr, R.string.show_code, onShowCode)
@@ -219,7 +224,7 @@ fun HomeScreen(
                     item("direta", span = StaggeredGridItemSpan.FullLine) { DirectCard() }
                     if (update.offer != null) {
                         item("atualizacao", span = StaggeredGridItemSpan.FullLine) {
-                            UpdateCard(update, Modifier.animateItem())
+                            UpdateCard(update, onNews, Modifier.animateItem())
                         }
                     }
                     item("busca", span = StaggeredGridItemSpan.FullLine) {

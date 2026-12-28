@@ -5,7 +5,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
@@ -21,6 +20,7 @@ import android.util.Log
 import android.widget.Toast
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.host.Notifications
+import io.github.nabikendo.synand.host.mirrorTo
 import io.github.nabikendo.synand.host.screenSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,12 +92,8 @@ class RecordingService : Service() {
             setOutputFile(file.fileDescriptor)
             prepare()
         }
-        // Antes de ligar a tela: um quadro que chega com o gravador parado pode se perder, e a gravação sai vazia.
         recorder.start()
-        display = projection.createVirtualDisplay(
-            "Synand-gravacao", size.width, size.height, resources.configuration.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, recorder.surface, null, null,
-        )
+        display = projection.mirrorTo(recorder.surface, "Synand-gravacao", size, resources.configuration.densityDpi)
     }
 
     /** Fecha o vídeo e o publica na galeria, ou apaga se não deu certo. */

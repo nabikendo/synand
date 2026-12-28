@@ -4,10 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.view.Display
+import android.view.Surface
 import synand.core.Size
 
 /** Tamanho da tela inteira na rotação atual: o mesmo sistema de coordenadas da captura e dos gestos. */
@@ -16,6 +20,18 @@ fun screenSize(context: Context): Size {
     val point = Point()
     context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealSize(point)
     return Size(point.x, point.y)
+}
+
+/**
+ * Liga a captura da tela a [surface]. Nasce desligada de propósito: o Android 13 só começa a copiar a tela numa
+ * mudança que chegue depois de registrar a captura. Criada já ligada, às vezes nenhuma chega e a imagem nunca vem.
+ */
+fun MediaProjection.mirrorTo(surface: Surface, name: String, size: Size, density: Int, handler: Handler? = null): VirtualDisplay {
+    val display = createVirtualDisplay(
+        name, size.width, size.height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, handler,
+    ) ?: error("Captura recusada")
+    display.surface = surface
+    return display
 }
 
 /** Pergunta do Android para capturar a tela inteira. No Android 13 não há a opção de compartilhar um app só. */

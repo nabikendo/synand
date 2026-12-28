@@ -170,10 +170,7 @@ class ScreenEncoder(
         val density = context.resources.configuration.densityDpi
         val current = display
         if (current == null) {
-            display = projection.createVirtualDisplay(
-                "Synand", next.size.width, next.size.height, density,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, next.surface, null, handler,
-            )
+            display = projection.mirrorTo(next.surface, "Synand", next.size, density, handler)
         } else {
             current.surface = null
             current.resize(next.size.width, next.size.height, density)

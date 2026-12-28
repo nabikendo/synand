@@ -154,6 +154,8 @@ class PaperActivity : ComponentActivity() {
         val context = LocalContext.current
         val owner = LocalLifecycleOwner.current
         var taking by remember { mutableStateOf(false) }
+        // Antes disso, pedir a foto derruba o app.
+        var ready by remember { mutableStateOf(false) }
         val controller = remember {
             LifecycleCameraController(context).apply {
                 setEnabledUseCases(LifecycleCameraController.IMAGE_CAPTURE)
@@ -162,9 +164,15 @@ class PaperActivity : ComponentActivity() {
         }
         LaunchedEffect(controller) {
             controller.initializationFuture.addListener({
-                // Alguns tablets só têm a câmera da frente.
-                if (!controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) controller.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
-                controller.bindToLifecycle(owner)
+                try {
+                    // Alguns tablets só têm a câmera da frente.
+                    if (!controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) controller.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
+                    controller.bindToLifecycle(owner)
+                    ready = true
+                } catch (e: IllegalStateException) {
+                    Log.w("Synand", "A câmera não abriu", e)
+                    tell(R.string.scan_photo_failed)
+                }
             }, mainExecutor)
         }
         Box(Modifier.fillMaxWidth().height(420.dp).clip(MaterialTheme.shapes.extraLarge)) {
@@ -196,7 +204,7 @@ class PaperActivity : ComponentActivity() {
                 })
             },
             Modifier.fillMaxWidth(),
-            enabled = !taking,
+            enabled = ready && !taking,
         )
     }
 

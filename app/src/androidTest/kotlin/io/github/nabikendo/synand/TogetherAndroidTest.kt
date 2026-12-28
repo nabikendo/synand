@@ -105,6 +105,14 @@ class TogetherAndroidTest {
         fun reply(message: Message) = links.last { !it.isClosed }.send(message)
     }
 
+    /** Os botões já estão na leitura da tela antes de a janela aparecer; um toque nessa hora cai no que está atrás. */
+    private fun answer(label: String) {
+        Device.waitFor("janela da pergunta") {
+            Unit.takeIf { Device.shell("dumpsys window").lines().any { "mCurrentFocus" in it && "AskActivity" in it } }
+        }
+        Device.tap(label)
+    }
+
     private fun openApp() = context.startActivity(
         context.packageManager.getLaunchIntentForPackage(context.packageName)!!
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
@@ -117,7 +125,7 @@ class TogetherAndroidTest {
         assertTrue(inbox.next<Message.HostState>().awaitingConsent)
         Device.waitFor("pergunta") { Unit.takeIf { Device.isShowing("$NAME quer usar a câmera deste aparelho") } }
         Device.screenshot("camera-pergunta")
-        Device.tap("Permitir")
+        answer("Permitir")
         val state = inbox.next<Message.HostState> { !it.awaitingConsent }
         assertFalse("a câmera não aceita toques", state.controlEnabled)
         inbox.next<Message.VideoConfig>(30_000)
@@ -134,7 +142,7 @@ class TogetherAndroidTest {
     fun recusarACameraEncerraOPedido() {
         val (link, inbox) = connect()
         link.send(Message.StartCamera(front = false))
-        Device.tap("Recusar")
+        answer("Recusar")
         assertEquals(EndReason.CONSENT_DENIED, inbox.next<Message.End>().reason)
         assertTrue(inbox.messages.none { it is Message.VideoConfig })
     }
@@ -161,7 +169,7 @@ class TogetherAndroidTest {
     fun soComandosFuncionaSemImagem() {
         val (link, inbox) = connect()
         link.send(Message.StartRemote)
-        Device.tap("Permitir")
+        answer("Permitir")
         assertTrue(inbox.next<Message.HostState> { !it.awaitingConsent }.controlEnabled)
         val audio = context.getSystemService(AudioManager::class.java)
         link.send(Message.SetVolume(0))
@@ -388,11 +396,22 @@ class TogetherAndroidTest {
     @Test
     fun protetorDeTelaMostraORelogio() {
         val component = "${context.packageName}/${ClockDream::class.java.name}"
+        val timeout = Device.shell("settings get system screen_off_timeout").trim().toIntOrNull() ?: 60_000
         Device.shell("settings put secure screensaver_enabled 1")
         Device.shell("settings put secure screensaver_components $component")
         try {
-            Device.shell("am start -n com.android.systemui/.Somnambulator")
-            Device.waitFor("protetor de tela") { Unit.takeIf { "ClockDream" in Device.shell("dumpsys dreams").substringAfter("mCurrentDream", "") } }
+            // Como na vida real: na tomada e sem uso até a tela dar o tempo. Sem carregador, o Android só apaga a tela.
+            Device.shell("settings put secure screensaver_activate_on_sleep 1")
+            Device.shell("dumpsys battery set ac 1")
+            Device.shell("settings put system screen_off_timeout 10000")
+            fun started() = "ClockDream" in Device.shell("dumpsys dreams").substringAfter("mCurrentDream", "")
+            val opened = runCatching { Device.waitFor("protetor de tela", 40_000) { Unit.takeIf { started() } } }.isSuccess
+            val answer = if (opened) "" else Device.shell("cmd dreams start-dreaming").also { Thread.sleep(4_000) }
+            assertTrue(
+                "não abriu: $answer ${Device.shell("dumpsys dreams")} " +
+                    Device.shell("dumpsys power").lines().filter { "Dream" in it || "akefulness" in it || "mIsPowered" in it || "TimeoutSetting" in it },
+                started(),
+            )
             // O fundo é preto; só há pixels claros se o relógio foi desenhado.
             Device.waitFor("relógio desenhado") {
                 val image = Device.capture()
@@ -402,6 +421,8 @@ class TogetherAndroidTest {
                 Unit.takeIf { black && lit > 100 }
             }
         } finally {
+            Device.shell("settings put system screen_off_timeout $timeout")
+            Device.shell("dumpsys battery reset")
             Device.shell("input keyevent KEYCODE_WAKEUP")
             Device.shell("input keyevent KEYCODE_HOME")
         }

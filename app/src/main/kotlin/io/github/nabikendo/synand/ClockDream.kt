@@ -85,9 +85,10 @@ class ClockDream : DreamService(), SavedStateRegistryOwner {
     }
 
     override fun onDestroy() {
+        // Se o Android encerra de repente, é daqui que ele chama onDreamingStopped; o ciclo de vida só termina depois.
+        super.onDestroy()
         search(false)
         registry.currentState = Lifecycle.State.DESTROYED
-        super.onDestroy()
     }
 
     private fun search(on: Boolean) {

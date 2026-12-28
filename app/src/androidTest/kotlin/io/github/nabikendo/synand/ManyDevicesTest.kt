@@ -230,12 +230,22 @@ class ManyDevicesTest {
         val config = inbox.next<Message.VideoConfig> { maxOf(it.width, it.height) <= 640 }
         assertTrue(config.width > 0)
         inbox.next<Message.VideoFrame> { it.key }
-        // Tela em movimento, para o limite de quadros valer.
-        val mover = Thread { repeat(6) { Device.shell("input swipe 300 300 300 900 400") } }.apply { start() }
-        inbox.messages.clear()
-        Thread.sleep(3_000)
-        val frames = inbox.messages.count { it is Message.VideoFrame }
-        mover.join()
+        // Tela em movimento, para o limite de quadros valer. Deslizar no início do Android abriria os painéis dele,
+        // que ficariam por cima do teste seguinte.
+        val control = Device.enableControl()
+        val pattern = Pattern.show(control)
+        val frames = try {
+            inbox.messages.clear()
+            val end = System.currentTimeMillis() + 3_000
+            var step = 0
+            while (System.currentTimeMillis() < end) {
+                Device.onMain { pattern.translationX = (step++ % 20) * 10f }
+                Thread.sleep(25)
+            }
+            inbox.messages.count { it is Message.VideoFrame }
+        } finally {
+            Pattern.hide(control, pattern)
+        }
         assertTrue("$frames quadros em 3 s", frames in 1..45)
     }
 

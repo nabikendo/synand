@@ -1,5 +1,8 @@
 package io.github.nabikendo.synand
 
+import io.github.nabikendo.synand.viewer.ViewerPhase
+import io.github.nabikendo.synand.viewer.Ending
+import synand.core.EndReason
 import android.app.LocaleManager
 import android.content.ContentValues
 import android.content.Intent
@@ -127,21 +130,23 @@ class ContinuityTest {
         val open: List<Link> get() = accepted.filter { !it.isClosed }
     }
 
+    /** Manda a imagem da sessão aberta por [session]. */
+    private lateinit var show: (Link) -> Unit
+
     /** Abre a sessão com um aparelho simulado que manda imagem de verdade, codificada por este mesmo aparelho. */
     private fun session(fake: Fake): ViewerModel {
         val (source, picture) = connect()
         source.send(Message.StartMirror(1280, 720))
         val config = picture.next<Message.VideoConfig>()
         val frame = picture.next<Message.VideoFrame> { it.key }
-        source.close()
+        source.end(EndReason.FINISHED)
         Device.waitFor("fim da captura") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
 
         context.startActivity(ViewerActivity.intent(context, fake.identity.fingerprint).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         fake.inbox.next<Message.StartMirror>()
         val link = fake.open.last()
-        link.send(Message.HostState(awaitingConsent = false, controlEnabled = true))
-        link.send(config)
-        link.send(frame)
+        show = { it.send(Message.HostState(awaitingConsent = false, controlEnabled = true)); it.send(config); it.send(frame) }
+        show(link)
         Device.waitFor("controles da sessão") { Unit.takeIf { Device.isShowing("Mais opções") } }
         lateinit var model: ViewerModel
         Device.onMain {
@@ -150,6 +155,61 @@ class ContinuityTest {
             model = ViewModelProvider(activity)[ViewerModel::class.java]
         }
         return model
+    }
+
+    @Test
+    fun quedaNaoPerguntaDeNovoAoMesmoAparelho() {
+        val identity = Identity.generate()
+        fun open(who: Identity, token: ByteArray?) = LinkClient(who, { DeviceInfo("Celular de teste", isTablet = false, capabilities = Caps.ALL) })
+            .connect(listOf(Endpoint("127.0.0.1", graph.server.port)), graph.identity.fingerprint, 1, token)
+            .let { link -> links += link; link to TestInbox().also(link::start) }
+
+        val (first, firstInbox) = open(identity, graph.pairingTokens.issue())
+        first.send(Message.StartMirror(1280, 720))
+        firstInbox.next<Message.VideoFrame> { it.key }
+        first.close()
+
+        // Outro aparelho pareado não herda a sessão de quem caiu.
+        val (other, otherInbox) = open(Identity.generate(), graph.pairingTokens.issue())
+        other.send(Message.Feature("resume", 1280, 720))
+        assertEquals(0L, otherInbox.next<Message.Feature> { it.kind == "resume-result" }.b)
+
+        val (back, backInbox) = open(identity, null)
+        back.send(Message.Feature("resume", 1280, 720))
+        assertEquals(1L, backInbox.next<Message.Feature> { it.kind == "resume-result" }.b)
+        assertTrue("perguntou de novo", !backInbox.next<Message.HostState>().awaitingConsent)
+        backInbox.next<Message.VideoConfig>()
+        backInbox.next<Message.VideoFrame> { it.key }
+        assertTrue("mandou imagem ao outro", otherInbox.messages.none { it is Message.VideoFrame })
+
+        // Encerrada de propósito, não há o que retomar.
+        back.end(EndReason.FINISHED)
+        Device.waitFor("fim da sessão") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
+        val (late, lateInbox) = open(identity, null)
+        late.send(Message.Feature("resume", 1280, 720))
+        assertEquals(0L, lateInbox.next<Message.Feature> { it.kind == "resume-result" }.b)
+    }
+
+    @Test
+    fun sessaoVoltaSozinhaDepoisDaQueda() {
+        val fake = Fake("Celular de teste")
+        val model = session(fake)
+        fake.open.forEach(Link::close)
+        fake.inbox.next<Message.Feature> { it.kind == "resume" }
+        assertTrue("não avisou", model.state.value.reconnecting)
+        val link = fake.open.last()
+        link.send(Message.Feature("resume-result", 0, 1))
+        show(link)
+        Device.waitFor("volta da sessão") { Unit.takeIf { !model.state.value.reconnecting && model.state.value.controlEnabled } }
+        assertTrue(model.state.value.phase is ViewerPhase.Showing)
+        Device.onMain { model.press(RemoteButton.HOME) }
+        assertEquals(RemoteButton.HOME, fake.inbox.next<Message.Press>().button)
+
+        // Desta vez o outro lado diz que a sessão acabou.
+        fake.open.forEach(Link::close)
+        fake.inbox.next<Message.Feature> { it.kind == "resume" }
+        fake.open.last().send(Message.Feature("resume-result", 0, 0))
+        Device.waitFor("aviso de queda") { Unit.takeIf { (model.state.value.phase as? ViewerPhase.Ended)?.ending == Ending.CONNECTION_LOST } }
     }
 
     @Test

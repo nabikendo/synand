@@ -133,6 +133,8 @@ data class ViewerState(
     val macroActions: Int? = null,
     /** Nome da macro que está repetindo. */
     val macroPlaying: String? = null,
+    /** A conexão caiu e está voltando; a última imagem fica na tela. */
+    val reconnecting: Boolean = false,
 ) {
     fun offers(capability: Int) = capabilities and capability != 0
     val canTouch get() = controlEnabled && !watchOnly && !guest
@@ -156,6 +158,13 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     private var fingerprint: String = ""
     private val trafficSamples = mutableListOf<TrafficSample>()
     private var meter: SessionMeter? = null
+    private var screen = Size(1280, 720)
+    private var bytesBefore = 0L
+    private var resumeReply: CompletableDeferred<Boolean?>? = null
+
+    /** A sessão voltou de uma queda: som, tela apagada e notificações precisam ser pedidos de novo. */
+    @Volatile
+    private var resumed = false
     private var handOverReply: CompletableDeferred<Boolean>? = null
 
     @Volatile
@@ -165,6 +174,8 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     private var macro: Job? = null
 
     private companion object {
+        const val RECONNECT_MS = 20_000L
+        const val RESUME_ANSWER_MS = 6_000L
         const val POINTER_COLOR = 0xFFFF3B30.toInt()
         val ANSWERS = setOf("help-result", "alarm-result", "task-result", "timer-end-result", "voice-result", "intercom-result")
     }
@@ -179,6 +190,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         guestName: String = "",
     ) {
         this.fingerprint = fingerprint
+        this.screen = screen
+        bytesBefore = 0
+        resumed = false
         val peer = graph.peers.find(fingerprint)
         if (peer == null && guestEndpoint == null) {
             status.update { it.copy(phase = ViewerPhase.Ended(Ending.NOT_PAIRED)) }
@@ -271,6 +285,73 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             if (isActive) candidate else candidate.close().let { null }
         }
 
+    /**
+     * O Wi-Fi oscilou: procura o mesmo aparelho e retoma a sessão sem perguntar de novo. Só para quem mostra a tela
+     * inteira. Um aparelho na 0.8.0 não conhece o pedido e não responde; aí vale o aviso de sempre.
+     */
+    private fun reconnect(source: Link) {
+        val thisAttempt = attempt
+        bytesBefore += source.bytesIn.get() + source.bytesOut.get()
+        status.update { it.copy(reconnecting = true, bytes = bytesBefore, fps = 0, controlEnabled = false, orientationLocked = false, dimmed = false, caption = "") }
+        viewModelScope.launch {
+            stopReplay()
+            graph.nextVoice.stopAll()
+            graph.sessionEnded(source)
+            val back = withTimeoutOrNull(RECONNECT_MS) { findAgain(thisAttempt) }
+            if (thisAttempt != attempt) return@launch
+            if (back == null) {
+                link?.takeIf { it !== source }?.close()
+                status.update { it.copy(reconnecting = false) }
+                end(Ending.CONNECTION_LOST)
+                return@launch
+            }
+            graph.sessionStarted(back)
+            status.update { it.copy(reconnecting = false, route = routeOf(back.peer.host)) }
+            back.send(Message.StatusRequest)
+            startMonitors(back, thisAttempt)
+        }
+    }
+
+    /** null quando o outro lado respondeu que não há mais sessão, ou não sabe retomar. */
+    private suspend fun findAgain(thisAttempt: Int): Link? {
+        var round = 0
+        while (thisAttempt == attempt) {
+            val peer = graph.peers.find(fingerprint) ?: return null
+            val places = graph.endpointsOf(peer) + listOfNotNull(if (++round % 3 == 0) graph.discovery.search(fingerprint) else null)
+            val opened = try {
+                open(places.distinct(), fingerprint, null)
+            } catch (_: DeniedException) {
+                return null
+            } catch (_: IOException) {
+                null
+            }
+            if (opened == null) {
+                delay(700)
+                continue
+            }
+            if (thisAttempt != attempt) {
+                opened.close()
+                return null
+            }
+            val reply = CompletableDeferred<Boolean?>().also { resumeReply = it }
+            resumed = true
+            link = opened
+            opened.statusProvider = { statusMessage(getApplication()) }
+            opened.start(Listener(opened))
+            val size = pictureSize(screen)
+            opened.send(Message.Feature("resume", size.width.toLong(), size.height.toLong()))
+            var answered = false
+            val accepted = withTimeoutOrNull(RESUME_ANSWER_MS) { reply.await().also { answered = true } }
+            when {
+                accepted == true -> return opened
+                // Caiu de novo antes de responder: continua tentando.
+                answered && accepted == null -> continue
+                else -> return null
+            }
+        }
+        return null
+    }
+
     /** A tela daqui, com o lado comprido na largura. O limite de cada qualidade vai depois, em [startMonitors]. */
     private fun pictureSize(screen: Size) = Size(maxOf(screen.width, screen.height), minOf(screen.width, screen.height))
 
@@ -284,7 +365,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             var seq = 0L
             while (thisAttempt == attempt && link === opened) {
                 delay(1_000)
-                if (thisAttempt != attempt || link !== opened) break
+                if (thisAttempt != attempt || link !== opened || opened.isClosed) break
                 opened.send(Message.Ping(++seq, System.currentTimeMillis()))
                 val fps = framesThisSecond
                 framesThisSecond = 0
@@ -298,7 +379,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 if (now.battery >= 0) meter?.peer?.sample(now.battery, now.charging)
                 val saving = savesBattery(now.profile?.eco ?: graph.preferences.eco.value, own.battery, own.charging, now.battery, now.charging)
                 status.update {
-                    it.copy(fps = fps, bytes = total, saving = saving, batteryUsed = meter?.own?.used, peerBatteryUsed = meter?.peer?.used)
+                    it.copy(fps = fps, bytes = bytesBefore + total, saving = saving, batteryUsed = meter?.own?.used, peerBatteryUsed = meter?.peer?.used)
                 }
                 if (now.phase is ViewerPhase.Showing) {
                     val auto = graph.preferences.quality.value == PictureQuality.AUTO
@@ -709,7 +790,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         graph.nextVoice.stopAll()
         val phase = status.value.phase
         val wasShowing = phase is ViewerPhase.Showing || phase is ViewerPhase.Listening || phase is ViewerPhase.Commanding
-        status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending), recording = false) }
+        status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending), recording = false, reconnecting = false) }
         graph.setViewing(this, false)
         graph.sessionEnded(link)
         if (phase is ViewerPhase.Listening) SpeakerService.stop(getApplication())
@@ -778,7 +859,8 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 }
                 is Message.VideoConfig -> {
                     decoder.configure(message)
-                    val first = status.value.phase !is ViewerPhase.Showing
+                    val first = status.value.phase !is ViewerPhase.Showing || resumed
+                    resumed = false
                     status.update { it.copy(phase = ViewerPhase.Showing(Size(message.width, message.height))) }
                     if (first && status.value.mode != ViewerMode.CAMERA) {
                         if (status.value.soundOn) source.send(Message.SetAudio(true))
@@ -819,7 +901,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 }
                 is Message.Feature -> {
                     // Mesma barreira do hospedeiro: convidado não manda Feature.
-                    if (!status.value.guest) {
+                    if (message.kind == "resume-result") {
+                        resumeReply?.complete(message.b == 1L)
+                    } else if (!status.value.guest) {
                         // Legenda só de quem é legenda: payload de Wi-Fi, localização
                         // e demais respostas nunca viram texto na tela.
                         if (message.kind in setOf("caption", "tts") &&
@@ -856,7 +940,14 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
         override fun onClosed() {
             graph.inbox.onLinkClosed(source)
-            if (source === link) end(Ending.CONNECTION_LOST)
+            if (source !== link) return
+            val now = status.value
+            val canResume = now.phase is ViewerPhase.Showing && !now.guest && !now.mode.pictureOnly && now.offers(Caps.NEXT)
+            when {
+                now.reconnecting -> resumeReply?.complete(null)
+                canResume -> reconnect(source)
+                else -> end(Ending.CONNECTION_LOST)
+            }
         }
     }
 }

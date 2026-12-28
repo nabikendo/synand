@@ -1241,4 +1241,5 @@
     <string name="speed_bulk">Received %1$s KiB in %2$s ms (%3$s Mb/s).</string>
     <string name="nfc_card">Pair by touching</string>
     <string name="nfc_hint">With NFC on in both, you can also touch them back to back: one on Show code, the other on Read code.</string>
+    <string name="reconnecting">Reconnecting…</string>
 </resources>

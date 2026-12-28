@@ -198,6 +198,9 @@ Continuam na lista, mantendo o número original:
 
 Limites dos recursos concluídos depois da 0.8.0:
 
+- **Reconexão:** se a rede cair, quem vê tenta voltar por 20 segundos e quem é visto mantém a captura por 30, sem mandar
+  imagem a ninguém. Só o mesmo aparelho pareado retoma. Vale para a tela inteira, com esta versão nos dois lados; som, câmera,
+  um app só e convidado encerram como antes, e legendas e interfone precisam ser ligados de novo.
 - **4 (grupos):** o perfil do grupo define qualidade, quadros, som, economia e tela apagada ao abrir a sessão, e dá para
   trocar durante ela. O outro lado ainda limita ao que o codificador dele aguenta.
 - **7 (cinema):** esconde os botões; um toque mostra os controles de vídeo, brilho e volume. Apps com proteção de cópia

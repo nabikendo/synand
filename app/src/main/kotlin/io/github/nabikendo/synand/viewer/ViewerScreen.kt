@@ -229,15 +229,22 @@ private fun Mirror(
             tools.clip = false
             RecordingService.stop()
         }
+        LaunchedEffect(state.reconnecting) {
+            if (state.reconnecting) {
+                tools.captions = false
+                tools.talking = false
+            }
+        }
         FaceControl(state, model, tools)
         if (tools.captions && state.caption.isNotBlank()) {
             CaptionsBar(state.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = if (inPip) 4.dp else 96.dp))
         }
+        if (state.reconnecting) ReconnectingChip()
         if (!inPip && tools.cinema) {
             CinemaOverlay(state, model, tools)
         } else if (!inPip) {
             StatusChip(state)
-            if (!state.controlEnabled && !state.guest && !state.mode.pictureOnly) ControlOffNotice(state.peerName)
+            if (!state.controlEnabled && !state.reconnecting && !state.guest && !state.mode.pictureOnly) ControlOffNotice(state.peerName)
             if (state.guest) GuestNotice()
             if (state.mode.pictureOnly) {
                 PictureControls(state, model, tools)
@@ -266,6 +273,14 @@ private fun FaceControl(state: ViewerState, model: ViewerModel, tools: SessionTo
         }
         if (!on) tools.face = false
         onDispose { voice.setFaceControl(false) }
+    }
+}
+
+/** A imagem parou porque a conexão caiu: sem isto, pareceria que o outro aparelho travou. */
+@Composable
+private fun BoxScope.ReconnectingChip() {
+    Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = Color.Black.copy(alpha = 0.7f), contentColor = Color.White) {
+        Text(stringResource(R.string.reconnecting), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
 

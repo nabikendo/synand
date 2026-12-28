@@ -48,7 +48,8 @@ Princípio: cada rodada abaixo é polimento e continuidade, separada da lista de
 
 - **Rodada 1:** feita, menos a codificação por região (126), que o Android não deixa o app controlar bem. O toque aparece na hora aqui
   enquanto o comando viaja. A meta de 80 ms só pode ser conferida em aparelhos reais.
-- **Rodada 2:** feita. Encostar dois celulares pareia de verdade, com as telas de código abertas.
+- **Rodada 2:** feita. Encostar dois celulares pareia de verdade, com as telas de código abertas. Numa queda curta, a
+  sessão de tela inteira volta sozinha, sem nova pergunta, quando os dois lados têm esta versão.
 - **Rodada 3:** feita dentro do que o Android permite: a sessão muda de aparelho, mas não a janela de outro app, e atualizar sempre
   pede um toque.
 - **Rodada 4:** feita. A piscada (148) não é detectada; os outros gestos do rosto, sim.

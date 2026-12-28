@@ -1271,4 +1271,5 @@
     <string name="speed_bulk">Recebi %1$s KiB em %2$s ms (%3$s Mb/s).</string>
     <string name="nfc_card">Parear encostando</string>
     <string name="nfc_hint">Com a NFC ligada nos dois, também dá para encostar as costas de um no outro: um em Mostrar código, o outro em Ler código.</string>
+    <string name="reconnecting">Reconectando…</string>
 </resources>

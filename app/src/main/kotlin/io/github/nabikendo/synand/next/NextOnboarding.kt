@@ -74,7 +74,7 @@ fun NextOnboarding(onShowCode: () -> Unit, onScan: () -> Unit, onDone: () -> Uni
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
                     Box(Modifier.fillMaxWidth().height(220.dp), Alignment.Center) {
-                        DeviceBackdrop(lit = true) {
+                        DeviceBackdrop(lit = true, whole = true) {
                             when (current) {
                                 0 -> Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(20.dp), Alignment.Bottom) {
                                     DevicePicture(DeviceKind.PHONE, true, Modifier.height(130.dp))
@@ -93,7 +93,7 @@ fun NextOnboarding(onShowCode: () -> Unit, onScan: () -> Unit, onDone: () -> Uni
                             1 -> tr(R.string.fica_tudo_em_casa)
                             else -> tr(R.string.junte_o_primeiro_par)
                         },
-                        Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
+                        Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge,
                     )
                     Text(
                         when (current) {

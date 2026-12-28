@@ -500,6 +500,7 @@ data class NextGroupDevice(
     val kindLabel: String,
     val online: Boolean,
     val groupId: String?,
+    val icon: Int = R.drawable.ic_phone,
 )
 
 /**
@@ -680,7 +681,7 @@ private fun GroupDeviceRow(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
-                Icon(painterResource(R.drawable.ic_phone), null, Modifier.padding(10.dp).size(22.dp))
+                Icon(painterResource(device.icon), null, Modifier.padding(10.dp).size(22.dp))
             }
             Box(
                 Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape)

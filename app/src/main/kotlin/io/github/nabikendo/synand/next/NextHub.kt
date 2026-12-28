@@ -131,7 +131,7 @@ fun NextHubScreen(onBack: () -> Unit) {
             var profiles by remember { mutableStateOf(loadGroupProfiles(context)) }
             GroupsScreen(
                 groups,
-                peers.map { NextGroupDevice(it.fingerprint, it.displayName, kindName(it), it.fingerprint in latency, assign[it.fingerprint]) },
+                peers.map { NextGroupDevice(it.fingerprint, it.displayName, kindName(it), it.fingerprint in latency, assign[it.fingerprint], kindIcon(it)) },
                 onAssign = { device, group ->
                     assign = if (group == null) assign - device else assign + (device to group)
                     saveAssign(context, assign)
@@ -705,6 +705,12 @@ private fun kindName(peer: Peer) = when (peer.kind) {
     synand.core.DeviceKind.TV -> "TV"
     synand.core.DeviceKind.TABLET -> tr(R.string.tablet)
     else -> tr(R.string.celular)
+}
+
+private fun kindIcon(peer: Peer) = when (peer.kind) {
+    synand.core.DeviceKind.TV -> R.drawable.ic_tv
+    synand.core.DeviceKind.TABLET -> R.drawable.ic_tablet
+    else -> R.drawable.ic_phone
 }
 
 private fun diagnosticChecks(context: Context, peers: List<Peer>, latency: Map<String, Long>): List<NextDiagnosticCheck> {

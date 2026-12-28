@@ -53,10 +53,14 @@ data class Endpoint(val host: String, val port: Int) {
 }
 
 /** Por onde a conexão passa. */
-enum class Route { WIFI, DIRECT, CABLE }
+enum class Route { WIFI, DIRECT, CABLE, BLUETOOTH }
 
-/** O cabo chega por uma porta local, e o Android usa sempre a mesma faixa de endereços no Wi-Fi Direct. */
+/** Endereço local só do túnel por Bluetooth, para ele não se confundir com o cabo. */
+const val BLUETOOTH_HOST = "127.0.0.2"
+
+/** O cabo e o Bluetooth chegam por uma porta local, e o Android usa sempre a mesma faixa de endereços no Wi-Fi Direct. */
 fun routeOf(host: String): Route = when {
+    host == BLUETOOTH_HOST -> Route.BLUETOOTH
     host.startsWith("127.") -> Route.CABLE
     host.startsWith("192.168.49.") -> Route.DIRECT
     else -> Route.WIFI

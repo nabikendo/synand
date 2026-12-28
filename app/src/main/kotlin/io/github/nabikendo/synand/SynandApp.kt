@@ -6,6 +6,8 @@ import android.provider.Settings
 import android.os.Build
 import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.host.Notifications
+import io.github.nabikendo.synand.host.WebController
+import io.github.nabikendo.synand.net.BluetoothBridge
 import io.github.nabikendo.synand.net.Cable
 import io.github.nabikendo.synand.net.DirectLink
 import io.github.nabikendo.synand.net.Discovery
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import synand.core.Caps
 import synand.core.EndReason
 import synand.core.Endpoint
 import synand.core.GuestTokens
@@ -51,6 +54,8 @@ class SynandApp : Application() {
         graph.server.start()
         graph.discovery.announce(graph.server.port, graph.identity.fingerprint)
         graph.cable.refresh()
+        graph.bluetooth.refresh()
+        graph.look.refresh()
         MainScope().launch {
             graph.peers.all.collect {
                 publishShortcuts(this@SynandApp, it)
@@ -89,6 +94,13 @@ class Graph(private val app: Application) {
 
     val cable = Cable(app, { Discovery.serviceName(identity.fingerprint) }) { server.port }
     val direct = DirectLink(app)
+
+    /** Só para comandos: vídeo e arquivos não cabem nele. */
+    val bluetooth = BluetoothBridge(app, preferences.bluetooth, { Discovery.serviceName(identity.fingerprint) }) { server.port }
+    val web = WebController(app)
+    val focus = FocusLink(app, preferences, ::tellFocus)
+    val look = LookController(app, preferences) { inbox.events.tryEmit(it) }
+    private val scope = MainScope()
     val home = HomeNetwork(app)
 
     private val viewers = mutableSetOf<Any>()
@@ -239,6 +251,8 @@ class Graph(private val app: Application) {
         host.stop()
         sessions.forEach(Link::close)
         cable.disconnect()
+        bluetooth.release()
+        bluetooth.forget()
         direct.changeNetwork()
         pairingTokens.revoke()
         guestTokens.revoke()
@@ -286,21 +300,50 @@ class Graph(private val app: Application) {
     }
 
     /** Faz o outro aparelho tocar. Devolve false se ele não respondeu. */
-    suspend fun ring(peer: Peer): Boolean {
-        val endpoints = endpointsOf(peer)
-        return try {
-            val link = withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
-            link.start(object : Link.Listener {
-                override fun onMessage(message: Message) = Unit
-                override fun onClosed() = Unit
-            })
-            link.send(Message.Ring)
-            // Fecha sozinha depois que o pedido sair.
-            link.end(EndReason.FINISHED)
-            true
+    suspend fun ring(peer: Peer): Boolean = tell(peer, Message.Ring)
+
+    /** Manda [message] numa conexão curta. Sem rede, o que for pequeno ainda tenta o Bluetooth. */
+    private suspend fun tell(peer: Peer, message: Message): Boolean {
+        val link = try {
+            connect(endpointsOf(peer), peer)
         } catch (_: Exception) {
-            false
+            val nearby = if (message is Message.Look) null else bluetooth.open(peer.fingerprint)
+            nearby?.let { runCatching { connect(listOf(it), peer) }.getOrNull() } ?: return false
         }
+        val closed = CompletableDeferred<Unit>()
+        link.start(object : Link.Listener {
+            override fun onMessage(message: Message) = Unit
+            override fun onClosed() {
+                closed.complete(Unit)
+            }
+        })
+        link.send(message)
+        // Fecha sozinha depois que o pedido sair.
+        link.end(EndReason.FINISHED)
+        if (routeOf(link.peer.host) == Route.BLUETOOTH) {
+            withTimeoutOrNull(10_000) { closed.await() }
+            releaseBluetooth()
+        }
+        return true
+    }
+
+    private suspend fun connect(endpoints: List<Endpoint>, peer: Peer) =
+        withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
+
+    /** Desliga o rádio, a não ser que uma sessão esteja passando por ele. */
+    fun releaseBluetooth() {
+        if (sessions.none { !it.isClosed && routeOf(it.peer.host) == Route.BLUETOOTH }) bluetooth.release()
+    }
+
+    /** O Não Perturbe mudou aqui: os outros aparelhos acompanham, se quiserem. */
+    private fun tellFocus(on: Boolean) = peers.all.value.filter { it.has(Caps.FOCUS) }.forEach { peer ->
+        scope.launch { tell(peer, Message.Focus(on)) }
+    }
+
+    /** Manda o papel de parede daqui. Devolve quantos aparelhos receberam. */
+    suspend fun sendLook(): Int {
+        val message = look.message() ?: return 0
+        return peers.all.value.filter { it.has(Caps.LOOK) }.count { tell(it, message) }
     }
 
     private fun openServer(): LinkServer {

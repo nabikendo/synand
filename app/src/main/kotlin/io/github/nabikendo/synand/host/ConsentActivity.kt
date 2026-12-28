@@ -1,6 +1,5 @@
 package io.github.nabikendo.synand.host
 
-import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,24 +21,14 @@ class ConsentActivity : ComponentActivity() {
             finishAndRemoveTask()
         }
         if (savedInstanceState != null) return
-        setShowWhenLocked(true)
-        setTurnScreenOn(true)
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        if (!keyguard.isKeyguardLocked) {
-            ask()
-            return
-        }
-        // Com a tela bloqueada o Android não deixa capturar, então pede o desbloqueio antes.
-        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() = ask()
-            override fun onDismissCancelled() = answer(RESULT_CANCELED, null)
-            override fun onDismissError() = answer(RESULT_CANCELED, null)
-        })
+        // Com a tela bloqueada o Android não deixa capturar.
+        whenUnlocked(onDenied = { answer(RESULT_CANCELED, null) }, onUnlocked = ::ask)
     }
 
     private fun ask() {
-        // Tela inteira: compartilhar um app só deslocaria os toques.
-        question.launch(wholeScreenRequest(this))
+        // Tela inteira, a não ser que o outro aparelho só vá ver: compartilhar um app deslocaria os toques.
+        val asked = graph.host.state.value as? HostController.State.AwaitingConsent
+        question.launch(if (asked?.kind == HostController.Kind.ONE_APP) oneAppRequest(this) else wholeScreenRequest(this))
     }
 
     private fun answer(resultCode: Int, data: Intent?) {

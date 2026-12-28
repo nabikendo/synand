@@ -37,10 +37,11 @@
 7. **Perfil e novidades** (0.6.0): perfil do aparelho com nome próprio e tempo em sessão, novidades antes de baixar, números grandes,
    botões que reagem ao toque e itens agrupados.
 8. **Vidro e navegação** (0.6.1): Vidro com fundo liso, abas com botão + e layout próprio para tablet.
+9. **Além do espelho** (0.7.0): câmera, só um app, só comandos com Bluetooth de reserva, navegador, imprimir e escanear, Não Perturbe igual
+   em todos, papel de parede por horário e protetor de tela.
 
 Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
 
-- **0.7.0**, além do espelho: 1, 26 (só dentro do Synand), 30, 35, 37, 39, 40, 41.
 - **Sem data:** 25, mostrando só conteúdo do Synand. Estender a tela com outros apps exigiria depuração.
 
 ## Como funciona
@@ -78,6 +79,16 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
   protegeria se a antiga tivesse vazado.
 - **Nome e tempo em sessão:** o nome escolhido no perfil vai na apresentação do protocolo; sem escolha, vale o do Android. O tempo
   soma sessões vistas e mostradas, sem contar em dobro as simultâneas. Fica só no aparelho e some com o registro de acessos.
+- **Câmera e só comandos:** sessões sem captura de tela. Como o Android não pergunta nada nesses casos, o próprio Synand pergunta a cada
+  sessão. Convidados são recusados.
+- **Só um app:** a escolha é da janela do próprio Android. A sessão não aceita toques: a posição na imagem do app não é a da tela.
+- **Bluetooth:** último recurso, e só para comandos. Por ele passa o mesmo túnel do cabo, com o mesmo TLS dentro. Pedir a tela por
+  Bluetooth é recusado.
+- **Navegador:** servidor HTTP próprio, ligado só enquanto a pessoa mostra a tela. Pede um código novo a cada vez, trava depois de erros
+  seguidos, aceita só endereços da rede local e confere origem e destino do pedido. A imagem vai em JPEG. É a única parte do Synand sem
+  criptografia, porque o navegador não confiaria no certificado; a tela avisa isso.
+- **Imprimir e escanear:** usam o envio de arquivos de sempre, com confirmação no destino. A impressão abre a janela do Android.
+- **Não Perturbe e papel de parede:** cada aparelho escolhe receber. Uma mudança recebida não é reenviada, para não ficar em círculo.
 - **TV sem Android:** descoberta SSDP/UPnP (o nome vem de um pedido HTTP feito só à própria TV) e Wake-on-LAN quando há MAC conhecido ou informado. Sem controle nem espelho:
   essas TVs não executam o app.
 
@@ -132,5 +143,10 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
 - Bloquear o aparelho espelhado encerra a captura.
 - Um toque de verdade na tela espelhada interrompe o gesto feito à distância.
 - O cabo depende de o aparelho aceitar o modo acessório e de um cabo de dados. Alguns fabricantes desligam esse modo.
+- Escolher só um app na captura existe a partir do Android 14.
+- A câmera remota não aparece como webcam em outros apps, e o Android a desliga se outro app a tomar.
+- O app não consegue ler o papel de parede atual nem trocar o tema do Android; o tema por horário vale só no Synand.
+- O protetor de tela é ligado pela pessoa nas configurações do Android, e nem todo celular oferece essa opção.
+  No escuro, versões novas do Android podem trocá-lo pelo relógio de pouca luz do próprio sistema.
 - Aproximar para conectar (NFC) não existe: o Android retirou o Beam, e muitos tablets nem têm NFC.
 - O app usa API alvo 36. Ao passar para a 37, será preciso pedir a permissão `ACCESS_LOCAL_NETWORK`.

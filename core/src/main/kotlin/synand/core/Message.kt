@@ -16,7 +16,8 @@ sealed interface Message {
     data class Denied(val reason: DenyReason) : Message
 
     /** Quem vai assistir pede a tela, informando o tamanho útil da própria tela. */
-    data class StartMirror(val maxLong: Int, val maxShort: Int) : Message
+    /** [singleApp]: quem é visto escolhe um app só. Os toques não valem, porque cairiam no lugar errado. */
+    data class StartMirror(val maxLong: Int, val maxShort: Int, val singleApp: Boolean = false) : Message
     data class HostState(val awaitingConsent: Boolean, val controlEnabled: Boolean) : Message
     class VideoConfig(val width: Int, val height: Int, val sps: ByteArray, val pps: ByteArray) : Message
     class VideoFrame(val ptsUs: Long, val key: Boolean, val data: ByteArray) : Message
@@ -52,7 +53,8 @@ sealed interface Message {
     data class TextInput(val action: TextAction, val text: String) : Message
     data class Clipboard(val text: String) : Message
     data object ClipboardRequest : Message
-    data class FileOffer(val id: Long, val name: String, val size: Long, val mime: String) : Message
+    /** [print]: quem recebe abre a impressão do Android com o arquivo. */
+    data class FileOffer(val id: Long, val name: String, val size: Long, val mime: String, val print: Boolean = false) : Message
     class FileChunk(val id: Long, val offset: Long, val data: ByteArray) : Message
     data class FileAck(val id: Long, val nextOffset: Long) : Message
     data class FileResult(val id: Long, val state: FileState, val message: String) : Message
@@ -125,6 +127,20 @@ sealed interface Message {
     data class HandOver(val fingerprint: String) : Message
     data class HandOverReply(val ready: Boolean) : Message
 
+    // Daqui para baixo, 0.7.0.
+    /** Pede a câmera em vez da tela. Quem está com o outro aparelho confirma. */
+    data class StartCamera(val front: Boolean) : Message
+    data class CameraControl(val action: CameraAction) : Message
+
+    /** Controlar sem imagem, para quando a conexão não aguenta vídeo. Também pede confirmação. */
+    data object StartRemote : Message
+
+    /** O Não Perturbe foi ligado ou desligado no outro aparelho. */
+    data class Focus(val on: Boolean) : Message
+
+    /** Papéis de parede do dia e da noite, em JPEG, e quando cada um começa. */
+    class Look(val schedule: LookSchedule, val day: ByteArray, val night: ByteArray) : Message
+
     /** Tipo que esta versão não conhece; é ignorado para permitir versões diferentes nos dois aparelhos. */
     data class Unknown(val type: Int) : Message
 }
@@ -150,8 +166,16 @@ object Caps {
     const val SPEAKER = 16_384
     const val INVITE = 32_768
     const val HANDOVER = 65_536
+    const val SINGLE_APP = 131_072
+    const val CAMERA = 262_144
+    const val REMOTE_ONLY = 524_288
+    const val PRINT = 1_048_576
+    const val SCAN = 2_097_152
+    const val FOCUS = 4_194_304
+    const val LOOK = 8_388_608
     const val ALL = STATUS or AUDIO or FILES or CLIPBOARD or KEYBOARD or POINTER or GUEST or TV_REMOTE or INVERT or
-        QUICK or MEDIA or NOTIFICATIONS or CURSOR or HELP or SPEAKER or INVITE or HANDOVER
+        QUICK or MEDIA or NOTIFICATIONS or CURSOR or HELP or SPEAKER or INVITE or HANDOVER or
+        SINGLE_APP or CAMERA or REMOTE_ONLY or PRINT or SCAN or FOCUS or LOOK
 }
 
 const val FULL_PRESSURE = 255
@@ -181,7 +205,10 @@ enum class OrientationMode { FREE, PORTRAIT, LANDSCAPE }
 enum class TvKey { UP, DOWN, LEFT, RIGHT, OK, VOLUME_UP, VOLUME_DOWN, MUTE, PLAY_PAUSE, MENU }
 
 enum class MediaAction { PLAY_PAUSE, PREVIOUS, NEXT, REWIND, FORWARD, SEEK, EXTRA }
-enum class InviteMode { WATCH, LISTEN, CONTINUE }
+enum class CameraAction { SWITCH, TORCH_ON, TORCH_OFF }
+
+/** SCAN abre no outro aparelho a tela de digitalizar, e as páginas voltam como arquivo. */
+enum class InviteMode { WATCH, LISTEN, CONTINUE, SCAN }
 enum class InviteAnswer { OPENED, NEEDS_TAP, BUSY, UNKNOWN_DEVICE }
 enum class NotificationSharing { ON, OFF_THERE, NEEDS_PERMISSION }
 
@@ -189,6 +216,9 @@ enum class NotificationSharing { ON, OFF_THERE, NEEDS_PERMISSION }
 object Wire {
     const val MAX_HANDSHAKE_BYTES = 4 * 1024
     const val MAX_MESSAGE_BYTES = 8 * 1024 * 1024
+
+    /** Cada papel de parede; os dois cabem com folga numa mensagem. */
+    const val MAX_LOOK_BYTES = 3 * 1024 * 1024
 
     fun encode(message: Message): ByteArray {
         val body = ByteArrayOutputStream()
@@ -208,6 +238,7 @@ object Wire {
         is Message.VideoFrame -> message.data.size + 14
         is Message.AudioFrame -> message.data.size + 13
         is Message.FileChunk -> message.data.size + 21
+        is Message.Look -> message.day.size + message.night.size + 13
         else -> 64
     }
 
@@ -237,7 +268,12 @@ object Wire {
             2
         }
         is Message.Denied -> { out.writeByte(message.reason.ordinal); 3 }
-        is Message.StartMirror -> { out.writeShort(message.maxLong); out.writeShort(message.maxShort); 4 }
+        is Message.StartMirror -> {
+            out.writeShort(message.maxLong)
+            out.writeShort(message.maxShort)
+            out.writeBoolean(message.singleApp)
+            4
+        }
         is Message.HostState -> {
             out.writeBoolean(message.awaitingConsent)
             out.writeBoolean(message.controlEnabled)
@@ -290,7 +326,7 @@ object Wire {
         is Message.ClipboardRequest -> 21
         is Message.FileOffer -> {
             out.writeLong(message.id); out.writeUTF(message.name.take(180)); out.writeLong(message.size)
-            out.writeUTF(message.mime.take(80)); 22
+            out.writeUTF(message.mime.take(80)); out.writeBoolean(message.print); 22
         }
         is Message.FileChunk -> { out.writeLong(message.id); out.writeLong(message.offset); out.write(message.data); 23 }
         is Message.FileAck -> { out.writeLong(message.id); out.writeLong(message.nextOffset); 24 }
@@ -355,6 +391,19 @@ object Wire {
         is Message.InviteReply -> { out.writeByte(message.answer.ordinal); 57 }
         is Message.HandOver -> { out.writeUTF(message.fingerprint.take(80)); 58 }
         is Message.HandOverReply -> { out.writeBoolean(message.ready); 59 }
+        is Message.StartCamera -> { out.writeBoolean(message.front); 60 }
+        is Message.CameraControl -> { out.writeByte(message.action.ordinal); 61 }
+        is Message.StartRemote -> 62
+        is Message.Focus -> { out.writeBoolean(message.on); 63 }
+        is Message.Look -> {
+            require(message.day.size <= MAX_LOOK_BYTES && message.night.size <= MAX_LOOK_BYTES) { "Imagem grande demais" }
+            out.writeShort(message.schedule.dayStart)
+            out.writeShort(message.schedule.nightStart)
+            out.writeInt(message.day.size)
+            out.write(message.day)
+            out.write(message.night)
+            64
+        }
         is Message.Unknown -> throw IllegalArgumentException("Não se envia mensagem desconhecida")
     }
 
@@ -373,7 +422,7 @@ object Wire {
             Message.Welcome(input.readDeviceTail(name, tablet))
         }
         3 -> Message.Denied(input.readEnum())
-        4 -> Message.StartMirror(input.readUnsignedShort(), input.readUnsignedShort())
+        4 -> Message.StartMirror(input.readUnsignedShort(), input.readUnsignedShort(), input.available() > 0 && input.readBoolean())
         5 -> Message.HostState(input.readBoolean(), input.readBoolean())
         6 -> Message.VideoConfig(
             input.readUnsignedShort(),
@@ -410,7 +459,7 @@ object Wire {
         19 -> Message.TextInput(input.readEnum(), input.readUTF())
         20 -> Message.Clipboard(input.readUTF())
         21 -> Message.ClipboardRequest
-        22 -> Message.FileOffer(input.readLong(), safeFileName(input.readUTF()), input.readLong(), input.readUTF())
+        22 -> Message.FileOffer(input.readLong(), safeFileName(input.readUTF()), input.readLong(), input.readUTF(), input.available() > 0 && input.readBoolean())
         23 -> {
             if (size < 16) throw IOException("Pedaço de arquivo incompleto")
             Message.FileChunk(input.readLong(), input.readLong(), ByteArray(size - 16).also { input.readFully(it) })
@@ -466,6 +515,17 @@ object Wire {
         57 -> Message.InviteReply(input.readEnum())
         58 -> Message.HandOver(input.readUTF())
         59 -> Message.HandOverReply(input.readBoolean())
+        60 -> Message.StartCamera(input.readBoolean())
+        61 -> Message.CameraControl(input.readEnum())
+        62 -> Message.StartRemote
+        63 -> Message.Focus(input.readBoolean())
+        64 -> {
+            val schedule = LookSchedule.of(input.readUnsignedShort(), input.readUnsignedShort()) ?: throw IOException("Horário inválido")
+            val daySize = input.readInt()
+            val nightSize = size - 8L - daySize
+            if (daySize !in 1..MAX_LOOK_BYTES || nightSize !in 1..MAX_LOOK_BYTES) throw IOException("Imagem de tamanho inválido")
+            Message.Look(schedule, ByteArray(daySize).also(input::readFully), ByteArray(nightSize.toInt()).also(input::readFully))
+        }
         else -> Message.Unknown(type)
     }
 

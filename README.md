@@ -65,6 +65,25 @@ em 15 minutos, sem parear), trava do app com digital (vale também para o widget
 - **Economia de bateria:** com 20% ou menos em um dos dois, a imagem fica menor e com menos quadros. Dá para deixar sempre ou nunca.
 - **Na sua rede:** a tela inicial lista roteador, impressora e outros itens que a rede anuncia, com atalho para a página deles.
 
+### Além do espelho
+
+No menu do cartão, **Câmera, papel e mais** mostra o que o outro aparelho oferece. Os dois precisam da 0.7.0, e convidados não usam nada disto.
+
+- **Câmera:** veja a câmera do outro aparelho, troque de lente, ligue a lanterna, tire foto e grave. Quem está com ele confirma cada vez.
+- **Só um app:** a pessoa escolhe qual app mostrar, no lugar da tela inteira. É só para ver.
+- **Só comandos:** botões, setas, volume e texto, sem imagem. Com **Comandos por Bluetooth** ligado nos dois (Configurações) e os
+  aparelhos pareados também no Bluetooth do Android, funciona sem Wi-Fi.
+- **Escanear:** a câmera do outro aparelho fotografa as páginas e devolve um PDF.
+- **Imprimir:** mande um PDF ou uma imagem para sair na impressora que o outro aparelho alcança.
+
+Em **Configurações**:
+
+- **Ver pelo navegador:** mostra esta tela num computador da mesma rede, com um código de seis números. Essa página **não é
+  criptografada**: use só em redes de confiança. Controlar pelo navegador é uma opção à parte, desligada por padrão.
+- **Não Perturbe igual em todos:** ligar ou desligar num aparelho vale nos outros pareados que também usam a opção.
+- **Papel de parede por horário:** uma imagem para o dia e outra para a noite, que podem ser enviadas aos outros aparelhos.
+- **Protetor de tela:** relógio, data e os aparelhos online com a bateria.
+
 ### TVs
 
 - **Android TV / Google TV:** instale o Synand na TV e pareie como qualquer aparelho. No celular aparece o modo **Controle
@@ -85,6 +104,10 @@ em 15 minutos, sem parear), trava do app com digital (vale também para o widget
   TVs. Nenhum dado sai do aparelho.
 - **Aparelhos por perto** (`NEARBY_WIFI_DEVICES`, `CHANGE_WIFI_STATE`): só para conectar sem roteador, e só pedida nessa hora. Não é
   usada para saber onde você está.
+- **Câmera** (`CAMERA`, `FOREGROUND_SERVICE_CAMERA`): ler o QR Code, escanear e mostrar a câmera a um aparelho pareado, depois do seu
+  sim. O Android mostra o indicador de câmera enquanto isso.
+- **Bluetooth** (`BLUETOOTH_CONNECT`), **Não Perturbe** (`ACCESS_NOTIFICATION_POLICY`) e **papel de parede** (`SET_WALLPAPER`): só para
+  os recursos com esses nomes, desligados por padrão.
 - **Reprodução em segundo plano** (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`): o som do outro aparelho continuar com a tela apagada.
 - Copiar e colar entre aparelhos é **opt-in** em Configurações e só acontece quando você toca no botão. Arquivos pedem
   confirmação no destino e são salvos em `Downloads/Synand`; capturas em `Pictures/Synand` e gravações em `Movies/Synand`,
@@ -118,7 +141,7 @@ atualiza, depois de conferir a assinatura. Na primeira vez, o Android pede para 
 ./gradlew :core:test :app:assembleDebug
 ```
 
-O CI também roda os testes de `app/src/androidTest` em emuladores com Android 13 e Android 17. Cabo USB, Wi-Fi Direct e
+O CI também roda os testes de `app/src/androidTest` em emuladores com Android 13 e Android 17. Cabo USB, Wi-Fi Direct, Bluetooth e
 captura de som só dá para testar em aparelhos reais.
 
 ### Publicar uma versão
@@ -138,8 +161,6 @@ Para gerar o APK assinado fora do GitHub, informe `SYNAND_KEYSTORE` (caminho do 
 ## Ideias para o futuro
 
 Sugestões levantadas para próximas versões, ainda não implementadas e sem prazo prometido — a lista serve para escolher o que fazer depois, pelo número. Quando uma ideia é feita, ela sai da lista; os números das restantes são mantidos, sem renumerar.
-
-**1.** Espelhar só um app, em vez da tela inteira
 
 **4.** Perfis por aparelho e grupos (Casa/Trabalho)
 
@@ -165,29 +186,15 @@ Sugestões levantadas para próximas versões, ainda não implementadas e sem pr
 
 **25.** Tablet como segunda tela (estender, não espelhar)
 
-**26.** Câmera do outro aparelho como webcam
-
 **28.** Modo criança/quiosque com tempo limite e apps permitidos
 
 **29.** Controle por voz e acessibilidade (lupa, alto contraste)
-
-**30.** Plano B por Bluetooth quando o Wi-Fi cai
 
 **33.** Vários espectadores/controladores na mesma sessão
 
 **34.** Botão “pedir ajuda”: o outro aparelho te chama com notificação
 
-**35.** Ver e controlar pelo navegador do PC, na rede local
-
-**37.** Imprimir e escanear usando o outro aparelho
-
 **38.** Legendas e tradução ao vivo do áudio remoto
-
-**39.** Sincronizar Não Perturbe/foco entre os aparelhos
-
-**40.** Papel de parede e tema sincronizados, mudando por horário
-
-**41.** Protetor de tela do tablet com relógio e status da casa
 
 **42.** Agendar tarefas remotas (abrir app, atualizar de madrugada)
 

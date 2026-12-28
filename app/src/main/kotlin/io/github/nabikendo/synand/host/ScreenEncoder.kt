@@ -4,10 +4,8 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
-import android.media.MediaCodecInfo.CodecCapabilities
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
-import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
@@ -19,7 +17,6 @@ import synand.core.BitrateController
 import synand.core.Message
 import synand.core.Size
 import synand.core.streamSize
-import java.nio.ByteBuffer
 
 /** Captura a tela e a transforma em vídeo H.264, refazendo o codificador quando o aparelho gira. */
 class ScreenEncoder(
@@ -74,7 +71,7 @@ class ScreenEncoder(
     fun onCongestion() {
         post {
             val current = encoder ?: return@post
-            current.bitrate.onCongestion(SystemClock.elapsedRealtime())?.let { setBitrate(current, it) }
+            current.bitrate.onCongestion(SystemClock.elapsedRealtime())?.let { current.codec.setBitrate(it) }
             current.codec.requestKeyFrame()
         }
     }
@@ -88,6 +85,15 @@ class ScreenEncoder(
 
     @Volatile
     private var qualityMaxFps = 0
+
+    /** Tamanho do app mostrado, quando não é a tela inteira. */
+    private var captured: Size? = null
+
+    /** O app mostrado mudou de tamanho: o vídeo acompanha, sem faixas em volta. */
+    fun onCapturedSize(size: Size) = post {
+        captured = size
+        matchScreen()
+    }
 
     /** Outro aparelho passou a assistir: refaz o vídeo no tamanho da tela dele, sem perder a captura. */
     fun retarget(next: Message.StartMirror) {
@@ -112,7 +118,7 @@ class ScreenEncoder(
         post {
             val current = encoder ?: return@post
             if (qualityCapKbps > 0) {
-                setBitrate(current, minOf(current.bitrate.current, qualityCapKbps * 1000))
+                current.codec.setBitrate(minOf(current.bitrate.current, qualityCapKbps * 1000))
             }
             if (sizeChanged) {
                 screen = null
@@ -157,7 +163,7 @@ class ScreenEncoder(
     }
 
     private fun matchScreen() {
-        val size = screenSize(context)
+        val size = captured ?: screenSize(context)
         if (size == screen) return
         screen = size
         val previous = encoder
@@ -192,17 +198,8 @@ class ScreenEncoder(
         val wanted = (size.width * size.height * fps / 10).coerceIn(4_000_000, 16_000_000)
         val capped = if (qualityCapKbps > 0) minOf(wanted, qualityCapKbps * 1000) else wanted
         val bitrate = BitrateController(capped, min = minOf(1_500_000, capped))
-        val format = MediaFormat.createVideoFormat(MIME, size.width, size.height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrate.current)
-            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
-            setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-            setInteger(MediaFormat.KEY_PRIORITY, 0)
-        }
-        val codec = MediaCodec.createEncoderByType(MIME)
+        val format = liveVideoFormat(size.width, size.height, bitrate.current, fps)
+        val codec = MediaCodec.createEncoderByType(VIDEO_MIME)
         return try {
             codec.setCallback(Callback(size), handler)
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -229,7 +226,7 @@ class ScreenEncoder(
                 send(Message.VideoFrame(info.presentationTimeUs, key, buffer.toBytes()))
             }
             codec.releaseOutputBuffer(index, false)
-            current.bitrate.onSteady(SystemClock.elapsedRealtime())?.let { setBitrate(current, it) }
+            current.bitrate.onSteady(SystemClock.elapsedRealtime())?.let { current.codec.setBitrate(it) }
         }
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
@@ -243,22 +240,13 @@ class ScreenEncoder(
         }
     }
 
-    private fun setBitrate(encoder: Encoder, value: Int) =
-        encoder.codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, value) })
-
-    private fun MediaCodec.requestKeyFrame() =
-        setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
-
     private fun Encoder.close() {
         codec.release()
         surface.release()
     }
 
-    private fun ByteBuffer.toBytes() = ByteArray(remaining()).also { get(it) }
-
     private companion object {
         const val TAG = "Synand"
         val RECHECKS_MS = longArrayOf(200, 600, 1_500, 4_000)
-        const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
     }
 }

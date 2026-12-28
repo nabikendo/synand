@@ -56,6 +56,25 @@ class TunnelTest {
         return Ends(a, b, names, closed)
     }
 
+    @Test
+    fun `cada ponta sabe se a conexao veio pelo cabo ou pelo bluetooth`() {
+        assertEquals(Route.BLUETOOTH, routeOf(BLUETOOTH_HOST))
+        assertEquals(Route.CABLE, routeOf("127.0.0.1"))
+        val server = ServerSocket(0).also { open += it }
+        val toB = Wire()
+        val toA = Wire()
+        val ready = CountDownLatch(2)
+        val bluetooth = InetAddress.getByName(BLUETOOTH_HOST)
+        val a = Tunnel(toA.input, toB.output, true, "celular", { 1 }, { ready.countDown() }, {}, bluetooth).also { open += it }
+        val b = Tunnel(toB.input, toA.output, false, "tablet", { server.localPort }, { ready.countDown() }, {}, bluetooth).also { open += it }
+        a.start()
+        b.start()
+        assertTrue(ready.await(5, TimeUnit.SECONDS))
+        java.net.Socket(bluetooth, a.port).use {
+            assertEquals(BLUETOOTH_HOST, server.accept().inetAddress.hostAddress)
+        }
+    }
+
     private fun echoServer(): ServerSocket = ServerSocket(0, 8, InetAddress.getLoopbackAddress()).also { server ->
         open += server
         thread(isDaemon = true) {

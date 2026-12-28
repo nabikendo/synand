@@ -34,7 +34,17 @@ fun appVersion(context: Context): String =
 
 fun selfInfo(context: Context, name: String): DeviceInfo {
     val kind = deviceKind(context)
-    return DeviceInfo(name, kind == DeviceKind.TABLET, kind, appVersion(context), Caps.ALL)
+    return DeviceInfo(name, kind == DeviceKind.TABLET, kind, appVersion(context), capabilities(context))
+}
+
+/** O que este aparelho consegue oferecer: há TVs sem câmera e Androids sem impressão. */
+private fun capabilities(context: Context): Int {
+    val features = context.packageManager
+    var missing = 0
+    if (Build.VERSION.SDK_INT < 34) missing = missing or Caps.SINGLE_APP
+    if (!features.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) missing = missing or Caps.CAMERA or Caps.SCAN
+    if (!features.hasSystemFeature(PackageManager.FEATURE_PRINTING)) missing = missing or Caps.PRINT
+    return Caps.ALL and missing.inv()
 }
 
 /** Como este aparelho está agora, para o cartão do outro lado. */

@@ -90,7 +90,7 @@
     <string name="qr_code">QR Code de pareamento</string>
     <string name="scan_code">Ler código</string>
     <string name="scan_help">Aponte para o código que está na tela do outro aparelho.</string>
-    <string name="camera_needed">A câmera é usada só para ler o código.</string>
+    <string name="camera_needed">Permita a câmera para ler o código.</string>
     <string name="pairing">Pareando…</string>
     <string name="paired_with">Pareado com %1$s</string>
     <string name="pair_self">Este código é deste mesmo aparelho. Leia o que está na tela do outro.</string>
@@ -472,4 +472,114 @@
     <string name="quality_good">Boa</string>
     <string name="quality_fair">Regular</string>
     <string name="quality_poor">Ruim</string>
+    <!-- 0.7.0: pedidos ao outro aparelho -->
+    <string name="wants_one_app">%1$s quer ver um app deste aparelho</string>
+    <string name="one_app_to">Mostrando um app em %1$s</string>
+    <string name="wants_sound">%1$s quer ouvir o som deste aparelho</string>
+    <string name="sound_to">Tocando o som deste aparelho em %1$s</string>
+    <string name="wants_camera">%1$s quer usar a câmera deste aparelho</string>
+    <string name="camera_to">Mostrando a câmera em %1$s</string>
+    <string name="wants_commands">%1$s quer mandar comandos</string>
+    <string name="commands_from">Recebendo comandos de %1$s</string>
+    <string name="camera_ask_help">O outro aparelho vê a câmera ao vivo e pode tirar foto e gravar. O som não é enviado. Um aviso fica aqui enquanto durar.</string>
+    <string name="commands_ask_help">O outro aparelho poderá usar botões, volume, mídia e texto, sem ver esta tela.</string>
+    <string name="offer_tap">Toque para responder</string>
+    <string name="invite_scan">%1$s quer escanear com a câmera daqui</string>
+    <string name="route_bluetooth">Por Bluetooth</string>
+
+    <string name="extras">Câmera, papel e mais</string>
+    <string name="extras_title">Usar %1$s para</string>
+    <string name="extras_none">O outro aparelho precisa da versão 0.7.0 do Synand.</string>
+    <string name="extra_camera">Ver a câmera dele</string>
+    <string name="extra_camera_help">Ao vivo, com foto e gravação. Só dentro do Synand.</string>
+    <string name="extra_one_app">Ver só um app</string>
+    <string name="extra_one_app_help">A pessoa escolhe o app na tela dele. É só para ver, sem tocar.</string>
+    <string name="extra_commands">Mandar só comandos</string>
+    <string name="extra_commands_help">Botões, volume, mídia e texto, sem imagem. Funciona também por Bluetooth.</string>
+    <string name="extra_scan">Escanear com ele</string>
+    <string name="extra_scan_help">Fotografe as folhas nele e receba um PDF aqui.</string>
+    <string name="extra_print">Imprimir por ele</string>
+    <string name="extra_print_help">Envie um PDF ou imagem para as impressoras que ele alcança.</string>
+    <string name="scan_opened">%1$s abriu a câmera. O PDF chega aqui quando terminar.</string>
+
+    <string name="camera_switch">Trocar de câmera</string>
+    <string name="camera_torch">Lanterna</string>
+    <string name="camera_photo">Tirar foto</string>
+    <string name="confirm_there">Apareceu uma pergunta na tela dele. Se não aparecer, toque na notificação do Synand em %1$s.</string>
+    <string name="commands_title">Comandos para %1$s</string>
+    <string name="commands_bluetooth">Continuar por Bluetooth, só com comandos</string>
+    <string name="commands_text">Texto para o outro aparelho</string>
+
+    <string name="scan_title">Escanear</string>
+    <string name="scan_for">O PDF vai para %1$s</string>
+    <string name="scan_help_pages">Encha o quadro com a folha, em lugar claro. Cada foto vira uma página.</string>
+    <string name="scan_camera_needed">Para fotografar as folhas, permita o uso da câmera.</string>
+    <string name="scan_take">Fotografar página</string>
+    <string name="scan_bw">Preto e branco, com mais contraste</string>
+    <string name="scan_send">Enviar PDF</string>
+    <string name="scan_page">Página %1$d</string>
+    <string name="scan_remove">Tirar a página %1$d</string>
+    <string name="scan_waiting">Aceite o arquivo em %1$s</string>
+    <string name="scan_sending">Enviando: %1$d%%</string>
+    <string name="scan_photo_failed">A foto não saiu. Tente de novo.</string>
+    <string name="scan_pdf_failed">Não deu para montar o PDF. Libere espaço no aparelho e tente de novo.</string>
+    <string name="print_incoming_title">%1$s quer imprimir por aqui</string>
+    <string name="print_incoming_body">%1$s (%2$s) vai para Downloads/Synand e abre na impressão do Android.</string>
+    <string name="print_failed">Não deu para preparar %1$s para imprimir.</string>
+
+    <!-- 0.7.0: configurações -->
+    <string name="more_section">Mais recursos</string>
+    <string name="bluetooth_setting">Comandos por Bluetooth</string>
+    <string name="bluetooth_setting_help">Para quando o Wi-Fi cair. Ligue nos dois aparelhos e pareie os dois também no Bluetooth do Android.</string>
+    <string name="focus_setting">Não Perturbe igual em todos</string>
+    <string name="focus_setting_help">Ligou em um, liga nos outros que estiverem ao alcance. Ligue a opção em cada aparelho.</string>
+    <string name="focus_needs_access">Falta liberar o Synand no acesso ao Não Perturbe do Android. Toque para abrir.</string>
+    <string name="web_title">Ver pelo navegador</string>
+    <string name="web_row_help">Mostra esta tela num computador da mesma rede</string>
+    <string name="look_title">Papel de parede por horário</string>
+    <string name="look_row_help">Uma imagem de dia e outra à noite, nos seus aparelhos</string>
+    <string name="dream_title">Protetor de tela</string>
+    <string name="dream_row_help">Relógio com os aparelhos online. Escolha o Synand na lista do Android.</string>
+    <string name="dream_missing">Este aparelho não tem a tela de protetor de tela.</string>
+    <string name="dream_label">Synand: relógio e casa</string>
+    <string name="dream_none">Nenhum aparelho pareado online</string>
+    <string name="dream_home">Na rede: %1$s</string>
+
+    <string name="web_help">Abra o endereço num navegador da mesma rede e digite o código. Não precisa instalar nada no computador.</string>
+    <string name="web_warning">Use só na rede de casa. A conexão com o navegador não é criptografada: numa rede pública, alguém poderia ver a tela.</string>
+    <string name="web_control">Deixar tocar e digitar</string>
+    <string name="web_control_help">Desligado, o navegador só vê a tela.</string>
+    <string name="web_control_needs">Para tocar, ligue também “Toques à distância” em Configurações.</string>
+    <string name="web_start">Mostrar esta tela</string>
+    <string name="web_address">Endereço</string>
+    <string name="web_code">Código</string>
+    <string name="web_no_network">Este aparelho está sem rede. Conecte ao Wi-Fi para o computador alcançá-lo.</string>
+    <string name="web_blocked">Muitos códigos errados. Encerre e comece de novo para gerar outro.</string>
+    <string name="web_waiting">Esperando o navegador entrar.</string>
+    <string name="web_viewing">Um navegador está vendo esta tela (%1$s).</string>
+    <string name="web_ongoing">Esta tela está aberta para o navegador</string>
+    <string name="web_failed">O acesso pelo navegador não abriu. Tente de novo.</string>
+    <string name="web_busy">Encerre a sessão em andamento antes de abrir para o navegador.</string>
+    <string name="web_viewer_name">Navegador</string>
+
+    <string name="look_help">Escolha as duas imagens. O Android não deixa o app ler o papel de parede atual: para voltar a ele, escolha de novo nas configurações do Android.</string>
+    <string name="look_day">Dia</string>
+    <string name="look_night">Noite</string>
+    <string name="look_choose">Escolher imagem</string>
+    <string name="look_from">A partir de %1$s</string>
+    <string name="look_on">Trocar no horário</string>
+    <string name="look_on_help">Muda a tela inicial e a de bloqueio. O Synand fica claro de dia e escuro à noite. A troca pode atrasar alguns minutos.</string>
+    <string name="look_sync">Receber dos outros aparelhos</string>
+    <string name="look_sync_help">Um aparelho pareado pode mandar o papel de parede e os horários dele para cá.</string>
+    <string name="look_send">Enviar para os outros aparelhos</string>
+    <string name="look_sending">Enviando…</string>
+    <plurals name="look_sent">
+        <item quantity="one">Enviado para %1$d aparelho. Ele só muda se estiver com “Receber dos outros aparelhos” ligado.</item>
+        <item quantity="many">Enviado para %1$d aparelhos. Eles só mudam se estiverem com “Receber dos outros aparelhos” ligado.</item>
+        <item quantity="other">Enviado para %1$d aparelhos. Eles só mudam se estiverem com “Receber dos outros aparelhos” ligado.</item>
+    </plurals>
+    <string name="look_sent_none">Nenhum aparelho recebeu. Eles precisam estar online e com o Synand 0.7.0.</string>
+    <string name="look_received">Papel de parede recebido de %1$s.</string>
+    <string name="look_bad_image">Não deu para ler essa imagem. Escolha outra.</string>
+    <string name="look_same_time">O dia e a noite precisam começar em horários diferentes.</string>
 </resources>

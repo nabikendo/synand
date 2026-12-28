@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
- * Leva conexões TCP por um cabo, que só oferece um canal de ida e um de volta. Cada aparelho abre uma porta
+ * Leva conexões TCP por um cabo ou por Bluetooth, que só oferecem um canal de ida e um de volta. Cada aparelho abre uma porta
  * local; o que conecta nela sai na porta [targetPort] do outro. O túnel não protege nada por conta própria:
  * quem passa por ele é a mesma conexão criptografada e autenticada do Wi-Fi.
  *
@@ -35,6 +35,8 @@ class Tunnel(
     private val targetPort: () -> Int,
     private val onReady: (peerName: String) -> Unit,
     private val onClosed: () -> Unit,
+    /** Endereço local das duas pontas. É por ele que a conexão sabe se veio pelo cabo ou pelo Bluetooth. */
+    private val loopback: InetAddress = InetAddress.getLoopbackAddress(),
 ) : Closeable {
     private val input = DataInputStream(input)
     private val closed = AtomicBoolean()
@@ -47,7 +49,7 @@ class Tunnel(
     /** Só a thread de leitura usa. */
     private var peerInstance: Long? = null
     private val streams = ConcurrentHashMap<Int, Stream>()
-    private val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(0, 8, loopback)
 
     /** Porta local que leva ao outro aparelho. */
     val port: Int get() = server.localPort
@@ -184,6 +186,7 @@ class Tunnel(
             thread(name = "synand-cabo-abrir", isDaemon = true) {
                 val local = Socket()
                 try {
+                    local.bind(InetSocketAddress(loopback, 0))
                     local.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), targetPort()), 3_000)
                     attach(local)
                 } catch (_: IOException) {

@@ -37,6 +37,17 @@
     <!-- Papel de parede do dia e da noite, que volta a valer depois de reiniciar. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Encostar um aparelho no outro para conectar (NFC), só quando a pessoa usa o recurso. -->
+    <uses-permission android:name="android.permission.NFC" />
+    <!-- Última localização do aparelho perdido: só com opt-in explícito no app. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Controle infravermelho universal, nos aparelhos que têm emissor. -->
+    <uses-permission android:name="android.permission.TRANSMIT_IR" />
+    <!-- Backup de fotos para a gaveta da casa, só com opt-in no app. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Pedir ajuda (34) e alarme remoto (54) aparecem em tela cheia quando o Android permite. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
@@ -46,6 +57,9 @@
     <!-- Também roda em Android TV/Google TV, sem exigir tela de toque nem Leanback. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.consumerir" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
 
     <!-- Lista de apps para abrir à distância: só os que aparecem na tela inicial. -->
     <queries>
@@ -272,5 +286,7 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/control_service" />
         </service>
+            <receiver android:name=".next.NextAlarmReceiver" android:exported="false" />
+            <receiver android:name=".next.NextTaskReceiver" android:exported="false" />
     </application>
 </manifest>

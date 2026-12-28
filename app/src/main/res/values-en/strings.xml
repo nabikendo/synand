@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English (56): main navigation and new-version strings; untranslated strings fall back to pt-BR. -->
+<resources>
+    <string name="next_title">Home and continuity</string>
+    <string name="next_row_help">Diagnostics, groups, automations, home drawer, NFC and more</string>
+    <string name="next_subtitle">New features between paired devices</string>
+    <string name="next_cinema">Cinema mode</string>
+    <string name="next_cinema_help">Clean full screen, controls hide by themselves</string>
+    <string name="next_captions">Captions and translation</string>
+    <string name="next_captions_help">Listens there, captions here; common phrases translated offline</string>
+    <string name="next_help_button">Ask for help</string>
+    <string name="next_copy_image">Copy screen image</string>
+    <string name="next_timer">End in 30 min</string>
+    <string name="next_intercom">Intercom</string>
+    <string name="next_intercom_help">Hold to talk on the other device; it must allow the intercom</string>
+    <string name="next_macro_record">Record macro</string>
+    <string name="next_macro_stop">Stop and save macro</string>
+    <string name="next_macro_replay">Replay macro</string>
+    <string name="next_clip">Short session clip</string>
+    <string name="next_reading">Reading mode</string>
+    <string name="next_reading_help">Inverts and enlarges the remote image for calm reading</string>
+</resources>

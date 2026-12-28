@@ -39,9 +39,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import kotlinx.coroutines.launch
 
 private enum class Screen(val tab: Tab? = null) {
-    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK
+    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,13 +66,33 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Segunda tela/quiosque precisam da Activity viva; tarefas e regras andam sozinhas.
+        graph.nextHost.attachActivity(this)
+        io.github.nabikendo.synand.next.NextScheduler.arm(this)
+        io.github.nabikendo.synand.next.NextScheduler.watchRules(this)
         graph.discovery.startSearch()
         graph.home.start()
         graph.cable.refresh()
         graph.updater.check()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // NFC (113): encostar numa tag/aparelho com o código pareia igual ao QR.
+        graph.nextNet.nfc.startReading(this, onCode = { code ->
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                pair(graph, code)
+            }
+        })
+    }
+
+    override fun onPause() {
+        graph.nextNet.nfc.stopReading(this)
+        super.onPause()
+    }
+
     override fun onStop() {
+        graph.nextHost.attachActivity(null)
         graph.discovery.stopSearch()
         graph.home.stop()
         super.onStop()
@@ -84,6 +105,15 @@ fun AppScreens() {
     val graph = LocalContext.current.graph
     val resources = LocalResources.current
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    val onboardingContext = LocalContext.current
+    var onboarding by rememberSaveable {
+        mutableStateOf(
+            // Em build de teste (debug) não bloqueia a tela inicial dos testes instrumentados.
+            onboardingContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0 &&
+                !io.github.nabikendo.synand.next.NextPrefs.getBoolean(onboardingContext, "onboarding_done", false),
+        )
+    }
+    if (onboarding) io.github.nabikendo.synand.next.NextOnboarding { onboarding = false }
     val snackbar = remember { SnackbarHostState() }
     // Cada tela aberta por cima volta para onde estava; as abas voltam para a primeira.
     var origin by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -94,7 +124,7 @@ fun AppScreens() {
     }
     val goBack = {
         screen = when {
-            screen == Screen.WEB || screen == Screen.LOOK -> Screen.SETTINGS
+            screen == Screen.WEB || screen == Screen.LOOK || screen == Screen.NEXT -> Screen.SETTINGS
             screen.tab == null -> origin
             else -> Screen.HOME
         }
@@ -163,10 +193,12 @@ fun AppScreens() {
                             Screen.NEWS -> NewsScreen { if (screen == Screen.NEWS) goBack() }
                             Screen.WEB -> WebScreen { screen = Screen.SETTINGS }
                             Screen.LOOK -> LookScreen { screen = Screen.SETTINGS }
+                            Screen.NEXT -> io.github.nabikendo.synand.next.NextHubScreen { screen = Screen.SETTINGS }
                             else -> SettingsScreen(
                                 onNews = { screen = Screen.NEWS },
                                 onWeb = { screen = Screen.WEB },
                                 onLook = { screen = Screen.LOOK },
+                                onNext = { screen = Screen.NEXT },
                                 onBack = goBack,
                             )
                         }

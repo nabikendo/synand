@@ -102,6 +102,25 @@ class Graph(private val app: Application) {
     val look = LookController(app, preferences) { inbox.events.tryEmit(it) }
     private val scope = MainScope()
     val home = HomeNetwork(app)
+    val nextHost = io.github.nabikendo.synand.next.NextHost(
+        app,
+        // O payload traz a senha do Wi-Fi: nunca vai para evento/toast/log.
+        // A exibição do QR em si fica para a frente da tela; aqui só o aviso.
+        onShowWifiQr = { _ -> inbox.events.tryEmit("QR do Wi-Fi pronto") },
+        onBarcode = { value, _ -> inbox.events.tryEmit("Código lido: $value") },
+        locationOptIn = { io.github.nabikendo.synand.next.NextPrefs.getBoolean(app, "location_opt_in", false) },
+    )
+    val nextNet = io.github.nabikendo.synand.next.NextNet(app) { text ->
+        // Clipboard automático (79): não há lista de destinos nas preferências, então
+        // vai a todos os pareados com Caps.NEXT — nunca a convidado (convidado nem
+        // entra em peers.all, e o filtro abaixo reforça). Opt-in dos dois lados:
+        // aqui só dispara com o interruptor local ligado (AutoClipboard), e quem
+        // recebe só cola se o opt-in dele também estiver ligado (onRemoteText).
+        peers.all.value.filter { it.has(Caps.NEXT) && !it.guest }.forEach { peer ->
+            scope.launch { tell(peer, Message.Feature("clip-text", 0, 0, text)) }
+        }
+    }
+    val nextVoice = io.github.nabikendo.synand.next.NextVoice(app)
 
     private val viewers = mutableSetOf<Any>()
     private val viewingState = MutableStateFlow(false)
@@ -301,6 +320,87 @@ class Graph(private val app: Application) {
 
     /** Faz o outro aparelho tocar. Devolve false se ele não respondeu. */
     suspend fun ring(peer: Peer): Boolean = tell(peer, Message.Ring)
+
+    /** Manda um recurso da versão nova; aparelho antigo nem recebe (não anuncia Caps.NEXT). */
+    suspend fun sendFeature(peer: Peer, feature: Message.Feature): Boolean =
+        peer.has(Caps.NEXT) && tell(peer, feature)
+
+    /**
+     * Manda um recurso e espera a resposta ("<kind>-result") numa conexão curta própria,
+     * para a tela mostrar o resultado de verdade (onde está, casa inteligente, VPN…).
+     * Devolve o texto da resposta, ou null se ninguém respondeu a tempo.
+     */
+    suspend fun askFeature(peer: Peer, feature: Message.Feature, timeoutMs: Long = 12_000): String? {
+        if (!peer.has(Caps.NEXT) || peer.guest) return null
+        val link = try {
+            connect(endpointsOf(peer), peer)
+        } catch (_: Exception) {
+            return null
+        }
+        val answer = CompletableDeferred<String>()
+        return try {
+            link.statusProvider = { statusMessage(app) }
+            link.start(object : Link.Listener {
+                override fun onMessage(message: Message) {
+                    when {
+                        message is Message.Feature &&
+                            (message.kind == feature.kind + "-result" || message.kind.endsWith("-result")) ->
+                            answer.complete(message.text)
+                        message is Message.Feature -> {
+                            nextNet.handle(message) { link.send(it) }
+                            nextVoice.handle(message) { link.send(it) }
+                        }
+                        else -> inbox.handle(link, message)
+                    }
+                }
+
+                override fun onClosed() = inbox.onLinkClosed(link)
+            })
+            link.send(feature)
+            withTimeoutOrNull(timeoutMs) { answer.await() }
+        } catch (_: Exception) {
+            null
+        } finally {
+            link.close()
+        }
+    }
+
+    /**
+     * Mede vazão e atraso pelo canal de recurso, numa conexão curta própria.
+     * Não usa [connectForFile]: o ouvinte dele só entrega para a caixa de entrada,
+     * então as respostas "speed" nunca chegariam ao [nextNet] — e fechar aquele
+     * link derrubaria uma sessão/arquivo em andamento com o mesmo aparelho.
+     */
+    suspend fun measureSpeed(peer: Peer): io.github.nabikendo.synand.next.SpeedMeter.Result? {
+        if (!peer.has(Caps.NEXT) || peer.guest) return null
+        val link = try {
+            connect(endpointsOf(peer), peer)
+        } catch (_: Exception) {
+            return null
+        }
+        return try {
+            link.statusProvider = { statusMessage(app) }
+            link.start(object : Link.Listener {
+                override fun onMessage(message: Message) {
+                    // Feature (inclusive as respostas da medição) vai para o nextNet;
+                    // o resto continua caindo na caixa de entrada, como nas outras
+                    // conexões curtas.
+                    if (message is Message.Feature) {
+                        nextNet.handle(message) { link.send(it) }
+                    } else {
+                        inbox.handle(link, message)
+                    }
+                }
+
+                override fun onClosed() = inbox.onLinkClosed(link)
+            })
+            nextNet.speed.measure({ message -> link.send(message) })
+        } catch (_: Exception) {
+            null
+        } finally {
+            link.close()
+        }
+    }
 
     /** Manda [message] numa conexão curta. Sem rede, o que for pequeno ainda tenta o Bluetooth. */
     private suspend fun tell(peer: Peer, message: Message): Boolean {

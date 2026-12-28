@@ -67,7 +67,7 @@ import kotlinx.coroutines.launch
 import synand.core.EcoMode
 
 @Composable
-fun SettingsScreen(onNews: () -> Unit, onWeb: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(onNews: () -> Unit, onWeb: () -> Unit, onLook: () -> Unit, onBack: () -> Unit, onNext: () -> Unit = {}) {
     val context = LocalContext.current
     val preferences = context.graph.preferences
     val style by preferences.style.collectAsStateWithLifecycle()
@@ -113,7 +113,7 @@ fun SettingsScreen(onNews: () -> Unit, onWeb: () -> Unit, onLook: () -> Unit, on
             }
             PrivacySection()
             DirectSection()
-            MoreSection(onWeb, onLook)
+            MoreSection(onWeb, onLook, onNext)
             WifiDiagnostics()
             Column {
                 SectionTitle(R.string.to_be_controlled)
@@ -431,7 +431,7 @@ private fun DirectSection() {
 
 /** O que vale entre os aparelhos ou só neste, fora da sessão. */
 @Composable
-private fun MoreSection(onWeb: () -> Unit, onLook: () -> Unit) {
+private fun MoreSection(onWeb: () -> Unit, onLook: () -> Unit, onNext: () -> Unit = {}) {
     val context = LocalContext.current
     val graph = context.graph
     val preferences = graph.preferences
@@ -455,17 +455,18 @@ private fun MoreSection(onWeb: () -> Unit, onLook: () -> Unit) {
     Column {
         SectionTitle(R.string.more_section)
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            ToggleItem(0, 5, R.drawable.ic_bluetooth, R.string.bluetooth_setting, R.string.bluetooth_setting_help, bluetooth && bluetoothAllowed) {
+            ToggleItem(0, 6, R.drawable.ic_bluetooth, R.string.bluetooth_setting, R.string.bluetooth_setting_help, bluetooth && bluetoothAllowed) {
                 if (it && !graph.bluetooth.allowed) askBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT) else turnBluetooth(it)
             }
             val needsAccess = focus && !focusAllowed
-            ToggleItem(1, 5, R.drawable.ic_moon, R.string.focus_setting, if (needsAccess) R.string.focus_needs_access else R.string.focus_setting_help, focus && focusAllowed) {
+            ToggleItem(1, 6, R.drawable.ic_moon, R.string.focus_setting, if (needsAccess) R.string.focus_needs_access else R.string.focus_setting_help, focus && focusAllowed) {
                 preferences.setFocusSync(it)
                 if (it && !focusAllowed) openSettings(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             }
-            LinkItem(2, 5, R.drawable.ic_web, R.string.web_title, R.string.web_row_help, onWeb)
-            LinkItem(3, 5, R.drawable.ic_photo, R.string.look_title, R.string.look_row_help, onLook)
-            LinkItem(4, 5, R.drawable.ic_clock, R.string.dream_title, R.string.dream_row_help) { openSettings(android.provider.Settings.ACTION_DREAM_SETTINGS) }
+            LinkItem(2, 6, R.drawable.ic_web, R.string.web_title, R.string.web_row_help, onWeb)
+            LinkItem(3, 6, R.drawable.ic_photo, R.string.look_title, R.string.look_row_help, onLook)
+            LinkItem(4, 6, R.drawable.ic_clock, R.string.dream_title, R.string.dream_row_help) { openSettings(android.provider.Settings.ACTION_DREAM_SETTINGS) }
+            LinkItem(5, 6, R.drawable.ic_home, R.string.next_title, R.string.next_row_help, onNext)
         }
     }
 }

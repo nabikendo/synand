@@ -189,7 +189,7 @@ fun ScanScreen(onBack: () -> Unit) {
 }
 
 /** Devolve null se deu certo, ou a mensagem de erro. */
-private suspend fun pair(graph: Graph, code: PairingCode): Int? = withContext(Dispatchers.IO) {
+internal suspend fun pair(graph: Graph, code: PairingCode): Int? = withContext(Dispatchers.IO) {
     if (code.fingerprint == graph.identity.fingerprint) return@withContext R.string.pair_self
     if (code.guest) {
         // Convidado não pareia: abre direto a tela de só ver com a senha temporária.

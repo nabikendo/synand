@@ -30,6 +30,15 @@ class SessionTools {
 
     /** Ajudar: tocar na imagem só mostra o lugar no outro aparelho. */
     var help by mutableStateOf(false)
+    var cinema by mutableStateOf(false)
+    var captions by mutableStateOf(false)
+    var talking by mutableStateOf(false)
+    var reading by mutableStateOf(false)
+
+    /** Macro (14): gravando os passos mandados pelo painel; [macroSteps] guarda kind/a/b/text. */
+    var macroRecording by mutableStateOf(false)
+    val macroSteps = mutableListOf<synand.core.Message.Feature>()
+    var macroLastAtMs = 0L
     var sheet by mutableStateOf<SessionSheet?>(null)
 
     /** A imagem remota como está agora. */

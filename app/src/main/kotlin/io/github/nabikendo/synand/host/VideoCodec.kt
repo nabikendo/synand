@@ -19,6 +19,9 @@ fun liveVideoFormat(width: Int, height: Int, bitrate: Int, fps: Int): MediaForma
         setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
         setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
         setInteger(MediaFormat.KEY_PRIORITY, 0)
+        // Codificação por região (126): intra-refresh renova a imagem aos poucos e os
+        // quadros entre chaves só carregam o que mudou, sem pico de quadro-chave inteiro.
+        runCatching { setInteger(MediaFormat.KEY_INTRA_REFRESH_PERIOD, fps.coerceAtLeast(30)) }
     }
 
 fun MediaCodec.setBitrate(value: Int) = setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, value) })

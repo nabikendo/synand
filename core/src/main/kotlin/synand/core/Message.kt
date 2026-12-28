@@ -141,6 +141,9 @@ sealed interface Message {
     /** Papéis de parede do dia e da noite, em JPEG, e quando cada um começa. */
     class Look(val schedule: LookSchedule, val day: ByteArray, val night: ByteArray) : Message
 
+    /** Recurso da versão nova: [kind] nomeia a ação; [a]/[b] e [text] carregam os parâmetros. Só vai para quem anuncia Caps.NEXT. */
+    class Feature(val kind: String, val a: Long = 0, val b: Long = 0, val text: String = "", val data: ByteArray = ByteArray(0)) : Message
+
     /** Tipo que esta versão não conhece; é ignorado para permitir versões diferentes nos dois aparelhos. */
     data class Unknown(val type: Int) : Message
 }
@@ -173,9 +176,10 @@ object Caps {
     const val SCAN = 2_097_152
     const val FOCUS = 4_194_304
     const val LOOK = 8_388_608
+    const val NEXT = 16_777_216
     const val ALL = STATUS or AUDIO or FILES or CLIPBOARD or KEYBOARD or POINTER or GUEST or TV_REMOTE or INVERT or
         QUICK or MEDIA or NOTIFICATIONS or CURSOR or HELP or SPEAKER or INVITE or HANDOVER or
-        SINGLE_APP or CAMERA or REMOTE_ONLY or PRINT or SCAN or FOCUS or LOOK
+        SINGLE_APP or CAMERA or REMOTE_ONLY or PRINT or SCAN or FOCUS or LOOK or NEXT
 }
 
 const val FULL_PRESSURE = 255
@@ -404,6 +408,12 @@ object Wire {
             out.write(message.night)
             64
         }
+        is Message.Feature -> {
+            out.writeUTF(message.kind.take(48)); out.writeLong(message.a); out.writeLong(message.b)
+            out.writeUTF(utfPrefix(message.text.take(8000)))
+            require(message.data.size <= MAX_FEATURE_BYTES) { "Dados grandes demais" }
+            out.writeInt(message.data.size); out.write(message.data); 65
+        }
         is Message.Unknown -> throw IllegalArgumentException("Não se envia mensagem desconhecida")
     }
 
@@ -526,6 +536,15 @@ object Wire {
             if (daySize !in 1..MAX_LOOK_BYTES || nightSize !in 1..MAX_LOOK_BYTES) throw IOException("Imagem de tamanho inválido")
             Message.Look(schedule, ByteArray(daySize).also(input::readFully), ByteArray(nightSize.toInt()).also(input::readFully))
         }
+        65 -> {
+            val kind = cleanText(input.readUTF()).take(48); val a = input.readLong(); val b = input.readLong()
+            // cleanText por linha: tira controles sem apagar as quebras que o
+            // protocolo usa como separador (wifi-qr, ir-learn, location-result).
+            val text = input.readUTF().lineSequence().joinToString("\n") { cleanText(it) }.take(8000)
+            val n = input.readInt()
+            if (n !in 0..MAX_FEATURE_BYTES || n > input.available()) throw IOException("Dados inválidos")
+            Message.Feature(kind, a, b, text, ByteArray(n).also(input::readFully))
+        }
         else -> Message.Unknown(type)
     }
 
@@ -541,6 +560,7 @@ object Wire {
         return text
     }
 
+    const val MAX_FEATURE_BYTES = 2 * 1024 * 1024
     private const val MAX_UTF_BYTES = 65_535
     private const val NO_TEMPERATURE = -32_768
     private const val MAX_APPS = 1_000

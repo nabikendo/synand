@@ -287,6 +287,18 @@ class HostController(private val context: Context) {
             if (!link.peer.guest) link.send(Message.InviteReply(onInvite(link, message)))
             return
         }
+        if (message is Message.Feature) {
+            if (!link.peer.guest) {
+                val graph = context.graph
+                val handled = graph.nextHost.handle(message) { link.send(it) } ||
+                    graph.nextNet.handle(message) { link.send(it) } ||
+                    graph.nextVoice.handle(message) { link.send(it) }
+                if (!handled && message.kind == "clip-text") {
+                    graph.nextNet.clipboard.onRemoteText(message.text)
+                }
+            }
+            return
+        }
         // Arquivos e área de transferência andam mesmo sem espelhamento, com confirmação.
         if (context.graph.inbox.handle(link, message)) return
         if (message is Message.Ring) {

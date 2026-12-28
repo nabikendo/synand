@@ -108,6 +108,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import synand.core.CameraAction
 import synand.core.Caps
+import synand.core.Message
 import synand.core.NotificationSharing
 import synand.core.PointerAction
 import synand.core.RemoteButton
@@ -218,6 +219,26 @@ private fun Mirror(
                 Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip, compact = compact)
             }
             if (compact || multiWindow) DragHandle { tools.capture() }
+            io.github.nabikendo.synand.next.CinemaOverlay(
+                visible = tools.cinema, playing = state.media?.playing ?: true,
+                volume = state.remoteVolume.coerceAtLeast(0) / 100f,
+                brightness = state.remoteBrightness.coerceAtLeast(0) / 100f,
+                onTogglePlay = { model.media(synand.core.MediaAction.PLAY_PAUSE) },
+                onVolume = { model.setRemoteVolume((it * 100).toInt()) },
+                onBrightness = { model.setRemoteBrightness((it * 100).toInt()) },
+                onExit = { tools.cinema = false },
+            )
+            if (tools.reading) {
+                // Modo leitura (50): véu quente e suave sobre a imagem; o zoom de pinça amplia o texto.
+                Box(
+                    Modifier.fillMaxSize().background(
+                        androidx.compose.ui.graphics.Color(0x33FFB74D),
+                    ),
+                )
+            }
+            if (tools.captions && state.caption.isNotBlank()) {
+                io.github.nabikendo.synand.next.CaptionsBar(state.caption, true, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
+            }
             if (state.mode == ViewerMode.REMOTE) RemotePad(state, model)
             SessionSheets(state, model, tools)
         }
@@ -855,6 +876,78 @@ private fun MorePanel(
             }
             PanelAction(R.drawable.ic_clipboard, R.string.clipboard_ask) {
                 model.currentLink()?.let(graph.inbox::requestClipboard)
+            }
+            if (!state.guest && state.offers(Caps.NEXT)) {
+                val sendNext: (Message.Feature) -> Unit = { feature ->
+                    if (tools.macroRecording && feature.kind != "intercom") tools.macroSteps += feature
+                    model.sendFeature(feature)
+                }
+                PanelSwitch(R.drawable.ic_tv, R.string.next_cinema, tools.cinema, { tools.cinema = it }, R.string.next_cinema_help)
+                PanelSwitch(R.drawable.ic_notifications, R.string.next_captions, tools.captions, {
+                    tools.captions = it
+                    sendNext(Message.Feature("voice-listen", if (it) 1 else 0))
+                }, R.string.next_captions_help)
+                PanelAction(R.drawable.ic_help, R.string.next_help_button) {
+                    sendNext(Message.Feature("help", 1, 60, state.peerName)); onDone()
+                }
+                PanelAction(R.drawable.ic_clipboard, R.string.next_copy_image) {
+                    tools.capture()?.let { bitmap ->
+                        io.github.nabikendo.synand.next.ImageClipboard.copyBitmap(context, bitmap)
+                    }
+                    onDone()
+                }
+                PanelAction(R.drawable.ic_clock, R.string.next_timer) {
+                    sendNext(Message.Feature("timer-end", 1, 30)); onDone()
+                }
+                PanelSwitch(R.drawable.ic_volume, R.string.next_intercom, tools.talking, { on ->
+                    tools.talking = on
+                    val intercom = graph.nextVoice.intercom
+                    if (on) {
+                        model.sendFeature(Message.Feature("intercom", 1))
+                        intercom.startRecording { chunk ->
+                            model.sendFeature(Message.Feature("intercom", 4, 0, "", chunk))
+                        }
+                    } else {
+                        intercom.stopRecording()
+                        model.sendFeature(Message.Feature("intercom", 2))
+                    }
+                }, R.string.next_intercom_help)
+                PanelSwitch(R.drawable.ic_watch, R.string.next_reading, tools.reading, { tools.reading = it }, R.string.next_reading_help)
+                PanelAction(R.drawable.ic_record, R.string.next_clip) {
+                    // Clipe curto (43): grava a sessão por 30 s e para sozinho.
+                    if (!state.recording) {
+                        tools.toggleRecording()
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                            { if (state.recording) tools.toggleRecording() }, 30_000,
+                        )
+                    }
+                    onDone()
+                }
+                PanelAction(
+                    R.drawable.ic_edit,
+                    if (tools.macroRecording) R.string.next_macro_stop else R.string.next_macro_record,
+                ) {
+                    if (tools.macroRecording) {
+                        tools.macroRecording = false
+                        val steps = tools.macroSteps.map {
+                            io.github.nabikendo.synand.next.MacroStep(it.kind, it.a, it.b, it.text)
+                        }
+                        if (steps.isNotEmpty()) {
+                            io.github.nabikendo.synand.next.MacroStore(context)
+                                .upsert(io.github.nabikendo.synand.next.Macro("Macro da sessão", steps))
+                        }
+                        tools.macroSteps.clear()
+                    } else {
+                        tools.macroSteps.clear()
+                        tools.macroRecording = true
+                        tools.macroLastAtMs = System.currentTimeMillis()
+                    }
+                }
+                PanelAction(R.drawable.ic_play, R.string.next_macro_replay) {
+                    val macro = io.github.nabikendo.synand.next.MacroStore(context).find("Macro da sessão")
+                    macro?.steps?.forEach { step -> model.sendFeature(step.toFeature()) }
+                    onDone()
+                }
             }
             PanelAction(R.drawable.ic_settings, R.string.bar_title) {
                 tools.sheet = SessionSheet.Bar

@@ -117,6 +117,16 @@ object Device {
         Thread.sleep(1_000)
     }
 
+    /** Toca só se o controle estiver parado na tela agora. Para janelas que podem estar fechando: não espera por ele. */
+    fun tapIfShowing(label: String) {
+        fun bounds() = freshRoot()?.let { find(it, label) }?.let { node -> Rect().also(node::getBoundsInScreen) }?.takeUnless { it.isEmpty }
+        val seen = bounds() ?: return
+        Thread.sleep(300)
+        if (bounds() != seen) return
+        shell("input tap ${seen.centerX()} ${seen.centerY()}")
+        Thread.sleep(1_000)
+    }
+
     /**
      * Rola o painel da sessão até o item ficar parado e longe da borda. Só achar o item não basta: ele já aparece
      * na busca quando ainda está abaixo do painel, e o toque cairia na barra.

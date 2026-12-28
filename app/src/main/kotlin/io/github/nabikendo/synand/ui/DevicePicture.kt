@@ -88,7 +88,7 @@ fun DevicePicture(kind: synand.core.DeviceKind, lit: Boolean, modifier: Modifier
 /** Forma por trás do desenho: redonda quando o aparelho está longe, com pétalas quando está ao alcance. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DeviceBackdrop(lit: Boolean, content: @Composable BoxScope.() -> Unit) {
+fun DeviceBackdrop(lit: Boolean, whole: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
     val progress by animateFloatAsState(if (lit) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "forma")
     // No Vidro só há uma cor por cartão, para o desenho não disputar com o conteúdo.
@@ -96,11 +96,11 @@ fun DeviceBackdrop(lit: Boolean, content: @Composable BoxScope.() -> Unit) {
     val color = if (LocalStyle.current == AppStyle.GLASS) colors.primaryContainer.copy(alpha = 0.6f) else colors.tertiaryContainer
     Box(
         Modifier.fillMaxSize().clipToBounds().drawBehind {
-            val side = size.minDimension * 1.18f
+            val side = size.minDimension * if (whole) 1f else 1.18f
             val path = morph.toPath(progress.coerceIn(0f, 1f))
             path.transform(Matrix().apply { scale(side, side) })
             translate((size.width - side) / 2, (size.height - side) / 2) { drawPath(path, color) }
-        }.padding(top = 22.dp, bottom = 14.dp),
+        }.padding(top = if (whole) 0.dp else 22.dp, bottom = if (whole) 0.dp else 14.dp),
         Alignment.Center,
         content = content,
     )

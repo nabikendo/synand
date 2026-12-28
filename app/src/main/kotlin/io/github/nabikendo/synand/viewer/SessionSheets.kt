@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.next.MacrosDialog
+import io.github.nabikendo.synand.next.ReaderScreen
+import io.github.nabikendo.synand.next.TimerDialog
+import io.github.nabikendo.synand.next.VoiceDialog
 import synand.core.Caps
 import synand.core.MediaAction
 import synand.core.SessionAction
@@ -62,6 +66,10 @@ fun SessionSheets(state: ViewerState, model: ViewerModel, tools: SessionTools) {
         SessionSheet.Media -> if (state.canTouch) MediaDialog(state, model, close)
         SessionSheet.Bar -> BarDialog(close)
         SessionSheet.HandOver -> if (state.canTouch) HandOverDialog(state, model, close)
+        SessionSheet.Macros -> if (state.canTouch) MacrosDialog(model, close)
+        SessionSheet.Timer -> TimerDialog(model, close)
+        SessionSheet.Voice -> if (state.canTouch) VoiceDialog(model, close)
+        SessionSheet.Reader -> ReaderScreen(state, model, { tools.capture() }, close)
         is SessionSheet.Read -> ReadDialog(sheet.picture, close)
         is SessionSheet.Annotate -> AnnotateScreen(sheet.picture, tools.saveScreenshot, close)
     }

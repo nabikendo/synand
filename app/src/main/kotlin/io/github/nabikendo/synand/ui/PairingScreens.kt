@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
@@ -62,6 +63,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import io.github.nabikendo.synand.Graph
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.net.NfcPairing
 import io.github.nabikendo.synand.net.localAddresses
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -113,6 +115,11 @@ fun ShowCodeScreen(onBack: () -> Unit) {
             graph.pairingTokens.revoke()
         }
     }
+    // Encostar os dois vale o mesmo que ler o QR Code.
+    DisposableEffect(code) {
+        NfcPairing.shown = code
+        onDispose { NfcPairing.shown = null }
+    }
     val help = when {
         network != null -> R.string.direct_code_help
         directProblem -> R.string.direct_failed
@@ -127,6 +134,7 @@ fun ShowCodeScreen(onBack: () -> Unit) {
                 Modifier.sizeIn(maxWidth = 320.dp, maxHeight = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.extraLargeIncreased),
                 filterQuality = FilterQuality.None,
             )
+            TouchHint()
         }
         if (starting) {
             ContainedLoadingIndicator()
@@ -167,6 +175,15 @@ fun ScanScreen(onBack: () -> Unit) {
             pairing = false
         }
     }
+    fun found(code: PairingCode) {
+        if (code.direct != null && context.graph.direct.supported && !context.graph.direct.allowed) waiting = code else start(code)
+    }
+    val activity = LocalActivity.current
+    val ready = problem == null && waiting == null && !pairing
+    LifecycleResumeEffect(ready) {
+        if (ready && activity != null) NfcPairing.startReading(activity, ::found)
+        onPauseOrDispose { activity?.let(NfcPairing::stopReading) }
+    }
     val joinWaiting = rememberDirectAccess { waiting?.let(::start) }
 
     val message = problem ?: when {
@@ -180,11 +197,22 @@ fun ScanScreen(onBack: () -> Unit) {
             problem != null -> MainButton(R.string.retry, { problem = null })
             waiting != null -> MainButton(R.string.allow, joinWaiting)
             pairing -> ContainedLoadingIndicator()
-            allowed -> CodeCamera { code ->
-                if (code.direct != null && context.graph.direct.supported && !context.graph.direct.allowed) waiting = code else start(code)
-            }
+            allowed -> CodeCamera(::found)
             else -> MainButton(R.string.allow, { ask.launch(Manifest.permission.CAMERA) })
         }
+        if (ready) TouchHint()
+    }
+}
+
+/** Só aparece com a NFC ligada: sem ela, encostar não faz nada. */
+@Composable
+private fun TouchHint() {
+    val activity = LocalActivity.current ?: return
+    if (NfcPairing.isOn(activity)) {
+        Text(
+            stringResource(R.string.nfc_hint), Modifier.widthIn(max = 480.dp).padding(horizontal = 8.dp),
+            MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+        )
     }
 }
 

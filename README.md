@@ -5,8 +5,8 @@ USB-C ou direto entre os dois, sem roteador. O mesmo app é instalado nos dois. 
 
 > **Requisito:** Android 13 ou mais novo.
 >
-> **Versão atual:** 0.8.0, a maior rodada até agora — todos os recursos guardados da lista de ideias entraram (veja o fim
-deste arquivo). Os recursos novos entre aparelhos exigem a 0.8.0 nos dois; aparelho em 0.7.x ignora o que não conhece.
+> **Versão atual:** 0.9.0, que termina o que a 0.8.0 deixou pela metade. Os recursos novos entre aparelhos exigem a 0.9.0 nos
+> dois; um aparelho mais antigo ignora o que não conhece.
 
 As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/PROJETO.md).
 
@@ -100,7 +100,8 @@ Em **Configurações**:
 ### Permissões e por quê
 
 - **Microfone** (`RECORD_AUDIO`): capturar o som que o outro aparelho está tocando. Alguns apps bloqueiam essa captura e
-  saem mudos; nesse caso o Synand avisa. Sem a permissão, a sessão funciona sem som.
+  saem mudos; nesse caso o Synand avisa. Sem a permissão, a sessão funciona sem som. Também serve aos comandos de voz, às legendas e
+  ao interfone, cada um desligado até você ligar.
 - **Biometria** (`USE_BIOMETRIC`): trava opcional do app, desligada por padrão.
 - **Vibrar** (`VIBRATE`): o “fazer tocar” no outro aparelho.
 - **Estado do Wi-Fi e multicast** (`ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`): diagnóstico de rede e detecção de
@@ -123,11 +124,12 @@ Em **Configurações**:
 - Para digitar no outro aparelho, ative o **teclado Synand** nele (Configurações do Synand explica). Ele só escreve o que
   chega do aparelho pareado.
 
-- **NFC** (`NFC`): parear encostando numa tag gravada com o código, igual ao QR Code.
-- **Localização** (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`): última localização do aparelho perdido, só com opt-in
-  explícito em Configurações e desligada por padrão. Sem rastreamento contínuo.
+- **NFC** (`NFC`): parear encostando um aparelho no outro, só com as telas de código abertas.
+- **Localização** (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`): responder “Onde está?” a um aparelho seu, só com a opção
+  ligada, e saber o nome do Wi-Fi nas regras de automação. Desligada por padrão. Sem rastreamento contínuo.
 - **Infravermelho** (`TRANSMIT_IR`): controle remoto de TV/ar-condicionado, nos aparelhos que têm emissor.
-- **Fotos** (`READ_MEDIA_IMAGES`): backup de fotos para a gaveta da casa, só com opt-in.
+- **Fotos** (`READ_MEDIA_IMAGES`): backup de fotos para a gaveta da casa, pedida quando você liga o backup.
+- **Alarmes exatos** (`USE_EXACT_ALARM`): o alarme remoto e as tarefas agendadas tocarem no minuto marcado.
 - **Tela cheia** (`USE_FULL_SCREEN_INTENT`): pedir ajuda e alarme remoto aparecerem em tela cheia quando o Android permite.
 
 Quando sair versão nova, o próprio app avisa na tela inicial. **Ver novidades** mostra o que muda, e só dali ele baixa e
@@ -149,7 +151,10 @@ atualiza, depois de conferir a assinatura. Na primeira vez, o Android pede para 
 
 ```sh
 ./gradlew :core:test :app:assembleDebug
+python3 .github/scripts/check-texts.py
 ```
+
+Todo texto de tela fica em `values/strings.xml` e `values-en/strings.xml`; o segundo comando acusa texto fixo no código.
 
 O CI também roda os testes de `app/src/androidTest` em emuladores com Android 13 e Android 17. Cabo USB, Wi-Fi Direct, Bluetooth e
 captura de som só dá para testar em aparelhos reais.
@@ -175,64 +180,75 @@ A leva guardada entrou na **0.8.0**, junto das 4 rodadas do plano nível Apple/H
 **Configurações → Casa e continuidade**. Aparelho em 0.7.x ignora os recursos novos (capacidade `NEXT`, protocolo continua 1);
 convidado não recebe nenhum deles.
 
-Saíram da lista por já estarem feitos: 9 (automações), 12 (interfone), 17 (timer), 22 (teste de velocidade), 23 (atualizar
-em lote), 34 (pedir ajuda), 42 (tarefas agendadas), 52 (teste de compatibilidade), 54 (alarme remoto), 63 (diagnóstico
-guiado), 79 (clipboard automático opt-in), 86 (brilho sincronizado com o ambiente), 109 (baixa latência), 111 (cabo
-priorizado), 127 (áudio de baixa latência), 164 (copiar imagem da tela remota) e 181 (teste de toque remoto). Também
-saíram, feitos dentro do que o Android permite e com o limite descrito abaixo: 8, 25, 28, 33, 38, 43, 51, 55, 66, 67, 71,
-82, 90, 110, 113, 125, 126, 129, 133, 139, 148 e 175.
+Saíram da lista por já estarem feitos: 4 (grupos com perfil), 7 (modo cinema), 9 (automações), 12 (interfone), 14 (macros),
+17 (timer), 18 (gamepad, mouse e teclado Bluetooth), 22 (teste de velocidade), 23 (atualizar em lote), 24 (backup de fotos),
+29 (comandos de voz), 34 (pedir ajuda), 42 (tarefas agendadas), 50 (modo leitura), 52 (teste de compatibilidade),
+54 (alarme remoto), 56 (inglês), 63 (diagnóstico guiado), 79 (clipboard automático opt-in), 86 (brilho sincronizado com o
+ambiente), 109 (baixa latência), 111 (cabo priorizado), 127 (áudio de baixa latência), 164 (copiar imagem da tela remota) e
+181 (teste de toque remoto). Também saíram, feitos dentro do que o Android permite e com o limite descrito abaixo: 8, 25, 28,
+38, 43, 51, 55, 66, 67, 71, 82, 90, 110, 113, 125, 129, 133, 139, 148 e 175.
 
-Continuam na lista, parciais, mantendo o número original:
+Continuam na lista, mantendo o número original:
 
-- **4.** Perfis por aparelho e grupos (Casa/Trabalho) — os grupos existem e persistem, mas o perfil ainda não muda o
-  comportamento da sessão fora da tela.
-- **7.** Modo cinema — a camada de tela cheia existe, mas controles da sessão podem ficar sob ela.
-- **14.** Macros — gravam e repetem passos do painel; ainda não capturam toques na tela remota.
-- **18.** Gamepad, mouse e teclado Bluetooth — o gamepad funciona (botões e analógico); mouse e teclado Bluetooth de texto
-  seguem limitados ao que já existia.
-- **24.** Backup de fotos entre aparelhos — funciona para a gaveta da casa, mas ainda não pede a permissão de imagens ao
-  ligar; sem ela liberada, pode vir vazio em aparelho real.
-- **29.** Controle por voz e acessibilidade — comandos fixos funcionam; comandos personalizados salvos podem não casar com o
-  reconhecimento.
-- **50.** Modo leitura da tela remota — véu quente e zoom; nem todas as preferências detalhadas são aplicadas.
-- **56.** Interface em outros idiomas — inglês parcial: navegação e textos novos traduzidos, mas hub e sessão ainda têm
-  textos em português.
+- **33.** Vários espectadores ao mesmo tempo — hoje um aparelho é visto por um de cada vez. A 0.8.0 só trazia uma lista
+  interna que nada usava; ela saiu do código.
+- **38.** Tradução das legendas — as legendas funcionam; a tradução tinha só uma tabela interna de frases, sem nenhuma tela.
+- **126.** Reenviar só a região da tela que mudou — o codificador de vídeo do Android já economiza quando a imagem quase não
+  muda, mas o Synand ainda não controla isso por região.
+
+Limites dos recursos concluídos depois da 0.8.0:
+
+- **Reconexão:** se a rede cair, quem vê tenta voltar por 20 segundos e quem é visto mantém a captura por 30, sem mandar
+  imagem a ninguém. Só o mesmo aparelho pareado retoma. Vale para a tela inteira, com esta versão nos dois lados; som, câmera,
+  um app só e convidado encerram como antes, e legendas e interfone precisam ser ligados de novo.
+- **4 (grupos):** o perfil do grupo define qualidade, quadros, som, economia e tela apagada ao abrir a sessão, e dá para
+  trocar durante ela. O outro lado ainda limita ao que o codificador dele aguenta.
+- **7 (cinema):** esconde os botões; um toque mostra os controles de vídeo, brilho e volume. Apps com proteção de cópia
+  continuam pretos ou mudos na captura.
+- **9 e 42 (regras e tarefas):** regras de Wi-Fi, bateria e carregador valem enquanto o Synand estiver aberto ou em sessão. O nome
+  da rede exige a permissão de localização. Com o app fechado, **Conectar** vira um aviso para tocar.
+- **14 (macros):** repetem toques, gestos, botões e textos no mesmo ritmo e nos mesmos lugares da tela, então comece sempre da mesma
+  tela. O texto digitado fica guardado neste aparelho, junto da macro.
+- **18 (mouse e teclado):** ponteiro, clique, rolagem, botão direito como Voltar, texto e atalhos. O texto só entra no outro
+  aparelho com o teclado Synand escolhido nele.
+- **24 (backup):** pede a permissão de fotos ao ligar; sem ela, fica desligado. Roda ao abrir o app, no máximo duas vezes por dia, até
+  100 fotos por vez e 100 MB por foto. A gaveta guarda até 500 MB. Fotos grandes pedem a versão nova nos dois.
+- **29 (voz):** quem entende a fala é o reconhecedor do Android, que pode usar a internet. Mandar a fala de outro aparelho exige
+  a opção ligada nele e o Synand na tela.
+- **50 (leitura):** lê o texto da imagem e mostra com a letra, o espaço e as cores escolhidas. Letra muito pequena ou enfeitada pode sair errada.
+- **56 (idiomas):** português e inglês completos, conforme o idioma do Android ou o escolhido para o app. A resposta que vem do
+  outro aparelho chega no idioma dele.
 
 Limites honestos da leva da 0.8.0:
 
 - **8 (VPN/Tailscale):** o Synand não cria túnel; detecta a VPN/Tailscale ligado, mostra o endereço 100.x e orienta conectar por ele de qualquer rede.
 - **25 (segunda tela):** usa a API de apresentação do Android quando há tela secundária; Android comum não estende a área de trabalho como um PC.
-- **28 (quiosque/criança):** fixa a tarefa atual com tempo limite e PIN; sem ser dono do aparelho, não trava o Android inteiro.
-- **33 (vários espectadores):** registro de espectadores com limite; captura/controle simultâneos seguem o limite do Android.
-- **38 (legendas/tradução):** reconhecimento de voz do Android + tradução offline de frases comuns pt↔en/es; fora da tabela, não inventa tradução.
+- **28 (quiosque/criança):** usa a fixação de tela do Android, que a pessoa confirma e pode desfazer. Para exigir a senha na saída, ligue
+  essa opção na segurança do Android. O Synand não tem PIN próprio.
+- **38 (legendas):** o outro aparelho ouve por perto e o texto aparece aqui, com o reconhecedor de voz do Android e a opção ligada nele.
 - **43 (clipe/GIF):** grava os próximos 30 s da sessão e para sozinho; não é buffer retroativo dos últimos 30 s.
 - **51 (localização):** só com opt-in e permissão no contexto; última rede/localização, sem rastreamento contínuo escondido.
 - **55 (casa inteligente):** descoberta SSDP/mDNS na rede; ação só onde o protocolo do aparelho permite, sem fingir controle de luz sem hub.
-- **66 (Wi-Fi por QR):** compartilha entre pareados sem expor a senha em texto; a exibição da imagem do QR no aparelho que
-  compartilha ainda precisa de prova em aparelho real.
+- **66 (Wi-Fi por QR):** o QR aparece na tela do outro aparelho. O Android não conta a senha a um app, então você a digita. O código
+  contém a senha, como todo QR de Wi-Fi.
 - **67 (infravermelho):** só onde há emissor IR; códigos conhecidos e aprendizado limitado ao que o hardware expõe.
 - **71 (código de barras remoto):** lê por foto escolhida; ainda não é leitura contínua pela câmera ao vivo.
-- **79 (clipboard automático):** desligado por padrão (opt-in), com anti-loop e bloqueio de senhas/códigos/cartões detectados.
-- **82 (scanner em lote):** páginas escaneadas viram PDF no aparelho que escaneia; o fluxo completo de organizar no outro
-  aparelho ainda é parcial.
-- **90 (gaveta da casa):** pasta compartilhada entre pareados com sincronização parcial; ainda não é sincronização
-  bidirecional completa.
-- **110 (medidor de latência):** estima as parcelas a partir de ping e tempos da sessão; não mede cada etapa por dentro do
-  codificador.
-- **113 (NFC):** o Android não tem mais Beam; encostar lê uma tag NDEF com o código de pareamento (tag da casa gravada pelo app) e pareia igual ao QR, com a mesma confirmação.
-- **125/126 (120 Hz e região):** até 120 Hz em tela rápida e reenvio só das regiões que mudaram, conforme a tela e o
-  codificador do aparelho permitirem.
+- **79 (clipboard automático):** desligado por padrão, só com o Synand na tela e até 8.000 letras. Senhas, códigos e cartões detectados ficam de fora.
+- **82 (scanner em lote):** as páginas são fotografadas num aparelho e o PDF pronto chega no outro. Não dá para reordenar as páginas depois.
+- **90 (gaveta da casa):** cada aparelho tem a sua, em Downloads, e os pareados veem, baixam e guardam nela. Não é uma pasta espelhada.
+- **110 (medidor de latência):** mede ida e volta pela rede; não separa o tempo do codificador.
+- **113 (NFC):** encoste as costas dos dois aparelhos, um em **Mostrar código** e o outro em **Ler código**. O que mostra precisa aceitar
+  emulação de cartão, comum em celulares e rara em tablets. O código vale o mesmo que o QR.
+- **125 (120 Hz):** até 120 quadros em tela rápida, conforme a tela e o codificador dos dois aparelhos.
 - **129 (arrastar janela):** transfere a sessão/app entre aparelhos no melhor esforço; o Android não move janela de outro app como um desktop.
-- **133 (atualização silenciosa):** agendamento um de cada vez respeitando o instalador do Android e suas confirmações.
+- **133 (atualização de madrugada):** procura versão nova às 3 h e avisa; instalar sempre pede o toque da pessoa.
 - **139 (saúde das baterias):** nível e temperatura dos aparelhos; o dreno comparativo é limitado ao que o Android expõe.
-- **148 (acessibilidade por câmera):** detecção simples e honesta (piscada/cabeça/sopro), com opt-in; não é controle completo garantido.
-- **175 (modo avião):** app comum não alterna o modo avião no Android; sincroniza economia de bateria e abre o ajuste certo.
+- **148 (rosto):** virar a cabeça, acenar, balançar e soprar, com opt-in e só com o Synand na tela. A piscada não é detectada.
+- **175 (modo avião e economia):** um app comum não muda nenhum dos dois; o Synand abre o ajuste certo no outro aparelho.
 
-Permissões novas da 0.8.0, só no contexto e explicadas na tela: NFC (113), localização (51, opt-in), infravermelho (67),
-fotos (24) e tela cheia para ajuda/alarme — detalhadas em **Permissões e por quê**. O alarme remoto usa o relógio do
-Android (`setAlarmClock`), sem permissão de alarme exato.
+As permissões são pedidas no contexto e estão em **Permissões e por quê**. Alarmes e tarefas usam o relógio do Android.
 
 Opt-ins locais, todos desligados por padrão e só ligáveis neste aparelho (nenhum recurso remoto liga o seu): área de transferência automática (79), localização se perder (51), legendas ouvindo aqui (38), acessibilidade por câmera (148), interfone (12) e descoberta da casa (55/8). Convidado não recebe nem manda recursos novos.
 
-A 0.8.0 foi testada em emulador e no CI (Android 13 e 17), ainda **não em aparelhos reais**: NFC, interfone, 120 Hz,
-quiosque com PIN, compatibilidade com aparelho em 0.7.x e sessão longa precisam da prova nos aparelhos.
+Tudo isso foi testado em emulador e no CI (Android 13 e 17), ainda **não em aparelhos reais**: NFC, interfone, mouse e teclado
+Bluetooth, voz, 120 Hz, fixação de tela, compatibilidade com aparelho em 0.8.0 e sessão longa precisam da prova nos aparelhos.

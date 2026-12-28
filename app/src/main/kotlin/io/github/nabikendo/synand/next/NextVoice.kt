@@ -32,11 +32,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import io.github.nabikendo.synand.R
+import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.ControlService
 import io.github.nabikendo.synand.host.installedApps
 import io.github.nabikendo.synand.host.launchIntent
 import io.github.nabikendo.synand.host.setMusicVolume
 import io.github.nabikendo.synand.host.isAppVisible
+import io.github.nabikendo.synand.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import synand.core.Message
 import synand.core.RemoteButton
+import synand.core.TvKey
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
@@ -81,28 +85,19 @@ import kotlin.math.sqrt
  * e, para o TTS, a ação `android.intent.action.TTS_SERVICE`. Sem isso,
  * SpeechRecognizer.isRecognitionAvailable pode devolver false mesmo havendo serviço.
  */
-class NextVoice(
-    context: Context,
-    /** Legenda para a tela mostrar (38). */
-    private val onCaption: (String) -> Unit = {},
-    /** Comando de voz entendido neste aparelho, para a tela reagir se quiser. */
-    private val onVoiceCommand: (VoiceCommand) -> Unit = {},
-    /** Gesto de acessibilidade entendido (148). */
-    private val onGesture: (CameraGesture) -> Unit = {},
-    /** O outro aparelho pediu para falar no interfone. */
-    private val onTalkRequest: () -> Unit = {},
-) {
+class NextVoice(context: Context) {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
 
-    val voice = VoiceCommands(context) { command ->
-        onVoiceCommand(command)
-        execute(command)
-    }
+    val voice = VoiceCommands(context)
+
+    /** Quem está usando o rosto agora. Sem ninguém, o gesto vale neste aparelho. */
+    var onGesture: ((CameraGesture) -> Unit)? = null
+
     val tts = NextTts(context)
     val intercom = Intercom(context)
-    val cameraAccess = CameraAccessibility(context, onGesture)
-    val blow = BlowDetector(context) { onGesture(CameraGesture.BLOW) }
+    val cameraAccess = CameraAccessibility(context, ::gesture)
+    val blow = BlowDetector(context) { gesture(CameraGesture.BLOW) }
 
     private val captionState = MutableStateFlow("")
     /** Última legenda recebida ou falada, para a tela observar. */
@@ -112,6 +107,25 @@ class NextVoice(
     private var lastTtsMs = -TTS_MIN_INTERVAL_MS
     private var lastCaptionText = ""
     private var lastCaptionMs = -TTS_MIN_INTERVAL_MS
+
+    private fun gesture(gesture: CameraGesture) {
+        onGesture?.let { return it(gesture) }
+        val control = ControlService.current.value ?: return
+        gesture.key?.let(control::tvKey) ?: control.press(gesture.button ?: return)
+    }
+
+    /** Liga ou desliga os gestos do rosto feitos na frente deste aparelho. */
+    fun setFaceControl(on: Boolean, onGesture: ((CameraGesture) -> Unit)? = null): Boolean {
+        this.onGesture = onGesture.takeIf { on }
+        if (!on) {
+            cameraAccess.stop()
+            blow.stop()
+            return true
+        }
+        val ok = cameraAccess.start()
+        if (ok) blow.start()
+        return ok
+    }
 
     private fun optIn(key: String): Boolean = NextPrefs.getBoolean(context, key, false)
 
@@ -124,13 +138,13 @@ class NextVoice(
                     reply(
                         Message.Feature(
                             "voice-result", feature.a, 0,
-                            "A opção \"Legendas ouvindo aqui\" está desligada neste aparelho. " +
-                                "Quem está com ele precisa ligá-la nas configurações do Synand " +
-                                "para o outro aparelho poder ouvir.",
+                            tr(R.string.permitir_legendas_e_voz_esta_desligado),
                         ),
                     )
                 } else {
-                    val ok = if (feature.a == 1L) voice.startListening() else {
+                    val ok = if (feature.a == 1L) {
+                        voice.startCaptions { reply(Message.Feature("caption", 0, 0, it)) }
+                    } else {
                         voice.stopListening()
                         true
                     }
@@ -138,11 +152,11 @@ class NextVoice(
                         Message.Feature(
                             "voice-result", feature.a, if (ok) 1 else 0,
                             when {
-                                feature.a != 1L -> "Parei de ouvir."
-                                ok -> "Ouvindo… fale o comando."
+                                feature.a != 1L -> tr(R.string.parei_de_ouvir)
+                                ok -> tr(R.string.ouvindo_o_que_se_fala_perto)
                                 !VoiceCommands.available(context) ->
-                                    "Este aparelho não tem reconhecimento de voz instalado."
-                                else -> "Sem permissão de microfone neste aparelho."
+                                    tr(R.string.este_aparelho_nao_tem_reconhecimento_de)
+                                else -> tr(R.string.sem_permissao_de_microfone_neste_aparelho)
                             },
                         ),
                     )
@@ -154,15 +168,12 @@ class NextVoice(
                     reply(
                         Message.Feature(
                             "voice-result", 0, 0,
-                            "Comando de voz à distância está desligado neste aparelho. " +
-                                "Quem está com ele precisa ligar \"Legendas ouvindo aqui\" " +
-                                "nas configurações do Synand.",
+                            tr(R.string.permitir_legendas_e_voz_esta_desligado),
                         ),
                     )
                 } else {
                     val command = VoiceCommands.parse(feature.text)
                     val detail = execute(command)
-                    onVoiceCommand(command)
                     reply(
                         Message.Feature(
                             "voice-result", command.action.ordinal.toLong(),
@@ -178,18 +189,18 @@ class NextVoice(
                     Message.Feature(
                         "tts-result", feature.a, if (result == SpeakResult.SPOKEN) 1 else 0,
                         when (result) {
-                            SpeakResult.SPOKEN -> "Falando aqui."
+                            SpeakResult.SPOKEN -> tr(R.string.falando_aqui)
                             SpeakResult.RATE_LIMITED ->
-                                "Muitas falas seguidas; espere um instante e tente de novo."
+                                tr(R.string.muitas_falas_seguidas_espere_um_instante)
                             SpeakResult.UNAVAILABLE ->
-                                "A voz do Android ainda não está pronta aqui."
+                                tr(R.string.a_voz_do_android_ainda_nao)
                         },
                     ),
                 )
             }
             "caption" -> main.post {
                 showCaption(feature.text)
-                reply(Message.Feature("caption-result", 0, 1, "Legenda mostrada."))
+                reply(Message.Feature("caption-result", 0, 1, tr(R.string.legenda_mostrada)))
             }
             "translate-speak" -> main.post {
                 val (language, phrase) = Phrasebook.splitPrefix(feature.text)
@@ -201,12 +212,12 @@ class NextVoice(
                         "tts-result", 0, if (result == SpeakResult.SPOKEN) 1 else 0,
                         when {
                             result == SpeakResult.RATE_LIMITED ->
-                                "Muitas falas seguidas; espere um instante e tente de novo."
+                                tr(R.string.muitas_falas_seguidas_espere_um_instante)
                             result == SpeakResult.UNAVAILABLE ->
-                                "A voz do Android ainda não está pronta aqui."
+                                tr(R.string.a_voz_do_android_ainda_nao)
                             translated == phrase && language != "pt" ->
-                                "Frase fora do caderno de frases; falei como veio. Tradução livre pede a biblioteca de tradução."
-                            else -> "Falando: $translated"
+                                tr(R.string.frase_fora_do_caderno_de_frases)
+                            else -> tr(R.string.falando_2, translated)
                         },
                     ),
                 )
@@ -218,9 +229,7 @@ class NextVoice(
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, 0,
-                                "A opção \"Interfone\" está desligada neste aparelho. " +
-                                    "Quem está com ele precisa ligá-la nas configurações " +
-                                    "do Synand para o outro aparelho poder falar aqui.",
+                                tr(R.string.permitir_interfone_esta_desligado_neste_apar),
                             ),
                         )
                     } else {
@@ -228,8 +237,8 @@ class NextVoice(
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, if (ok) 1 else 0,
-                                if (ok) "Alto-falante aberto."
-                                else "Não consegui abrir o alto-falante aqui.",
+                                if (ok) tr(R.string.alto_falante_aberto)
+                                else tr(R.string.nao_consegui_abrir_o_alto_falante),
                             ),
                         )
                     }
@@ -237,24 +246,20 @@ class NextVoice(
                 Intercom.PHASE_CLOSE -> {
                     intercom.stopPlayer()
                     intercom.stopRecording()
-                    reply(Message.Feature("intercom-result", feature.a, 1, "Interfone fechado."))
+                    reply(Message.Feature("intercom-result", feature.a, 1, tr(R.string.interfone_fechado)))
                 }
                 Intercom.PHASE_TALK_REQUEST -> {
                     if (!optIn(KEY_INTERCOM_OPT_IN)) {
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, 0,
-                                "A opção \"Interfone\" está desligada neste aparelho.",
+                                tr(R.string.permitir_interfone_esta_desligado_neste_apar),
                             ),
                         )
                     } else {
                         main.post {
-                            onTalkRequest()
-                            reply(
-                                Message.Feature(
-                                    "intercom-result", feature.a, 1, "Pedido mostrado aqui.",
-                                ),
-                            )
+                            context.graph.inbox.events.tryEmit(tr(R.string.querem_falar_com_voce_pelo_interfone))
+                            reply(Message.Feature("intercom-result", feature.a, 1, tr(R.string.pedido_mostrado_aqui)))
                         }
                     }
                 }
@@ -277,26 +282,18 @@ class NextVoice(
                     reply(
                         Message.Feature(
                             "a11y-result", feature.a, 0,
-                            "A opção \"Acessibilidade por câmera\" está desligada neste " +
-                                "aparelho. Quem está com ele precisa ligá-la nas " +
-                                "configurações do Synand para o outro aparelho poder " +
-                                "ligar a câmera de acessibilidade.",
+                            tr(R.string.permitir_gestos_do_rosto_esta_desligado),
                         ),
                     )
                 } else {
-                    val ok = if (feature.a == 1L) cameraAccess.start() else {
-                        cameraAccess.stop()
-                        blow.stop()
-                        true
-                    }
-                    if (feature.a == 1L && ok) blow.start()
+                    val ok = setFaceControl(feature.a == 1L)
                     reply(
                         Message.Feature(
                             "a11y-result", feature.a, if (ok) 1 else 0,
                             when {
-                                feature.a != 1L -> "Acessibilidade por câmera desligada."
-                                ok -> "Câmera de acessibilidade ligada."
-                                else -> "Sem permissão de câmera neste aparelho."
+                                feature.a != 1L -> tr(R.string.acessibilidade_por_camera_desligada)
+                                ok -> tr(R.string.camera_de_acessibilidade_ligada)
+                                else -> tr(R.string.sem_permissao_de_camera_neste_aparelho)
                             },
                         ),
                     )
@@ -335,7 +332,6 @@ class NextVoice(
         lastCaptionText = text
         lastCaptionMs = now
         captionState.value = text
-        onCaption(text)
     }
 
     private enum class SpeakResult { SPOKEN, RATE_LIMITED, UNAVAILABLE }
@@ -367,10 +363,10 @@ class NextVoice(
             VoiceAction.RECENTS -> press(control, RemoteButton.RECENTS)
             VoiceAction.NOTIFICATIONS -> press(control, RemoteButton.NOTIFICATIONS)
             VoiceAction.LOCK -> if (control == null) {
-                "Acessibilidade do Synand desligada neste aparelho."
+                tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
             } else {
                 control.lock()
-                "Tela bloqueada."
+                tr(R.string.tela_bloqueada)
             }
             VoiceAction.OPEN_APP -> openAppByName(command.argument)
             VoiceAction.TORCH_ON -> torch(true)
@@ -379,7 +375,7 @@ class NextVoice(
             VoiceAction.VOLUME_DOWN -> volumeBy(-15)
             VoiceAction.MUTE -> {
                 setMusicVolume(context, 0)
-                "Som desligado."
+                tr(R.string.som_desligado)
             }
             VoiceAction.MEDIA_PLAY_PAUSE -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             VoiceAction.MEDIA_NEXT -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -388,22 +384,28 @@ class NextVoice(
             VoiceAction.SCROLL_UP -> scroll(control, down = false)
             VoiceAction.TAP_CENTER -> tapCenter(control)
             VoiceAction.HELP -> {
-                // Reaproveita o pedido de ajuda do NextHost por fora: aqui só avisa.
-                "Pedido de ajuda anotado."
+                context.graph.nextHost.handle(Message.Feature("help", 1, 60, tr(R.string.next_voice))) {}
+                tr(R.string.tocando_o_pedido_de_ajuda)
             }
-            VoiceAction.END_SESSION -> "Encerrar a sessão é com quem coordena."
-            VoiceAction.UNKNOWN -> "Não entendi: \"${command.raw}\""
+            VoiceAction.END_SESSION -> if (context.graph.endSessions()) tr(R.string.sessao_encerrada) else tr(R.string.nenhuma_sessao_aberta_aqui)
+            VoiceAction.UNMUTE -> {
+                setMusicVolume(context, 50)
+                tr(R.string.volume_em_50)
+            }
+            VoiceAction.CONNECT, VoiceAction.VIBRATE, VoiceAction.ALARM, VoiceAction.BACKUP, VoiceAction.BATTERY ->
+                tr(R.string.este_comando_so_funciona_no_aparelho)
+            VoiceAction.UNKNOWN -> tr(R.string.nao_entendi, command.raw)
         }
     }
 
     private fun press(control: ControlService?, button: RemoteButton): String {
-        if (control == null) return "Acessibilidade do Synand desligada neste aparelho."
+        if (control == null) return tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
         control.press(button)
-        return "Feito."
+        return tr(R.string.feito)
     }
 
     private fun openAppByName(name: String): String {
-        if (name.isBlank()) return "Abrir qual app?"
+        if (name.isBlank()) return tr(R.string.abrir_qual_app)
         val wanted = VoiceCommands.normalize(name)
         // installedApps lê do disco; a lista é curta e o comando é raro, mas mesmo
         // assim roda fora da principal e abre quando achar.
@@ -421,7 +423,7 @@ class NextVoice(
                 }
             }
         }
-        return "Procurando $name…"
+        return tr(R.string.procurando, name)
     }
 
     private fun torch(on: Boolean): String {
@@ -431,11 +433,11 @@ class NextVoice(
                 cameras.getCameraCharacteristics(id)
                     .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
             }
-        }.getOrNull() ?: return "Este aparelho não tem lanterna."
+        }.getOrNull() ?: return tr(R.string.este_aparelho_nao_tem_lanterna)
         return runCatching {
             cameras.setTorchMode(flashId, on)
-            if (on) "Lanterna ligada." else "Lanterna desligada."
-        }.getOrElse { "A lanterna está ocupada pela câmera." }
+            if (on) tr(R.string.lanterna_ligada) else tr(R.string.lanterna_desligada)
+        }.getOrElse { tr(R.string.a_lanterna_esta_ocupada_pela_camera) }
     }
 
     private fun volumeBy(deltaPercent: Int): String {
@@ -444,18 +446,18 @@ class NextVoice(
         val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
         val target = (now + deltaPercent).coerceIn(0, 100)
         setMusicVolume(context, target)
-        return "Volume em $target%."
+        return tr(R.string.volume_em, target)
     }
 
     private fun mediaKey(keyCode: Int): String {
         val audio = context.getSystemService(AudioManager::class.java)
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-        return "Feito."
+        return tr(R.string.feito)
     }
 
     private fun scroll(control: ControlService?, down: Boolean): String {
-        if (control == null) return "Acessibilidade do Synand desligada neste aparelho."
+        if (control == null) return tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
         // Toque arrastado pelo meio da tela, nas coordenadas proporcionais do protocolo.
         val fromY = if (down) 45_000 else 20_000
         val toY = if (down) 20_000 else 45_000
@@ -464,15 +466,15 @@ class NextVoice(
         control.touch(Message.Touch(synand.core.TouchAction.MOVE, 0, 32_768, (fromY + toY) / 2, now + 120))
         control.touch(Message.Touch(synand.core.TouchAction.MOVE, 0, 32_768, toY, now + 240))
         control.touch(Message.Touch(synand.core.TouchAction.UP, 0, 32_768, toY, now + 260))
-        return if (down) "Rolando para baixo." else "Rolando para cima."
+        return if (down) tr(R.string.rolando_para_baixo) else tr(R.string.rolando_para_cima)
     }
 
     private fun tapCenter(control: ControlService?): String {
-        if (control == null) return "Acessibilidade do Synand desligada neste aparelho."
+        if (control == null) return tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
         val now = android.os.SystemClock.uptimeMillis()
         control.touch(Message.Touch(synand.core.TouchAction.DOWN, 0, 32_768, 32_768, now))
         control.touch(Message.Touch(synand.core.TouchAction.UP, 0, 32_768, 32_768, now + 90))
-        return "Toque no centro."
+        return tr(R.string.toque_no_centro)
     }
 
     private companion object {
@@ -486,11 +488,44 @@ class NextVoice(
 
 // ---------------------------------------------------------------------- 29: voz pt-BR
 
-enum class VoiceAction {
-    BACK, HOME, RECENTS, NOTIFICATIONS, LOCK, OPEN_APP,
-    TORCH_ON, TORCH_OFF, VOLUME_UP, VOLUME_DOWN, MUTE,
+/**
+ * O que um comando faz. [label] é o nome na tela, e null deixa a ação fora da lista de escolha;
+ * [oldLabel] é o nome que a 0.8.0 guardava.
+ */
+enum class VoiceAction(val oldLabel: String? = null) {
+    BACK, HOME, RECENTS, NOTIFICATIONS, LOCK("Bloquear a tela"), OPEN_APP("Abrir a câmera"),
+    TORCH_ON, TORCH_OFF, VOLUME_UP, VOLUME_DOWN, MUTE("Silenciar"),
     MEDIA_PLAY_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS,
-    SCROLL_DOWN, SCROLL_UP, TAP_CENTER, HELP, END_SESSION, UNKNOWN,
+    SCROLL_DOWN, SCROLL_UP, TAP_CENTER, HELP("Pedir ajuda"), END_SESSION("Desconectar"), UNKNOWN,
+    CONNECT(tr(R.string.conectar)), UNMUTE("Tirar do silencioso"), VIBRATE("Acordar a tela"), ALARM("Tocar alarme"),
+    BACKUP(tr(R.string.comecar_o_backup_de_fotos)), BATTERY("Mostrar a bateria");
+
+    val label: String?
+        get() = when (this) {
+            BACK -> tr(R.string.voltar)
+            HOME -> tr(R.string.ir_para_o_inicio)
+            RECENTS -> tr(R.string.mostrar_os_apps_recentes)
+            NOTIFICATIONS -> tr(R.string.mostrar_as_notificacoes)
+            LOCK -> tr(R.string.bloquear_a_tela)
+            OPEN_APP -> tr(R.string.abrir_um_app)
+            TORCH_ON -> tr(R.string.ligar_a_lanterna)
+            TORCH_OFF -> tr(R.string.desligar_a_lanterna)
+            VOLUME_UP -> tr(R.string.aumentar_o_volume)
+            VOLUME_DOWN -> tr(R.string.diminuir_o_volume)
+            MUTE -> tr(R.string.silenciar)
+            UNMUTE -> tr(R.string.tirar_do_silencioso)
+            MEDIA_PLAY_PAUSE -> tr(R.string.tocar_ou_pausar)
+            MEDIA_NEXT -> tr(R.string.proxima_musica)
+            MEDIA_PREVIOUS -> tr(R.string.musica_anterior)
+            HELP -> tr(R.string.next_help_button)
+            END_SESSION -> tr(R.string.encerrar_a_sessao)
+            CONNECT -> tr(R.string.conectar)
+            VIBRATE -> tr(R.string.vibrar_o_aparelho)
+            ALARM -> tr(R.string.tocar_alarme)
+            BACKUP -> tr(R.string.comecar_o_backup_de_fotos)
+            BATTERY -> tr(R.string.mostrar_a_bateria)
+            SCROLL_DOWN, SCROLL_UP, TAP_CENTER, UNKNOWN -> null
+        }
 }
 
 data class VoiceCommand(
@@ -505,10 +540,7 @@ data class VoiceCommand(
  * conforme o aparelho — isso é do serviço, não do Synand, e vale dizer na tela.
  * Só thread principal (exigência do SpeechRecognizer).
  */
-class VoiceCommands(
-    context: Context,
-    private val onCommand: (VoiceCommand) -> Unit,
-) {
+class VoiceCommands(context: Context) {
     private val context = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
     private val listeningState = MutableStateFlow(false)
@@ -518,71 +550,92 @@ class VoiceCommands(
     private val heardState = MutableStateFlow("")
     val heard: StateFlow<String> = heardState
 
-    fun startListening(): Boolean {
-        if (!available(context)) return false
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
+    /** O que deu errado na última escuta; null quando correu bem. */
+    private val problemState = MutableStateFlow<String?>(null)
+    val problem: StateFlow<String?> = problemState
+
+    /** Ouve uma frase e devolve o texto inteiro em [onText]. */
+    fun startListening(onText: (String) -> Unit): Boolean = listen(continuous = false, onText)
+
+    /** Ouve sem parar, até [stopListening]: cada frase sai em [onText]. */
+    fun startCaptions(onText: (String) -> Unit): Boolean = listen(continuous = true, onText)
+
+    private fun listen(continuous: Boolean, onText: (String) -> Unit): Boolean {
+        problemState.value = null
+        heardState.value = ""
+        if (!available(context)) {
+            problemState.value = tr(R.string.este_aparelho_nao_tem_reconhecimento_de)
+            return false
+        }
+        if (!hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
+            problemState.value = tr(R.string.sem_permissao_de_microfone_neste_aparelho)
             return false
         }
         stopListening()
         val speech = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = speech
+        val language = if (Locale.getDefault().language == "en") Locale.getDefault().toLanguageTag() else "pt-BR"
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+
+        fun again() {
+            // Um respiro entre as escutas: reabrir na mesma hora devolve "ocupado".
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (recognizer === speech) runCatching { speech.startListening(intent) }
+            }, 400)
+        }
         speech.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
-                listeningState.value = false
-                val text = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull().orEmpty()
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (text.isNotBlank()) {
                     heardState.value = text
-                    onCommand(parse(text))
+                    onText(text)
                 }
+                if (continuous) again() else listeningState.value = false
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
-                partialResults
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.let { heardState.value = it }
+                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { heardState.value = it }
             }
 
             override fun onError(error: Int) {
+                val silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                if (continuous && (silence || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) return again()
                 listeningState.value = false
                 Log.w(TAG, "Reconhecimento de voz falhou: $error")
+                problemState.value = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> tr(R.string.nao_ouvi_nada_tente_de_novo)
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                        tr(R.string.o_reconhecimento_de_voz_deste_aparelho)
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr(R.string.sem_permissao_de_microfone_neste_aparelho)
+                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                        tr(R.string.o_reconhecimento_de_voz_deste_aparelho_2)
+                    else -> tr(R.string.o_reconhecimento_de_voz_falhou_erro, error)
+                }
             }
 
             override fun onReadyForSpeech(params: Bundle?) {
                 listeningState.value = true
             }
 
-            override fun onEndOfSpeech() {
-                listeningState.value = false
-            }
-
+            override fun onEndOfSpeech() = Unit
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-        }
-        return runCatching {
-            speech.startListening(intent)
-            true
-        }.getOrDefault(false)
+        listeningState.value = true
+        return runCatching { speech.startListening(intent) }.onFailure { stopListening() }.isSuccess
     }
 
     fun stopListening() {
-        runCatching { recognizer?.cancel() }
-        runCatching { recognizer?.destroy() }
+        val old = recognizer
         recognizer = null
+        runCatching { old?.cancel() }
+        runCatching { old?.destroy() }
         listeningState.value = false
     }
 
@@ -600,46 +653,51 @@ class VoiceCommands(
                 .replace(Regex("\\s+"), " ")
                 .trim()
 
-        /** Entende o comando falado. Ordem importa: frases longas antes das curtas. */
+        /** Primeiro os comandos da pessoa, depois os prontos. */
+        fun understand(raw: String, own: List<NextVoiceCommand>): VoiceCommand {
+            val said = " ${normalize(raw)} "
+            val mine = own.filter { it.enabled && normalize(it.phrase).isNotEmpty() }
+                .sortedByDescending { it.phrase.length }
+                .firstOrNull { " ${normalize(it.phrase)} " in said } ?: return parse(raw)
+            // "Abrir um app" criado pela pessoa não tem nome de app; a câmera era a única opção na 0.8.0.
+            return VoiceCommand(mine.action, if (mine.action == VoiceAction.OPEN_APP) mine.argument else "", raw)
+        }
+
+        /** Entende o comando falado, em português ou inglês. A ordem importa: frases longas antes das curtas. */
         fun parse(raw: String): VoiceCommand {
             val text = normalize(raw)
-            fun command(action: VoiceAction, argument: String = "") =
-                VoiceCommand(action, argument, raw)
+            fun command(action: VoiceAction, argument: String = "") = VoiceCommand(action, argument, raw)
+            fun has(vararg parts: String) = parts.any { it in text }
+            // A palavra inteira, para "play" não aparecer dentro de "display".
+            fun word(vararg words: String) = words.any { " $it " in " $text " }
             return when {
                 text.isEmpty() -> command(VoiceAction.UNKNOWN)
-                text.startsWith("abrir ") || text.startsWith("abre ") || text.startsWith("abra ") ->
-                    command(
-                        VoiceAction.OPEN_APP,
-                        raw.substringAfter(' ').trim(),
-                    )
-                "encerrar" in text || "terminar sessao" in text || "fechar sessao" in text ->
-                    command(VoiceAction.END_SESSION)
-                "ajuda" in text || "socorro" in text -> command(VoiceAction.HELP)
-                "lanterna" in text && ("deslig" in text || "apag" in text) ->
-                    command(VoiceAction.TORCH_OFF)
-                "lanterna" in text -> command(VoiceAction.TORCH_ON)
-                "volume" in text && ("aument" in text || "mais" in text || "sobe" in text || "subir" in text) ->
-                    command(VoiceAction.VOLUME_UP)
-                "volume" in text && ("diminu" in text || "menos" in text || "baixa" in text || "baixar" in text) ->
-                    command(VoiceAction.VOLUME_DOWN)
-                "mudo" in text || "silencio" in text || "sem som" in text -> command(VoiceAction.MUTE)
-                "proxima" in text || "proximo" in text || "avancar" in text ->
-                    command(VoiceAction.MEDIA_NEXT)
-                "anterior" in text || "voltar musica" in text -> command(VoiceAction.MEDIA_PREVIOUS)
-                "pausar" in text || "pausa" in text || "tocar" in text || "play" in text ||
-                    "continuar" in text -> command(VoiceAction.MEDIA_PLAY_PAUSE)
-                "rolar para baixo" in text || "descer" in text || "para baixo" in text ->
-                    command(VoiceAction.SCROLL_DOWN)
-                "rolar para cima" in text || "subir a tela" in text || "para cima" in text ->
-                    command(VoiceAction.SCROLL_UP)
-                "tocar no centro" in text || "clicar" in text || "confirmar" in text ->
-                    command(VoiceAction.TAP_CENTER)
-                "bloquear" in text || "travar a tela" in text -> command(VoiceAction.LOCK)
-                "notificacoes" in text || "avisos" in text -> command(VoiceAction.NOTIFICATIONS)
-                "recentes" in text || "aplicativos abertos" in text -> command(VoiceAction.RECENTS)
-                "inicio" in text || "tela inicial" in text || "home" in text ->
-                    command(VoiceAction.HOME)
-                "voltar" in text -> command(VoiceAction.BACK)
+                listOf("abrir ", "abre ", "abra ", "open ").any(text::startsWith) ->
+                    command(VoiceAction.OPEN_APP, raw.trim().substringAfter(' ').trim())
+                has("encerrar", "terminar sessao", "fechar sessao", "desconect", "end session", "disconnect") -> command(VoiceAction.END_SESSION)
+                word("conectar", "conecte", "connect") -> command(VoiceAction.CONNECT)
+                has("backup") -> command(VoiceAction.BACKUP)
+                word("bateria", "battery") -> command(VoiceAction.BATTERY)
+                word("alarme", "alarm") -> command(VoiceAction.ALARM)
+                word("vibrar", "vibre", "vibrate") -> command(VoiceAction.VIBRATE)
+                word("ajuda", "socorro", "help") -> command(VoiceAction.HELP)
+                has("lanterna", "flashlight") && has("deslig", "apag", " off") -> command(VoiceAction.TORCH_OFF)
+                has("lanterna", "flashlight") -> command(VoiceAction.TORCH_ON)
+                has("volume") && has("aument", "mais", "sobe", "subir", "up") -> command(VoiceAction.VOLUME_UP)
+                has("volume") && has("diminu", "menos", "baixa", "down") -> command(VoiceAction.VOLUME_DOWN)
+                has("tirar do silencioso", "tirar do mudo", "ligar o som", "unmute") -> command(VoiceAction.UNMUTE)
+                word("mudo", "silencio", "silenciar", "mute") || has("sem som") -> command(VoiceAction.MUTE)
+                word("proxima", "proximo", "avancar", "next") -> command(VoiceAction.MEDIA_NEXT)
+                word("anterior", "previous") || has("voltar musica") -> command(VoiceAction.MEDIA_PREVIOUS)
+                has("tocar no centro") || word("clicar", "confirmar", "tap", "click") -> command(VoiceAction.TAP_CENTER)
+                word("pausar", "pausa", "pause", "tocar", "play", "continuar") -> command(VoiceAction.MEDIA_PLAY_PAUSE)
+                has("para baixo", "scroll down") || word("descer") -> command(VoiceAction.SCROLL_DOWN)
+                has("para cima", "subir a tela", "scroll up") -> command(VoiceAction.SCROLL_UP)
+                word("bloquear", "lock") || has("travar a tela") -> command(VoiceAction.LOCK)
+                word("notificacoes", "avisos", "notifications") -> command(VoiceAction.NOTIFICATIONS)
+                word("recentes", "recents") || has("aplicativos abertos") -> command(VoiceAction.RECENTS)
+                word("inicio", "home") || has("tela inicial") -> command(VoiceAction.HOME)
+                word("voltar", "back") -> command(VoiceAction.BACK)
                 else -> command(VoiceAction.UNKNOWN)
             }
         }
@@ -733,7 +791,7 @@ object Phrasebook {
         "ola" to ("Hello" to "Hola"),
         "bom dia" to ("Good morning" to "Buenos días"),
         "boa tarde" to ("Good afternoon" to "Buenas tardes"),
-        "boa noite" to ("Good evening" to "Buenas noches"),
+        tr(R.string.boa_noite) to ("Good evening" to "Buenas noches"),
         "obrigado" to ("Thank you" to "Gracias"),
         "obrigada" to ("Thank you" to "Gracias"),
         "por favor" to ("Please" to "Por favor"),
@@ -972,19 +1030,21 @@ class Intercom(context: Context) {
 
 // ---------------------------------------------------------------------- 148: acessibilidade
 
-enum class CameraGesture {
-    /** Cabeça para a esquerda / direita: navegar. */
-    HEAD_LEFT, HEAD_RIGHT,
-    /** Aceno (sim): confirmar. */
-    NOD,
-    /** Balanço (não): cancelar/voltar. */
-    SHAKE,
-    /** Rosto some por um instante (olhos fechados por 1 s, mão na frente): selecionar.
-     *  Não é detecção de piscada de verdade — sem marcos faciais não há como saber
-     *  se o olho fechou; o gesto honesto é "sumiu e voltou". */
-    FACE_HIDDEN,
-    /** Sopro no microfone: ação alternativa. */
-    BLOW,
+enum class CameraGesture(val key: TvKey? = null, val button: RemoteButton? = null) {
+    HEAD_LEFT(TvKey.LEFT),
+    HEAD_RIGHT(TvKey.RIGHT),
+
+    /** Aceno de sim. */
+    NOD(TvKey.OK),
+
+    /** Balanço de não. */
+    SHAKE(button = RemoteButton.BACK),
+
+    /** O rosto some por cerca de um segundo. Não é piscada: sem marcos dos olhos não dá para saber. */
+    FACE_HIDDEN(button = RemoteButton.HOME),
+
+    /** Sopro no microfone. */
+    BLOW(TvKey.DOWN),
 }
 
 /**
@@ -1309,20 +1369,3 @@ class BlowDetector(
         private const val FRAMES_NEEDED = 6 // ~300 ms de sopro
     }
 }
-
-/** Resumo honesto do que cada peça de voz consegue neste aparelho. */
-fun voiceCapabilities(context: Context): List<String> = listOf(
-    "Comandos por voz pt-BR: " +
-        if (VoiceCommands.available(context)) "disponível" else "sem serviço de reconhecimento",
-    "Microfone: " +
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        ) "permitido" else "sem permissão",
-    "Câmera frontal: " +
-        if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) {
-            "presente"
-        } else {
-            "ausente"
-        },
-    "Piscada: não detectada (exige marcos faciais); rosto escondido e sopro fazem o papel",
-)

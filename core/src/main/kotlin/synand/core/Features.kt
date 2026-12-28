@@ -3,7 +3,6 @@ package synand.core
 import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 
 /** Senha de convidado: vale até expirar ou ser revogada, sem virar pareamento. */
 class GuestTokens(private val nowMs: () -> Long) {
@@ -284,9 +283,13 @@ data class AccessEntry(
 /** Amostra de tráfego para o gráfico do painel. */
 data class TrafficSample(val atMs: Long, val bytesPerSecond: Long)
 
-fun formatBytes(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${(bytes / 1024.0 * 10).roundToInt() / 10.0} KB"
-    bytes < 1024L * 1024 * 1024 -> "${(bytes / (1024.0 * 1024) * 10).roundToInt() / 10.0} MB"
-    else -> "${(bytes / (1024.0 * 1024 * 1024) * 100).roundToInt() / 100.0} GB"
+/** Com a vírgula ou o ponto do idioma, e sem casas que não dizem nada ("500 MB"). */
+fun formatBytes(bytes: Long, locale: java.util.Locale = java.util.Locale.getDefault()): String {
+    val number = java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 }
+    return when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "${number.format(bytes / 1024.0)} KB"
+        bytes < 1024L * 1024 * 1024 -> "${number.format(bytes / (1024.0 * 1024))} MB"
+        else -> "${number.apply { maximumFractionDigits = 2 }.format(bytes / (1024.0 * 1024 * 1024))} GB"
+    }
 }

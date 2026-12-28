@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.LockGate
 import io.github.nabikendo.synand.ui.MainButton
 import io.github.nabikendo.synand.ui.Page
@@ -230,7 +231,7 @@ class PaperActivity : ComponentActivity() {
     private fun send(peer: Peer, blackAndWhite: Boolean) {
         sending = true
         lifecycleScope.launch {
-            val name = "Digitalizado " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")) + ".pdf"
+            val name = tr(R.string.digitalizado) + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")) + ".pdf"
             val pdf = withContext(Dispatchers.IO) { runCatching { scanned.toPdf(pages.toList(), name, blackAndWhite) }.getOrNull() }
             val link = pdf?.let { graph.connectForFile(peer) }
             val sent = when {

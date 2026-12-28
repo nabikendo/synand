@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.viewer
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.compose.LocalActivity
@@ -43,6 +44,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -72,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -96,6 +99,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.next.CaptionsBar
+import io.github.nabikendo.synand.next.CinemaOverlay
+import io.github.nabikendo.synand.next.ImageClipboard
+import io.github.nabikendo.synand.next.MacroChip
+import io.github.nabikendo.synand.next.MacroNameDialog
+import io.github.nabikendo.synand.next.TalkButton
+import io.github.nabikendo.synand.next.hasPermission
+import io.github.nabikendo.synand.next.title
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.BigNumbers
 import io.github.nabikendo.synand.ui.batteryNumbers
 import io.github.nabikendo.synand.ui.bytesNumber
@@ -121,6 +133,7 @@ import synand.core.TouchAction
 import synand.core.TouchpadCursor
 import synand.core.TvKey
 import synand.core.Zoom
+import synand.core.SessionProfile
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -203,15 +216,35 @@ private fun Mirror(
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val spaceAtSide = maxWidth / maxHeight > ratio
+        val fill = if (tools.cinema && tools.cinemaFill) (maxWidth / maxHeight / ratio).let { maxOf(it, 1 / it) } else 1f
         RemoteSurface(
             model, state, tools,
-            Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = spaceAtSide).fileDrop(!state.guest) { uris ->
+            Modifier.scale(fill).aspectRatio(ratio, matchHeightConstraintsFirst = spaceAtSide).fileDrop(!state.guest) { uris ->
                 model.currentLink()?.let { link -> context.graph.inbox.sendFiles(link, uris) }
             },
         ) { textureView = it }
-        if (!inPip) {
+        LaunchedEffect(tools.clip, state.recording) {
+            if (!tools.clip || !state.recording) return@LaunchedEffect
+            delay(30_000)
+            tools.clip = false
+            RecordingService.stop()
+        }
+        LaunchedEffect(state.reconnecting) {
+            if (state.reconnecting) {
+                tools.captions = false
+                tools.talking = false
+            }
+        }
+        FaceControl(state, model, tools)
+        if (tools.captions && state.caption.isNotBlank()) {
+            CaptionsBar(state.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = if (inPip) 4.dp else 96.dp))
+        }
+        if (state.reconnecting) ReconnectingChip()
+        if (!inPip && tools.cinema) {
+            CinemaOverlay(state, model, tools)
+        } else if (!inPip) {
             StatusChip(state)
-            if (!state.controlEnabled && !state.guest && !state.mode.pictureOnly) ControlOffNotice(state.peerName)
+            if (!state.controlEnabled && !state.reconnecting && !state.guest && !state.mode.pictureOnly) ControlOffNotice(state.peerName)
             if (state.guest) GuestNotice()
             if (state.mode.pictureOnly) {
                 PictureControls(state, model, tools)
@@ -219,29 +252,35 @@ private fun Mirror(
                 Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip, compact = compact)
             }
             if (compact || multiWindow) DragHandle { tools.capture() }
-            io.github.nabikendo.synand.next.CinemaOverlay(
-                visible = tools.cinema, playing = state.media?.playing ?: true,
-                volume = state.remoteVolume.coerceAtLeast(0) / 100f,
-                brightness = state.remoteBrightness.coerceAtLeast(0) / 100f,
-                onTogglePlay = { model.media(synand.core.MediaAction.PLAY_PAUSE) },
-                onVolume = { model.setRemoteVolume((it * 100).toInt()) },
-                onBrightness = { model.setRemoteBrightness((it * 100).toInt()) },
-                onExit = { tools.cinema = false },
-            )
-            if (tools.reading) {
-                // Modo leitura (50): véu quente e suave sobre a imagem; o zoom de pinça amplia o texto.
-                Box(
-                    Modifier.fillMaxSize().background(
-                        androidx.compose.ui.graphics.Color(0x33FFB74D),
-                    ),
-                )
-            }
-            if (tools.captions && state.caption.isNotBlank()) {
-                io.github.nabikendo.synand.next.CaptionsBar(state.caption, true, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
-            }
+            if (tools.talking) TalkButton(model, tools)
+            MacroChip(state, model, tools)
+            tools.macroDraft?.let { steps -> MacroNameDialog(steps) { tools.macroDraft = null } }
             if (state.mode == ViewerMode.REMOTE) RemotePad(state, model)
             SessionSheets(state, model, tools)
         }
+    }
+}
+
+/** O rosto na frente deste aparelho comanda o outro (148). A imagem da câmera não sai daqui. */
+@Composable
+private fun FaceControl(state: ViewerState, model: ViewerModel, tools: SessionTools) {
+    if (!tools.face || !state.canTouch) return
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val voice = context.graph.nextVoice
+        val on = voice.setFaceControl(true) { gesture ->
+            gesture.key?.let(model::tvKey) ?: gesture.button?.let(model::press)
+        }
+        if (!on) tools.face = false
+        onDispose { voice.setFaceControl(false) }
+    }
+}
+
+/** A imagem parou porque a conexão caiu: sem isto, pareceria que o outro aparelho travou. */
+@Composable
+private fun BoxScope.ReconnectingChip() {
+    Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = Color.Black.copy(alpha = 0.7f), contentColor = Color.White) {
+        Text(stringResource(R.string.reconnecting), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -255,6 +294,7 @@ private fun BoxScope.StatusChip(state: ViewerState) {
             Route.BLUETOOTH -> add(stringResource(R.string.route_bluetooth))
             Route.WIFI -> Unit
         }
+        state.profile?.let { add(it.title) }
         if (state.saving) add(stringResource(R.string.eco_on))
         if (state.fps > 0) add(stringResource(R.string.fps_label, state.fps))
         if (state.battery >= 0) add(stringResource(R.string.battery_level, state.battery))
@@ -386,8 +426,24 @@ private fun RemoteSurface(
             },
         )
         // Camada de toques, sem transformação: as coordenadas são sempre as da caixa da imagem.
+        val wheel = remember { MouseWheel(scope, model) }
+        val withMouse = state.canTouch && !zoomMode && !pointerMode && !helpMode
         Box(
             Modifier.fillMaxSize().onSizeChanged { boxSize = it }
+                .then(if (withMouse && state.mode == ViewerMode.CONTROL) Modifier.touchEcho() else Modifier)
+                .then(
+                    if (!withMouse) Modifier else Modifier.mouse(
+                        onHover = { place ->
+                            val (x, y) = zoom.toImage(place.x, place.y)
+                            model.cursor(x / boxSize.width, y / boxSize.height)
+                        },
+                        onScroll = { place, amount ->
+                            val (x, y) = zoom.toImage(place.x, place.y)
+                            wheel.turn(x / boxSize.width, y / boxSize.height, amount)
+                        },
+                        onSecondary = { model.press(RemoteButton.BACK) },
+                    ),
+                )
                 .then(
                     when {
                         helpMode -> Modifier.pointerInput(Unit) {
@@ -733,6 +789,8 @@ private fun MorePanel(
     }
     val peerNotifications by graph.preferences.peerNotifications.collectAsStateWithLifecycle()
     val cursorThere by graph.preferences.cursorThere.collectAsStateWithLifecycle()
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tools.face = it }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tools.talking = it }
     val open = @Composable { action: SessionAction ->
         if (action.available(state)) {
             PanelAction(action.look.icon, action.look.label) {
@@ -762,6 +820,7 @@ private fun MorePanel(
                     LevelSlider(R.drawable.ic_brightness_low, R.string.quick_brightness, state.remoteBrightness, model::setRemoteBrightness)
                 }
             }
+            if (!state.guest && !state.mode.pictureOnly) ProfileChoice(state, model)
             open(SessionAction.APPS)
             open(SessionAction.MEDIA)
             if (state.canTouch) {
@@ -863,6 +922,7 @@ private fun MorePanel(
             open(SessionAction.ANNOTATE)
             open(SessionAction.READ_SCREEN)
             if (!compact) PanelAction(R.drawable.ic_record, if (state.recording) R.string.record_stop else R.string.record) {
+                tools.clip = false
                 tools.toggleRecording()
                 onDone()
             }
@@ -877,75 +937,54 @@ private fun MorePanel(
             PanelAction(R.drawable.ic_clipboard, R.string.clipboard_ask) {
                 model.currentLink()?.let(graph.inbox::requestClipboard)
             }
-            if (!state.guest && state.offers(Caps.NEXT)) {
-                val sendNext: (Message.Feature) -> Unit = { feature ->
-                    if (tools.macroRecording && feature.kind != "intercom") tools.macroSteps += feature
-                    model.sendFeature(feature)
+            PanelSwitch(R.drawable.ic_tv, R.string.next_cinema, tools.cinema, { tools.cinema = it; onDone() }, R.string.next_cinema_help)
+            PanelAction(R.drawable.ic_file, R.string.next_reading) {
+                tools.sheet = SessionSheet.Reader
+                onDone()
+            }
+            PanelAction(R.drawable.ic_clipboard, R.string.next_copy_image) {
+                tools.capture()?.let { ImageClipboard.copyBitmap(context, it) }
+                onDone()
+            }
+            if (!compact && !state.recording) {
+                PanelAction(R.drawable.ic_record, R.string.next_clip) {
+                    tools.clip = true
+                    tools.toggleRecording()
+                    onDone()
                 }
-                PanelSwitch(R.drawable.ic_tv, R.string.next_cinema, tools.cinema, { tools.cinema = it }, R.string.next_cinema_help)
+            }
+            if (state.canTouch) {
+                PanelAction(R.drawable.ic_play, R.string.next_macros) {
+                    tools.sheet = SessionSheet.Macros
+                    onDone()
+                }
+                PanelAction(R.drawable.ic_volume, R.string.next_voice) {
+                    tools.sheet = SessionSheet.Voice
+                    onDone()
+                }
+                PanelSwitch(R.drawable.ic_person, R.string.next_face, tools.face, { on ->
+                    if (on && !hasPermission(context, Manifest.permission.CAMERA)) askCamera.launch(Manifest.permission.CAMERA) else tools.face = on
+                }, R.string.next_face_help)
+            }
+            if (!state.guest && state.offers(Caps.NEXT)) {
                 PanelSwitch(R.drawable.ic_notifications, R.string.next_captions, tools.captions, {
                     tools.captions = it
-                    sendNext(Message.Feature("voice-listen", if (it) 1 else 0))
+                    model.sendFeature(Message.Feature("voice-listen", if (it) 1 else 0))
                 }, R.string.next_captions_help)
-                PanelAction(R.drawable.ic_help, R.string.next_help_button) {
-                    sendNext(Message.Feature("help", 1, 60, state.peerName)); onDone()
-                }
-                PanelAction(R.drawable.ic_clipboard, R.string.next_copy_image) {
-                    tools.capture()?.let { bitmap ->
-                        io.github.nabikendo.synand.next.ImageClipboard.copyBitmap(context, bitmap)
+                PanelSwitch(R.drawable.ic_volume, R.string.next_intercom, tools.talking, { on ->
+                    if (on && !hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
+                        askMic.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        tools.talking = on
+                        if (on) onDone()
                     }
+                }, R.string.next_intercom_help)
+                PanelAction(R.drawable.ic_help, R.string.next_help_button) {
+                    model.sendFeature(Message.Feature("help", 1, 60, graph.deviceName()))
                     onDone()
                 }
                 PanelAction(R.drawable.ic_clock, R.string.next_timer) {
-                    sendNext(Message.Feature("timer-end", 1, 30)); onDone()
-                }
-                PanelSwitch(R.drawable.ic_volume, R.string.next_intercom, tools.talking, { on ->
-                    tools.talking = on
-                    val intercom = graph.nextVoice.intercom
-                    if (on) {
-                        model.sendFeature(Message.Feature("intercom", 1))
-                        intercom.startRecording { chunk ->
-                            model.sendFeature(Message.Feature("intercom", 4, 0, "", chunk))
-                        }
-                    } else {
-                        intercom.stopRecording()
-                        model.sendFeature(Message.Feature("intercom", 2))
-                    }
-                }, R.string.next_intercom_help)
-                PanelSwitch(R.drawable.ic_watch, R.string.next_reading, tools.reading, { tools.reading = it }, R.string.next_reading_help)
-                PanelAction(R.drawable.ic_record, R.string.next_clip) {
-                    // Clipe curto (43): grava a sessão por 30 s e para sozinho.
-                    if (!state.recording) {
-                        tools.toggleRecording()
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                            { if (state.recording) tools.toggleRecording() }, 30_000,
-                        )
-                    }
-                    onDone()
-                }
-                PanelAction(
-                    R.drawable.ic_edit,
-                    if (tools.macroRecording) R.string.next_macro_stop else R.string.next_macro_record,
-                ) {
-                    if (tools.macroRecording) {
-                        tools.macroRecording = false
-                        val steps = tools.macroSteps.map {
-                            io.github.nabikendo.synand.next.MacroStep(it.kind, it.a, it.b, it.text)
-                        }
-                        if (steps.isNotEmpty()) {
-                            io.github.nabikendo.synand.next.MacroStore(context)
-                                .upsert(io.github.nabikendo.synand.next.Macro("Macro da sessão", steps))
-                        }
-                        tools.macroSteps.clear()
-                    } else {
-                        tools.macroSteps.clear()
-                        tools.macroRecording = true
-                        tools.macroLastAtMs = System.currentTimeMillis()
-                    }
-                }
-                PanelAction(R.drawable.ic_play, R.string.next_macro_replay) {
-                    val macro = io.github.nabikendo.synand.next.MacroStore(context).find("Macro da sessão")
-                    macro?.steps?.forEach { step -> model.sendFeature(step.toFeature()) }
+                    tools.sheet = SessionSheet.Timer
                     onDone()
                 }
             }
@@ -953,6 +992,18 @@ private fun MorePanel(
                 tools.sheet = SessionSheet.Bar
                 onDone()
             }
+        }
+    }
+}
+
+/** O perfil do grupo pode ser trocado só nesta sessão. */
+@Composable
+private fun ProfileChoice(state: ViewerState, model: ViewerModel) {
+    Text(tr(R.string.perfil_da_sessao), Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp), style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
+        FilterChip(state.profile == null, { model.setProfile(null) }, { Text(tr(R.string.geral)) })
+        SessionProfile.BUILTINS.forEach { profile ->
+            FilterChip(state.profile?.id == profile.id, { model.setProfile(profile) }, { Text(profile.title) })
         }
     }
 }

@@ -27,7 +27,7 @@ extensions.configure<ApplicationExtension> {
         versionName = appVersion
         // O leitor de texto traz uma biblioteca grande por processador. Celulares, tablets e TVs são ARM.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "io.github.nabikendo.synand.TestRunner"
     }
 
     signingConfigs {
@@ -51,6 +51,9 @@ extensions.configure<ApplicationExtension> {
             signingConfig = signingConfigs.findByName("synand") ?: signingConfigs.getByName("debug")
         }
     }
+
+    // O Android passa a oferecer o idioma do app nas configurações dele.
+    androidResources { generateLocaleConfig = true }
 
     buildFeatures {
         compose = true

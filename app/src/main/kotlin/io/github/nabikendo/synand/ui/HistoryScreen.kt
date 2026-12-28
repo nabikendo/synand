@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.tr
 import java.text.DateFormat
 import java.util.Date
 import synand.core.LinkQuality
@@ -101,8 +102,8 @@ fun latencyNumbers(report: SessionReport) = if (report.latency.isEmpty()) {
     emptyList()
 } else {
     listOf(
-        BigNumber(report.averageLatencyMs.toString(), " ms", stringResource(R.string.number_delay_average)),
-        BigNumber(report.worstLatencyMs.toString(), " ms", stringResource(R.string.number_delay_worst)),
+        BigNumber(report.averageLatencyMs.toString(), tr(R.string.ms), stringResource(R.string.number_delay_average)),
+        BigNumber(report.worstLatencyMs.toString(), tr(R.string.ms), stringResource(R.string.number_delay_worst)),
     )
 }
 

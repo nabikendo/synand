@@ -8,9 +8,11 @@ mkdir -p android-results
 "$adb" install -r -g app/build/outputs/apk/debug/app-debug.apk || exit 1
 "$adb" install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 "$adb" logcat -c
+# Os testes procuram os textos em português, e o emulador vem em inglês.
+"$adb" shell cmd locale set-app-locales "$app" --user 0 --locales pt-BR || exit 1
 
 # Um teste por vez: se o app cair, os outros ainda rodam.
-runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
+runner="$app.test/$app.TestRunner"
 discovery=$("$adb" shell am instrument -w -r -e log true "$runner" | tr -d '\r')
 printf '%s\n' "$discovery" > android-results/discovery.txt
 tests=$(printf '%s\n' "$discovery" |

@@ -115,7 +115,7 @@ class TogetherAndroidTest {
         Device.waitFor("janela da pergunta") { Unit.takeIf { asking() } }
         Device.waitFor("resposta aceita", 30_000) {
             if (!asking()) return@waitFor Unit
-            if (Device.isShowing(label)) Device.tap(label)
+            Device.tapIfShowing(label)
             null
         }
     }

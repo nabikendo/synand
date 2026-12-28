@@ -27,7 +27,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import synand.core.EndReason
 import synand.core.HandOverPass
 import synand.core.InviteAnswer
@@ -90,6 +92,13 @@ class HostController(private val context: Context) {
     @Volatile
     private var confirmed: Session? = null
 
+    private val ui = MainScope()
+
+    private companion object {
+        /** Quanto a captura espera o aparelho que caiu. Maior que a procura do lado de lá. */
+        const val RESUME_MS = 30_000L
+    }
+
     private val handOver = HandOverPass({ SystemClock.elapsedRealtime() })
 
     @Suppress("DEPRECATION") // FLAG_KEEP_SCREEN_ON exigiria uma janela visível neste aparelho.
@@ -106,7 +115,7 @@ class HostController(private val context: Context) {
     val isBusy: Boolean get() = session != null
 
     init {
-        MainScope().launch {
+        ui.launch {
             ControlService.current.collect { session?.sendState() }
         }
     }
@@ -133,7 +142,7 @@ class HostController(private val context: Context) {
 
             override fun onClosed() {
                 context.graph.inbox.onLinkClosed(link)
-                main.post { session?.takeIf { it.link === link }?.let { finish(it, null) } }
+                main.post { session?.takeIf { it.link === link }?.let(::lost) }
             }
         })
     }
@@ -141,6 +150,12 @@ class HostController(private val context: Context) {
     /** Encerra pelo lado de cá: botão no app ou na notificação. */
     fun stop() {
         session?.let { finish(it, EndReason.FINISHED) }
+    }
+
+    fun stopAny(): Boolean {
+        val open = session ?: return false
+        finish(open, EndReason.FINISHED)
+        return true
     }
 
     /** Abre a pergunta do Android "Compartilhar a tela?", ou a do Synand para câmera e comandos. */
@@ -287,6 +302,10 @@ class HostController(private val context: Context) {
             if (!link.peer.guest) link.send(Message.InviteReply(onInvite(link, message)))
             return
         }
+        if (message is Message.Feature && message.kind == "resume") {
+            if (!link.peer.guest) resume(link, message)
+            return
+        }
         if (message is Message.Feature) {
             if (!link.peer.guest) {
                 val graph = context.graph
@@ -420,6 +439,44 @@ class HostController(private val context: Context) {
         Notifications.updateMirroring(context)
     }
 
+    /**
+     * A conexão caiu sem despedida. A captura continua por um instante, à espera do mesmo aparelho: o Wi-Fi oscilar
+     * não pode custar outra pergunta. Ninguém recebe imagem enquanto isso, e o botão de encerrar segue valendo.
+     */
+    private fun lost(session: Session) {
+        if (session !== confirmed || session.kind != Kind.SCREEN || session.link.peer.guest) {
+            finish(session, null)
+            return
+        }
+        val gone = session.link
+        session.audio?.stop()
+        session.audio = null
+        session.brightness = null
+        NotificationRelay.sink = null
+        ControlService.current.value?.reset()
+        context.graph.nextVoice.stopAll()
+        ui.launch {
+            withTimeoutOrNull(RESUME_MS) {
+                context.graph.peers.all.first { peers -> peers.none { it.fingerprint == gone.peer.fingerprint } }
+            }
+            if (session.link === gone) finish(session, null)
+        }
+    }
+
+    /** O mesmo aparelho voltou depois de uma queda. Sem sessão para retomar, diz isso em vez de abrir uma pergunta. */
+    private fun resume(link: Link, wanted: Message.Feature) {
+        val open = session?.takeIf { it === confirmed && it.kind == Kind.SCREEN && it.link.peer.fingerprint == link.peer.fingerprint }
+        link.send(Message.Feature("resume-result", 0, if (open != null) 1 else 0))
+        if (open == null) return
+        val old = open.link
+        open.link = link
+        context.graph.sessionEnded(old)
+        context.graph.sessionStarted(link)
+        old.close()
+        open.sendState()
+        open.encoder?.retarget(Message.StartMirror(wanted.a.toInt().coerceIn(320, 4096), wanted.b.toInt().coerceIn(320, 4096)))
+    }
+
     private fun logAccess(session: Session) {
         if (session.startedAtMs == 0L) return
         val peer = session.link.peer
@@ -435,7 +492,7 @@ class HostController(private val context: Context) {
         runCatching { control.startActivity(intent) }
     }
 
-    private fun media(session: Session) = session.media ?: HostMedia(context, session.link::send).also { session.media = it }
+    private fun media(session: Session) = session.media ?: HostMedia(context) { session.link.send(it) }.also { session.media = it }
 
     private fun watchNotifications(link: Link, on: Boolean) {
         NotificationRelay.sink = null
@@ -509,7 +566,7 @@ class HostController(private val context: Context) {
             return
         }
         val busy = context.graph.viewing.value || context.graph.web.isActive ||
-            (previous != null && previous.link.peer.fingerprint != link.peer.fingerprint)
+            (previous != null && previous.link.peer.fingerprint != link.peer.fingerprint && !previous.link.isClosed)
         if (busy) {
             link.end(EndReason.BUSY)
             return
@@ -536,6 +593,8 @@ class HostController(private val context: Context) {
         Notifications.cancelRecording(context)
         context.graph.sessionEnded(ending.link)
         NotificationRelay.sink = null
+        // Legendas e interfone não podem seguir com o microfone daqui depois da sessão.
+        context.graph.nextVoice.stopAll()
         ending.media?.stop()
         ending.audio?.stop()
         ending.encoder?.stop()

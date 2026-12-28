@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.ui
 
+import io.github.nabikendo.synand.next.WifiQrOverlay
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import synand.core.formatBytes
 /** Confirmação de arquivo recebido e progresso da transferência, em qualquer tela. */
 @Composable
 fun InboxOverlay() {
+    WifiQrOverlay()
     val graph = LocalContext.current.graph
     val offer by graph.inbox.incomingOffer.collectAsStateWithLifecycle()
     val transfer by graph.inbox.transfer.collectAsStateWithLifecycle()

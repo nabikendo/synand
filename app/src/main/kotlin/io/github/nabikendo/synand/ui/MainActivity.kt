@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
         graph.nextHost.attachActivity(this)
         io.github.nabikendo.synand.next.NextScheduler.arm(this)
         io.github.nabikendo.synand.next.NextScheduler.watchRules(this)
+        lifecycleScope.launch { io.github.nabikendo.synand.next.NextBackup.runIfDue(applicationContext) }
         graph.discovery.startSearch()
         graph.home.start()
         graph.cable.refresh()

@@ -143,6 +143,12 @@ class HostController(private val context: Context) {
         session?.let { finish(it, EndReason.FINISHED) }
     }
 
+    fun stopAny(): Boolean {
+        val open = session ?: return false
+        finish(open, EndReason.FINISHED)
+        return true
+    }
+
     /** Abre a pergunta do Android "Compartilhar a tela?", ou a do Synand para câmera e comandos. */
     fun askConsent() {
         val asking = session ?: return

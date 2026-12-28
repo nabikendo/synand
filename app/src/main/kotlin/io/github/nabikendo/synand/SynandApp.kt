@@ -102,12 +102,15 @@ class Graph(private val app: Application) {
     val look = LookController(app, preferences) { inbox.events.tryEmit(it) }
     private val scope = MainScope()
     val home = HomeNetwork(app)
+
+    /** O QR do Wi-Fi pedido pelo outro aparelho, até alguém fechar. */
+    val wifiQr = MutableStateFlow<String?>(null)
     val nextHost = io.github.nabikendo.synand.next.NextHost(
         app,
-        // O payload traz a senha do Wi-Fi: nunca vai para evento/toast/log.
-        // A exibição do QR em si fica para a frente da tela; aqui só o aviso.
-        onShowWifiQr = { _ -> inbox.events.tryEmit("QR do Wi-Fi pronto") },
+        // Traz a senha do Wi-Fi: fica só na tela, nunca em aviso nem em registro.
+        onShowWifiQr = { wifiQr.value = it },
         onBarcode = { value, _ -> inbox.events.tryEmit("Código lido: $value") },
+        onTimerEnd = { endSessions() },
         locationOptIn = { io.github.nabikendo.synand.next.NextPrefs.getBoolean(app, "location_opt_in", false) },
     )
     val nextNet = io.github.nabikendo.synand.next.NextNet(app) { text ->
@@ -130,6 +133,13 @@ class Graph(private val app: Application) {
 
     /** Cada tela de controle avisa quando começa e quando termina. */
     @Synchronized
+    /** Encerra o que houver: esta tela sendo vista, ou outra vista daqui. */
+    fun endSessions(): Boolean {
+        val viewing = viewers.filterIsInstance<io.github.nabikendo.synand.viewer.ViewerModel>()
+        viewing.forEach { it.disconnect() }
+        return host.stopAny() || viewing.isNotEmpty()
+    }
+
     fun setViewing(viewer: Any, on: Boolean) {
         if (on) viewers += viewer else viewers -= viewer
         viewingState.value = viewers.isNotEmpty()
@@ -328,24 +338,22 @@ class Graph(private val app: Application) {
     /**
      * Manda um recurso e espera a resposta ("<kind>-result") numa conexão curta própria,
      * para a tela mostrar o resultado de verdade (onde está, casa inteligente, VPN…).
-     * Devolve o texto da resposta, ou null se ninguém respondeu a tempo.
+     * Na resposta, b=0 é "não deu"; null é ninguém ter respondido a tempo.
      */
-    suspend fun askFeature(peer: Peer, feature: Message.Feature, timeoutMs: Long = 12_000): String? {
+    suspend fun askFor(peer: Peer, feature: Message.Feature, timeoutMs: Long = 12_000): Message.Feature? {
         if (!peer.has(Caps.NEXT) || peer.guest) return null
         val link = try {
             connect(endpointsOf(peer), peer)
         } catch (_: Exception) {
             return null
         }
-        val answer = CompletableDeferred<String>()
+        val answer = CompletableDeferred<Message.Feature>()
         return try {
             link.statusProvider = { statusMessage(app) }
             link.start(object : Link.Listener {
                 override fun onMessage(message: Message) {
                     when {
-                        message is Message.Feature &&
-                            (message.kind == feature.kind + "-result" || message.kind.endsWith("-result")) ->
-                            answer.complete(message.text)
+                        message is Message.Feature && message.kind.endsWith("-result") -> answer.complete(message)
                         message is Message.Feature -> {
                             nextNet.handle(message) { link.send(it) }
                             nextVoice.handle(message) { link.send(it) }
@@ -371,7 +379,7 @@ class Graph(private val app: Application) {
      * então as respostas "speed" nunca chegariam ao [nextNet] — e fechar aquele
      * link derrubaria uma sessão/arquivo em andamento com o mesmo aparelho.
      */
-    suspend fun measureSpeed(peer: Peer): io.github.nabikendo.synand.next.SpeedMeter.Result? {
+    suspend fun measureSpeed(peer: Peer, rounds: Int = 8): io.github.nabikendo.synand.next.SpeedMeter.Result? {
         if (!peer.has(Caps.NEXT) || peer.guest) return null
         val link = try {
             connect(endpointsOf(peer), peer)
@@ -394,7 +402,7 @@ class Graph(private val app: Application) {
 
                 override fun onClosed() = inbox.onLinkClosed(link)
             })
-            nextNet.speed.measure({ message -> link.send(message) })
+            nextNet.speed.measure({ message -> link.send(message) }, rounds = rounds)
         } catch (_: Exception) {
             null
         } finally {

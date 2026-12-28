@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.nabikendo.synand.R
+import io.github.nabikendo.synand.next.MacroStep
 import synand.core.Caps
 import synand.core.RemoteButton
 import synand.core.SessionAction
@@ -18,6 +19,10 @@ sealed interface SessionSheet {
     data object Media : SessionSheet
     data object Bar : SessionSheet
     data object HandOver : SessionSheet
+    data object Macros : SessionSheet
+    data object Timer : SessionSheet
+    data object Voice : SessionSheet
+    data object Reader : SessionSheet
     class Read(val picture: Bitmap) : SessionSheet
     class Annotate(val picture: Bitmap) : SessionSheet
 }
@@ -33,12 +38,18 @@ class SessionTools {
     var cinema by mutableStateOf(false)
     var captions by mutableStateOf(false)
     var talking by mutableStateOf(false)
-    var reading by mutableStateOf(false)
 
-    /** Macro (14): gravando os passos mandados pelo painel; [macroSteps] guarda kind/a/b/text. */
-    var macroRecording by mutableStateOf(false)
-    val macroSteps = mutableListOf<synand.core.Message.Feature>()
-    var macroLastAtMs = 0L
+    /** No cinema, corta as sobras em vez de mostrar faixas pretas. */
+    var cinemaFill by mutableStateOf(false)
+
+    /** Gestos do rosto na frente deste aparelho comandam o outro. */
+    var face by mutableStateOf(false)
+
+    /** Grava por 30 segundos e para sozinho. */
+    var clip by mutableStateOf(false)
+
+    /** Macro gravada, à espera de um nome. */
+    var macroDraft by mutableStateOf<List<MacroStep>?>(null)
     var sheet by mutableStateOf<SessionSheet?>(null)
 
     /** A imagem remota como está agora. */
@@ -110,7 +121,10 @@ fun SessionAction.run(state: ViewerState, model: ViewerModel, tools: SessionTool
         SessionAction.SCREENSHOT -> tools.capture()?.let(tools.saveScreenshot)
         SessionAction.ANNOTATE -> tools.capture()?.let { tools.sheet = SessionSheet.Annotate(it) }
         SessionAction.READ_SCREEN -> tools.capture()?.let { tools.sheet = SessionSheet.Read(it) }
-        SessionAction.RECORD -> tools.toggleRecording()
+        SessionAction.RECORD -> {
+            tools.clip = false
+            tools.toggleRecording()
+        }
         SessionAction.SOUND -> model.setSound(!state.soundOn)
         SessionAction.APPS -> tools.sheet = SessionSheet.Apps
         SessionAction.MEDIA -> tools.sheet = SessionSheet.Media

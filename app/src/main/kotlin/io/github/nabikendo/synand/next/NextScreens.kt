@@ -1,5 +1,8 @@
 package io.github.nabikendo.synand.next
 
+import synand.core.SessionProfile
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -512,6 +515,8 @@ fun GroupsScreen(
     onAssign: (deviceId: String, groupId: String?) -> Unit,
     onCreateGroup: (name: String) -> Unit,
     onBack: () -> Unit,
+    profiles: Map<String, String>,
+    onProfile: (groupId: String, profile: SessionProfile?) -> Unit,
     onRenameGroup: ((groupId: String, name: String) -> Unit)? = null,
     onDeleteGroup: ((groupId: String) -> Unit)? = null,
 ) {
@@ -529,7 +534,7 @@ fun GroupsScreen(
         }
     }
 
-    NextPage("Grupos", "Casa, Trabalho e do seu jeito", onBack) {
+    NextPage("Grupos", "Cada grupo abre a sessão do seu jeito", onBack) {
         NextChipRow {
             NextChip("Todos (${devices.size})", filter == null, { filter = null })
             groups.forEach { group ->
@@ -562,6 +567,7 @@ fun GroupsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     groups.forEachIndexed { index, group ->
                         GroupItem(index, groups.size) {
+                            Column(Modifier.padding(bottom = 14.dp)) {
                             Row(
                                 Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                                 Arrangement.spacedBy(8.dp),
@@ -590,6 +596,20 @@ fun GroupsScreen(
                                         Icon(painterResource(R.drawable.ic_close), "Excluir ${group.name}")
                                     }
                                 }
+                            }
+                            val chosen = profiles[group.id]?.let(SessionProfile::builtin)
+                            FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
+                                NextChip("Ajustes gerais", chosen == null, { onProfile(group.id, null) })
+                                SessionProfile.BUILTINS.forEach { profile ->
+                                    NextChip(profile.title, chosen?.id == profile.id, { onProfile(group.id, profile) })
+                                }
+                            }
+                            Text(
+                                chosen?.help ?: "As sessões com este grupo usam as suas configurações.",
+                                Modifier.padding(horizontal = 20.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             }
                         }
                     }
@@ -773,11 +793,11 @@ enum class NextTrigger(val label: String, val valueLabel: String, val valueHint:
 
 enum class NextAction(val label: String) {
     CONNECT("Conectar"),
-    DISCONNECT("Desconectar"),
+    DISCONNECT("Encerrar a sessão"),
     MUTE("Silenciar"),
     UNMUTE("Tirar do silencioso"),
     LOCK("Bloquear a tela"),
-    WAKE("Acordar a tela"),
+    WAKE("Vibrar"),
     START_BACKUP("Começar o backup de fotos"),
     ALARM("Tocar alarme"),
 }
@@ -942,6 +962,12 @@ private fun RulesTab(
                             ),
                         )
                     }
+                    when (trigger) {
+                        NextTrigger.WIFI_CONNECTED, NextTrigger.WIFI_LEFT ->
+                            "O Android só conta o nome da rede com a permissão de localização. Vale enquanto o Synand estiver aberto ou em sessão."
+                        NextTrigger.BATTERY_LOW, NextTrigger.CHARGING -> "Vale enquanto o Synand estiver aberto ou em sessão."
+                        NextTrigger.TIME -> null
+                    }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Text("Então", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextAction.entries.forEach { option ->
@@ -1278,7 +1304,6 @@ data class NextDrawerFile(
     val modifiedAtMs: Long,
     val ownerDevice: String,
     val kind: NextFileKind,
-    val backedUp: Boolean = false,
 )
 
 private enum class NextDrawerSort(val label: String) {
@@ -1292,21 +1317,31 @@ private enum class NextDrawerSort(val label: String) {
  */
 @Composable
 fun HomeDrawerScreen(
-    files: List<NextDrawerFile>,
-    usedBytes: Long,
-    totalBytes: Long,
-    photoBackupEnabled: Boolean,
-    photoBackupDevice: String?,
-    onTogglePhotoBackup: (Boolean) -> Unit,
+    owners: List<String>,
+    owner: Int,
+    onOwner: (Int) -> Unit,
+    /** null enquanto a lista do outro aparelho não chega. */
+    files: List<NextDrawerFile>?,
+    quotaBytes: Long,
+    backupOn: Boolean,
+    backupDevices: List<String>,
+    backupDevice: String?,
+    backupRunning: Boolean,
+    onBackup: (Boolean) -> Unit,
+    onBackupDevice: (String) -> Unit,
+    onBackupNow: () -> Unit,
     onUpload: () -> Unit,
     onDownload: (NextDrawerFile) -> Unit,
     onShare: (NextDrawerFile) -> Unit,
     onDelete: (NextDrawerFile) -> Unit,
     onBack: () -> Unit,
     onOpen: ((NextDrawerFile) -> Unit)? = null,
-    onDownloadMany: ((List<NextDrawerFile>) -> Unit)? = null,
     onDeleteMany: ((List<NextDrawerFile>) -> Unit)? = null,
 ) {
+    val waiting = files == null
+    @Suppress("NAME_SHADOWING") val files = files.orEmpty()
+    val local = owner == 0
+    val usedBytes = files.sumOf { it.sizeBytes }
     var search by rememberSaveable { mutableStateOf("") }
     var kind by remember { mutableStateOf<NextFileKind?>(null) }
     var sort by remember { mutableStateOf(NextDrawerSort.RECENT) }
@@ -1315,7 +1350,6 @@ fun HomeDrawerScreen(
     var deleting by remember { mutableStateOf<NextDrawerFile?>(null) }
     var deletingMany by rememberSaveable { mutableStateOf(false) }
 
-    val pendingPhotos = files.count { it.kind == NextFileKind.PHOTO && !it.backedUp }
     val shown = files
         .filter { kind == null || it.kind == kind }
         .filter { search.isBlank() || it.name.contains(search.trim(), ignoreCase = true) }
@@ -1328,45 +1362,51 @@ fun HomeDrawerScreen(
         }
     val selected = files.filter { it.id in selectedIds }
 
-    NextPage("Gaveta da casa", "Arquivos de todos os aparelhos, num lugar só", onBack) {
+    NextPage("Gaveta da casa", "Arquivos que ficam à mão dos seus aparelhos", onBack) {
+        NextChipRow {
+            owners.forEachIndexed { index, name -> NextChip(name, owner == index, { onOwner(index) }) }
+        }
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
                 BigNumbers(
                     listOf(
                         BigNumber(files.size.toString(), "", "Arquivos"),
                         BigNumber(formatBytes(usedBytes).substringBeforeLast(' '), " " + formatBytes(usedBytes).substringAfterLast(' '), "Usados"),
-                        BigNumber(pendingPhotos.toString(), "", "Fotos sem backup", alert = pendingPhotos > 0),
                     ),
                 )
-                if (totalBytes > 0) {
+                if (local) {
                     NextBar(
-                        usedBytes.toFloat() / totalBytes,
-                        if (usedBytes > totalBytes * 0.9f) MaterialTheme.colorScheme.error
+                        usedBytes.toFloat() / quotaBytes,
+                        if (usedBytes > quotaBytes * 0.9f) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        "${formatBytes(usedBytes)} de ${formatBytes(totalBytes)}",
+                        "${formatBytes(usedBytes)} de ${formatBytes(quotaBytes)}. Seus aparelhos pareados podem ver e baixar o que está aqui.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                NextMainButton("Guardar arquivo na gaveta", onUpload, Modifier.fillMaxWidth())
+                if (local) NextMainButton("Guardar um arquivo", onUpload, Modifier.fillMaxWidth())
             }
         }
 
-        ContentCard {
-            NextToggleRow(
-                title = "Backup de fotos",
-                help = when {
-                    photoBackupDevice == null -> "Escolha um aparelho da casa para guardar as fotos."
-                    photoBackupEnabled && pendingPhotos > 0 ->
-                        "$pendingPhotos ${if (pendingPhotos == 1) "foto esperando" else "fotos esperando"} para ir para $photoBackupDevice."
-                    photoBackupEnabled -> "Tudo guardado em $photoBackupDevice."
-                    else -> "Guardar as fotos novas em $photoBackupDevice, pelo Wi-Fi de casa."
-                },
-                checked = photoBackupEnabled,
-                onChange = onTogglePhotoBackup,
-            )
+        if (local && backupDevices.isNotEmpty()) ContentCard {
+            Column {
+                NextToggleRow(
+                    title = "Backup de fotos",
+                    help = "As fotos novas deste aparelho vão para a gaveta de outro, pela rede da casa, quando você abre o Synand.",
+                    checked = backupOn,
+                    onChange = onBackup,
+                )
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+                    NextDropdown("Guardar em", backupDevice ?: backupDevices.first(), backupDevices, onBackupDevice)
+                    if (backupOn) {
+                        FilledTonalButton(onBackupNow, enabled = !backupRunning) {
+                            Text(if (backupRunning) "Mandando as fotos…" else "Fazer backup agora")
+                        }
+                    }
+                }
+            }
         }
 
         OutlinedTextField(
@@ -1397,7 +1437,7 @@ fun HomeDrawerScreen(
             NextDrawerSort.entries.forEach { option ->
                 NextChip(option.label, sort == option, { sort = option })
             }
-            if (onDownloadMany != null || onDeleteMany != null) {
+            if (onDeleteMany != null) {
                 NextChip(if (selecting) "Sair da seleção" else "Selecionar", selecting, {
                     selecting = !selecting
                     if (!selecting) selectedIds = emptySet()
@@ -1417,9 +1457,6 @@ fun HomeDrawerScreen(
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    if (onDownloadMany != null) {
-                        FilledTonalButton(onClick = { onDownloadMany(selected) }) { Text("Baixar") }
-                    }
                     if (onDeleteMany != null) {
                         TextButton(onClick = { deletingMany = true }) { Text("Excluir") }
                     }
@@ -1430,7 +1467,8 @@ fun HomeDrawerScreen(
         if (shown.isEmpty()) {
             NextEmpty(
                 when {
-                    files.isEmpty() -> "A gaveta está vazia. Guarde o primeiro arquivo."
+                    waiting -> "Pedindo a lista…"
+                    files.isEmpty() -> "A gaveta está vazia."
                     search.isNotBlank() -> "Nada com “${search.trim()}” na gaveta."
                     else -> "Nada deste tipo na gaveta."
                 },
@@ -1450,6 +1488,7 @@ fun HomeDrawerScreen(
                             onDownload = onDownload,
                             onShare = onShare,
                             onDelete = { deleting = file },
+                            local = local,
                         )
                     }
                 }
@@ -1461,7 +1500,7 @@ fun HomeDrawerScreen(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Excluir “${file.name}”?") },
-            text = { Text("Sai da gaveta para todos os aparelhos da casa.") },
+            text = { Text("O arquivo é apagado deste aparelho.") },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
@@ -1476,7 +1515,7 @@ fun HomeDrawerScreen(
         AlertDialog(
             onDismissRequest = { deletingMany = false },
             title = { Text("Excluir ${selected.size} arquivo(s)?") },
-            text = { Text("Saem da gaveta para todos os aparelhos da casa.") },
+            text = { Text("Os arquivos são apagados deste aparelho.") },
             confirmButton = {
                 TextButton(onClick = {
                     deletingMany = false
@@ -1501,6 +1540,7 @@ private fun DrawerFileRow(
     onDownload: (NextDrawerFile) -> Unit,
     onShare: (NextDrawerFile) -> Unit,
     onDelete: () -> Unit,
+    local: Boolean,
 ) {
     val icon = when (file.kind) {
         NextFileKind.PHOTO -> R.drawable.ic_photo
@@ -1536,9 +1576,6 @@ private fun DrawerFileRow(
                     if (file.modifiedAtMs > 0) {
                         append(" · ${DateFormat.getDateInstance(DateFormat.SHORT).format(Date(file.modifiedAtMs))}")
                     }
-                    if (file.kind == NextFileKind.PHOTO) {
-                        append(if (file.backedUp) " · backup feito" else " · sem backup")
-                    }
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1546,13 +1583,13 @@ private fun DrawerFileRow(
             )
         }
         if (!selecting) {
-            IconButton(onClick = { onDownload(file) }) {
+            if (!local) IconButton(onClick = { onDownload(file) }) {
                 Icon(painterResource(R.drawable.ic_down), "Baixar ${file.name}")
             }
-            IconButton(onClick = { onShare(file) }) {
+            if (local) IconButton(onClick = { onShare(file) }) {
                 Icon(painterResource(R.drawable.ic_send), "Compartilhar ${file.name}")
             }
-            IconButton(onClick = onDelete) {
+            if (local) IconButton(onClick = onDelete) {
                 Icon(painterResource(R.drawable.ic_close), "Excluir ${file.name}")
             }
         }
@@ -1701,14 +1738,7 @@ private fun BatteryRow(device: NextBatteryDevice) {
 // ---------------------------------------------------------------------------
 
 /** Resultado de um teste. [testedAtLabel] já vem formatado de quem mediu. */
-data class NextSpeedResult(
-    val downloadMbps: Float,
-    val uploadMbps: Float,
-    val pingMs: Int,
-    val jitterMs: Int,
-    val testedAtLabel: String,
-    val peerName: String,
-)
+data class NextSpeedResult(val mbps: Double, val pingMs: Int, val atMs: Long, val peerName: String)
 
 /**
  * Teste de velocidade (22): mede pelo Wi-Fi de casa entre os dois aparelhos.
@@ -1719,8 +1749,6 @@ data class NextSpeedResult(
 fun SpeedTestScreen(
     peerName: String,
     running: Boolean,
-    progress: Float,
-    phaseLabel: String?,
     lastResult: NextSpeedResult?,
     history: List<NextSpeedResult>,
     onStart: () -> Unit,
@@ -1733,23 +1761,17 @@ fun SpeedTestScreen(
                 if (lastResult != null) {
                     BigNumbers(
                         listOf(
-                            BigNumber("%.0f".format(lastResult.downloadMbps), " Mb/s", "Recebendo"),
-                            BigNumber("%.0f".format(lastResult.uploadMbps), " Mb/s", "Enviando"),
+                            BigNumber("%.0f".format(lastResult.mbps), " Mb/s", "Ida e volta"),
                             BigNumber(lastResult.pingMs.toString(), " ms", "Atraso", alert = lastResult.pingMs > 100),
                         ),
                     )
                     Text(
-                        "Variação do atraso: ${lastResult.jitterMs} ms · ${lastResult.testedAtLabel}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
                         when {
-                            lastResult.downloadMbps >= 100 && lastResult.pingMs <= 30 ->
+                            lastResult.mbps >= 100 && lastResult.pingMs <= 30 ->
                                 "Folga de sobra: tela nítida e toque sem atraso."
-                            lastResult.downloadMbps >= 25 && lastResult.pingMs <= 80 ->
+                            lastResult.mbps >= 25 && lastResult.pingMs <= 80 ->
                                 "Bom para controlar com imagem equilibrada."
-                            lastResult.downloadMbps >= 8 ->
+                            lastResult.mbps >= 8 ->
                                 "Dá para controlar, mas a imagem vai ficar leve. Aproxime-se do roteador."
                             else ->
                                 "Fraco: prefira o modo só comandos ou ligue pelo cabo."
@@ -1765,12 +1787,9 @@ fun SpeedTestScreen(
                 }
 
                 if (running) {
-                    LinearWavyProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                     Text(
-                        phaseLabel ?: "Medindo…",
+                        "Mandando dados e esperando a volta…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1800,11 +1819,11 @@ fun SpeedTestScreen(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "↓ ${"%.0f".format(result.downloadMbps)} · ↑ ${"%.0f".format(result.uploadMbps)} Mb/s",
+                                        "${"%.0f".format(result.mbps)} Mb/s",
                                         style = MaterialTheme.typography.titleMedium,
                                     )
                                     Text(
-                                        "${result.peerName} · ${result.testedAtLabel}",
+                                        "${result.peerName}, ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(result.atMs))}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -1848,8 +1867,6 @@ fun LatencyScreen(
     onMeasure: () -> Unit,
     onBack: () -> Unit,
     budgetMs: Int = 100,
-    overlayOn: Boolean = false,
-    onToggleOverlay: ((Boolean) -> Unit)? = null,
 ) {
     // Janela do gráfico: 0 = tudo.
     var window by rememberSaveable { mutableStateOf(60) }
@@ -1859,7 +1876,7 @@ fun LatencyScreen(
     val p95 = if (pings.isEmpty()) null else pings[((pings.size - 1) * 0.95).toInt()]
     val overBudget = shown.count { it.pingMs > budgetMs }
 
-    NextPage("Atraso da conexão", "Quanto tempo o toque leva para chegar lá", onBack) {
+    NextPage("Atraso da conexão", "Tempo de ida e volta até o outro aparelho", onBack) {
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                 BigNumbers(
@@ -1877,7 +1894,7 @@ fun LatencyScreen(
                 )
                 if (shown.isEmpty()) {
                     Text(
-                        "Sem amostras ainda. Meça com a sessão aberta para ver o gráfico.",
+                        "Sem medidas ainda. Meça agora ou abra uma sessão.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1914,17 +1931,6 @@ fun LatencyScreen(
             NextChip("Últimas 20", window == 20, { window = 20 })
             NextChip("Últimas 60", window == 60, { window = 60 })
             NextChip("Tudo (${samples.size})", window == 0, { window = 0 })
-        }
-
-        if (onToggleOverlay != null) {
-            ContentCard {
-                NextToggleRow(
-                    title = "Mostrar atraso na sessão",
-                    help = "Um selo discreto com os milissegundos, por cima da tela controlada.",
-                    checked = overlayOn,
-                    onChange = onToggleOverlay,
-                )
-            }
         }
 
         if (shown.isNotEmpty()) {
@@ -2019,337 +2025,130 @@ data class NextKioskApp(val packageName: String, val label: String)
 @Composable
 fun KioskScreen(
     deviceName: String,
-    apps: List<NextKioskApp>,
+    /** null enquanto a lista não chega. */
+    apps: List<NextKioskApp>?,
     activePackage: String?,
-    pinSet: Boolean,
-    onStart: (packageName: String, pin: String?) -> Unit,
+    onStart: (packageName: String) -> Unit,
     onStop: () -> Unit,
     onBack: () -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    var pin by rememberSaveable { mutableStateOf("") }
-    var confirming by rememberSaveable { mutableStateOf(false) }
-    var stopping by rememberSaveable { mutableStateOf(false) }
-
-    val active = apps.firstOrNull { it.packageName == activePackage }
-    val shown = apps.filter { search.isBlank() || it.label.contains(search.trim(), ignoreCase = true) }
-    val pinValid = pin.isEmpty() || pin.length in 4..6
-    val chosenApp = apps.firstOrNull { it.packageName == chosen }
-
-    NextPage("Modo quiosque", "Um app só em $deviceName, sem sair dele", onBack) {
-        if (activePackage != null) {
-            ContentCard {
-                Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ) {
-                            Icon(painterResource(R.drawable.ic_lock), null, Modifier.padding(12.dp).size(24.dp))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Quiosque ligado: ${active?.label ?: activePackage}",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                if (pinSet) "Sair dele lá pede o PIN." else "Sem PIN: qualquer um sai do quiosque lá.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    NextMainButton("Desligar o quiosque", { stopping = true }, Modifier.fillMaxWidth())
+    val shown = apps.orEmpty().filter { search.isBlank() || it.label.contains(search.trim(), ignoreCase = true) }
+    NextPage("Prender em um app", "Um app só em $deviceName", onBack) {
+        ContentCard {
+            Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Usa a fixação de tela do Android: alguém confirma na tela de lá, com o Synand aberto. " +
+                        "Para sair sozinha, a pessoa segura Voltar e Recentes, ou desliza e segura para cima. " +
+                        "Nas configurações de segurança do Android dá para exigir o bloqueio de tela nessa saída.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (activePackage != null) {
+                    val active = apps?.firstOrNull { it.packageName == activePackage }?.label ?: activePackage
+                    NextMainButton("Soltar $active", onStop, Modifier.fillMaxWidth())
                 }
             }
         }
-
         OutlinedTextField(
             search, { search = it }, Modifier.fillMaxWidth(),
             label = { Text("Buscar app de $deviceName") },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
             singleLine = true,
         )
-
         if (shown.isEmpty()) {
-            NextEmpty(
-                if (apps.isEmpty()) "A lista de apps de $deviceName ainda não chegou."
-                else "Nenhum app com “${search.trim()}”.",
-            )
+            NextEmpty(if (apps == null) "Pedindo a lista de apps…" else "Nenhum app para mostrar.")
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, app ->
                     GroupItem(index, shown.size) {
                         Row(
-                            Modifier.clickable(role = Role.RadioButton) { chosen = app.packageName }
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
-                            Arrangement.spacedBy(14.dp),
-                            Alignment.CenterVertically,
+                            Modifier.fillMaxWidth().clickable(role = Role.Button) { onStart(app.packageName) }
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                            Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ) {
-                                Icon(painterResource(R.drawable.ic_apps), null, Modifier.padding(10.dp).size(22.dp))
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(app.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    app.packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (app.packageName == activePackage) {
-                                Text("no quiosque", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            }
-                            if (app.packageName == chosen) {
-                                Icon(painterResource(R.drawable.ic_check), "Escolhido", tint = MaterialTheme.colorScheme.primary)
-                            }
+                            Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (app.packageName == activePackage) Icon(painterResource(R.drawable.ic_lock), "Preso", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
         }
-
-        ContentCard {
-            Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    pin, { pin = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(),
-                    label = { Text(if (pinSet) "Novo PIN para sair (opcional)" else "PIN para sair (opcional)") },
-                    placeholder = { Text("4 a 6 números") },
-                    singleLine = true,
-                    isError = !pinValid,
-                    supportingText = {
-                        Text(
-                            when {
-                                !pinValid -> "Use de 4 a 6 números."
-                                pinSet && pin.isEmpty() -> "Vazio mantém o PIN que já existe."
-                                pin.isEmpty() -> "Sem PIN, quem está com $deviceName sai quando quiser."
-                                else -> "Quem está com $deviceName vai precisar desse PIN para sair."
-                            },
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                NextMainButton(
-                    when {
-                        chosenApp == null -> "Escolha um app acima"
-                        activePackage != null -> "Trocar o quiosque para ${chosenApp.label}"
-                        else -> "Travar ${chosenApp.label} em $deviceName"
-                    },
-                    { confirming = true },
-                    Modifier.fillMaxWidth(),
-                    enabled = chosenApp != null && pinValid && chosenApp.packageName != activePackage,
-                )
-            }
-        }
-    }
-
-    if (confirming && chosenApp != null) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("Ligar o quiosque?") },
-            text = {
-                Text(
-                    "$deviceName fica só no ${chosenApp.label}" +
-                        if (pin.isNotEmpty() || pinSet) ", e sair pede o PIN." else ", sem PIN para sair.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    onStart(chosenApp.packageName, pin.ifEmpty { null })
-                    pin = ""
-                }) { Text("Ligar") }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancelar") } },
-        )
-    }
-    if (stopping) {
-        AlertDialog(
-            onDismissRequest = { stopping = false },
-            title = { Text("Desligar o quiosque?") },
-            text = { Text("$deviceName volta a usar todos os apps.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    stopping = false
-                    onStop()
-                }) { Text("Desligar") }
-            },
-            dismissButton = { TextButton(onClick = { stopping = false }) { Text("Cancelar") } },
-        )
     }
 }
 
 // ---------------------------------------------------------------------------
-// 50 — Modo leitura no outro aparelho
+// 50 — Modo leitura
 // ---------------------------------------------------------------------------
 
-/** Ajustes de leitura. [fontScale] 0,8–1,6; [lineSpacing] 1,0–1,8; [warmFilter] 0–1. */
+/** [fontScale] multiplica a letra; [lineSpacing] é a altura da linha; [warmFilter] vai de 0 a 1. */
 data class NextReadingSettings(
-    val enabled: Boolean,
-    val fontScale: Float,
-    val lineSpacing: Float,
-    val highContrast: Boolean,
-    val warmFilter: Float,
+    val fontScale: Float = 1.25f,
+    val lineSpacing: Float = 1.5f,
+    val highContrast: Boolean = false,
+    val warmFilter: Float = 0.4f,
 )
 
-/**
- * Modo leitura (50): prévia ao vivo com os ajustes locais; só manda para o outro
- * aparelho quando toca em aplicar ([onApply]). Restaurar volta ao padrão na prévia.
- */
+/** Os ajustes valem na hora, aqui e dentro da sessão. */
 @Composable
-fun ReadingScreen(
-    deviceName: String,
-    current: NextReadingSettings,
-    onApply: (NextReadingSettings) -> Unit,
-    onBack: () -> Unit,
-) {
-    var enabled by rememberSaveable(current) { mutableStateOf(current.enabled) }
-    var fontScale by rememberSaveable(current) { mutableStateOf(current.fontScale) }
-    var lineSpacing by rememberSaveable(current) { mutableStateOf(current.lineSpacing) }
-    var highContrast by rememberSaveable(current) { mutableStateOf(current.highContrast) }
-    var warmFilter by rememberSaveable(current) { mutableStateOf(current.warmFilter) }
-    var applied by rememberSaveable { mutableStateOf(false) }
-
-    val draft = NextReadingSettings(enabled, fontScale, lineSpacing, highContrast, warmFilter)
-    val changed = draft != current
-
-    NextPage("Modo leitura", "Texto confortável em $deviceName", onBack) {
-        // Prévia: papel quente e contraste mudam de verdade aqui, para decidir olhando.
-        Surface(
-            Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLargeIncreased,
-            color = when {
-                !enabled -> MaterialTheme.colorScheme.card()
-                highContrast -> Color.Black
-                else -> Color(0xFFFFF6E5).copy(alpha = 0.55f + warmFilter * 0.45f)
-            },
-            contentColor = if (enabled && highContrast) Color.White else Color(0xFF2B2118),
-        ) {
-            Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Um capítulo qualquer",
-                    fontSize = (22 * if (enabled) fontScale else 1f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "A casa acordou cedo naquele dia. O cheiro de café atravessou o corredor " +
-                        "e quem lia na varanda nem percebeu o tempo passar, de tão boa que estava a história.",
-                    fontSize = (17 * if (enabled) fontScale else 1f).sp,
-                    lineHeight = (17 * (if (enabled) fontScale else 1f) * (if (enabled) lineSpacing else 1.3f)).sp,
-                )
-                Text(
-                    if (enabled) "Prévia com os ajustes abaixo." else "Modo leitura desligado: prévia comum.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-
-        ContentCard {
-            Column {
-                NextToggleRow(
-                    title = "Modo leitura",
-                    help = "Letra maior, papel quente e menos distração em $deviceName.",
-                    checked = enabled,
-                    onChange = { enabled = it; applied = false },
-                )
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text("Tamanho da letra", style = MaterialTheme.typography.titleMedium)
-                        Text("${(fontScale * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Slider(
-                        fontScale, { fontScale = it; applied = false },
-                        valueRange = 0.8f..1.6f, steps = 7, enabled = enabled,
-                    )
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text("Espaço entre linhas", style = MaterialTheme.typography.titleMedium)
-                        Text("%.1f×".format(lineSpacing), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Slider(
-                        lineSpacing, { lineSpacing = it; applied = false },
-                        valueRange = 1.0f..1.8f, steps = 7, enabled = enabled,
-                    )
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text("Filtro quente", style = MaterialTheme.typography.titleMedium)
-                        Text("${(warmFilter * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Slider(
-                        warmFilter, { warmFilter = it; applied = false },
-                        valueRange = 0f..1f, enabled = enabled && !highContrast,
-                    )
-                    Text(
-                        "Menos luz azul à noite; com contraste alto, o filtro sai de cena.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-                NextToggleRow(
-                    title = "Contraste alto",
-                    help = "Preto no branco (ou branco no preto) para enxergar sem esforço.",
-                    checked = highContrast,
-                    onChange = { highContrast = it; applied = false },
-                )
-            }
-        }
-
-        if (applied && !changed) {
+fun ReadingScreen(current: NextReadingSettings, onChange: (NextReadingSettings) -> Unit, onBack: () -> Unit) {
+    NextPage("Modo leitura", "O texto da tela do outro aparelho, do seu jeito", onBack) {
+        val (paper, ink) = current.colors()
+        Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.extraLargeIncreased, paper, ink) {
+            val style = MaterialTheme.typography.bodyLarge
             Text(
-                "Ajustes aplicados em $deviceName.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
+                "A casa acordou cedo naquele dia. O cheiro de café atravessou o corredor, " +
+                    "e quem lia na varanda nem percebeu o tempo passar.",
+                Modifier.padding(24.dp),
+                style = style.copy(fontSize = style.fontSize * current.fontScale, lineHeight = current.lineSpacing.em),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = {
-                    enabled = true
-                    fontScale = 1.15f
-                    lineSpacing = 1.4f
-                    highContrast = false
-                    warmFilter = 0.5f
-                    applied = false
-                },
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-            ) { Text("Padrão confortável") }
-            NextMainButton(
-                if (changed) "Aplicar em $deviceName" else "Já está aplicado",
-                {
-                    onApply(draft)
-                    applied = true
-                },
-                Modifier.weight(1f),
-                enabled = changed,
-            )
+        ContentCard { ReadingControls(current, Modifier.padding(20.dp), onChange) }
+        Text(
+            "Na sessão, abra Mais e toque em Modo leitura. O Synand lê o texto da imagem neste aparelho, " +
+                "então vale para qualquer app. Letras muito pequenas ou enfeitadas podem sair erradas.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+internal fun ReadingControls(settings: NextReadingSettings, modifier: Modifier = Modifier, onChange: (NextReadingSettings) -> Unit) {
+    Column(modifier, Arrangement.spacedBy(4.dp)) {
+        ReadingSlider("Tamanho da letra", "${(settings.fontScale * 100).toInt()}%", settings.fontScale, 1f..2.6f) { onChange(settings.copy(fontScale = it)) }
+        ReadingSlider("Espaço entre linhas", "%.1f×".format(settings.lineSpacing), settings.lineSpacing, 1.2f..2.2f) { onChange(settings.copy(lineSpacing = it)) }
+        if (!settings.highContrast) {
+            ReadingSlider("Tom quente", "${(settings.warmFilter * 100).toInt()}%", settings.warmFilter, 0f..1f) { onChange(settings.copy(warmFilter = it)) }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text("Contraste alto", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Switch(settings.highContrast, { onChange(settings.copy(highContrast = it)) })
         }
     }
+}
+
+@Composable
+private fun ReadingSlider(title: String, value: String, position: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    }
+    Slider(position, onChange, Modifier.semantics { contentDescription = title }, valueRange = range)
 }
 
 // ---------------------------------------------------------------------------
 // 29 / 148 — Comandos de voz personalizados
 // ---------------------------------------------------------------------------
 
-/** Comando de voz: falar [phrase] faz [actionLabel]. A frase é a chave. */
+/** Falar [phrase] faz [action]; [argument] é o nome do app em [VoiceAction.OPEN_APP]. A frase é a chave. */
 data class NextVoiceCommand(
     val phrase: String,
-    val actionLabel: String,
+    val action: VoiceAction,
     val enabled: Boolean = true,
+    val argument: String = "",
 )
 
-/** Ações prontas para ligar numa frase; texto livre também vale (quem executa interpreta). */
-val NEXT_VOICE_ACTIONS: List<String> = listOf(
-    "Conectar", "Desconectar", "Silenciar", "Tirar do silencioso", "Bloquear a tela",
-    "Acordar a tela", "Tocar alarme", "Abrir a câmera", "Começar o backup de fotos",
-    "Mostrar a bateria", "Pedir ajuda",
-)
+private val NextVoiceCommand.label: String
+    get() = if (argument.isBlank()) action.label.orEmpty() else "${action.label}: $argument"
 
 /**
  * Voz (29 comandos personalizados, 148 acesso por voz): ouvir/parar, frase reconhecida,
@@ -2360,6 +2159,8 @@ val NEXT_VOICE_ACTIONS: List<String> = listOf(
 fun VoiceAccessScreen(
     listening: Boolean,
     recognizedText: String?,
+    /** O que aconteceu, ou por que não deu para ouvir. */
+    answer: String?,
     commands: List<NextVoiceCommand>,
     onToggleListening: (Boolean) -> Unit,
     onSaveCommand: (NextVoiceCommand) -> Unit,
@@ -2368,7 +2169,9 @@ fun VoiceAccessScreen(
     onBack: () -> Unit,
 ) {
     var phrase by rememberSaveable { mutableStateOf("") }
-    var actionLabel by rememberSaveable { mutableStateOf(NEXT_VOICE_ACTIONS.first()) }
+    val actions = remember { VoiceAction.entries.filter { it.label != null } }
+    var action by rememberSaveable { mutableStateOf(VoiceAction.CONNECT) }
+    var argument by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saved by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<NextVoiceCommand?>(null) }
@@ -2404,16 +2207,16 @@ fun VoiceAccessScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                val match = commands.firstOrNull {
-                    it.enabled && recognizedText?.trim()?.equals(it.phrase, ignoreCase = true) == true
+                answer?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                 }
-                if (match != null) {
-                    Text(
-                        "Entendi: ${match.actionLabel.lowercase()}.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                Text(
+                    "Também vale sem criar nada: abrir YouTube, aumentar o volume, bloquear a tela, voltar. " +
+                        "Quem entende a fala é o reconhecedor do Android, que pode usar a internet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
 
@@ -2430,7 +2233,7 @@ fun VoiceAccessScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text("“${command.phrase}”", style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            command.actionLabel,
+                                            command.label,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -2447,7 +2250,8 @@ fun VoiceAccessScreen(
                                     ) { Text("Testar agora") }
                                     TextButton(onClick = {
                                         phrase = command.phrase
-                                        actionLabel = command.actionLabel
+                                        action = command.action
+                                        argument = command.argument
                                         saved = null
                                         error = null
                                     }) { Text("Editar") }
@@ -2470,7 +2274,10 @@ fun VoiceAccessScreen(
                         placeholder = { Text("boa noite") },
                         singleLine = true,
                     )
-                    NextDropdown("O que acontece", actionLabel, NEXT_VOICE_ACTIONS, { actionLabel = it })
+                    NextDropdown("O que acontece", action.label.orEmpty(), actions.map { it.label.orEmpty() }, { chosen -> action = actions.first { it.label == chosen } })
+                    if (action == VoiceAction.OPEN_APP) {
+                        OutlinedTextField(argument, { argument = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Nome do app") }, singleLine = true)
+                    }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     saved?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                     NextMainButton(
@@ -2479,11 +2286,12 @@ fun VoiceAccessScreen(
                             val clean = phrase.trim()
                             error = when {
                                 clean.length < 2 -> "A frase precisa de pelo menos 2 letras."
+                                action == VoiceAction.OPEN_APP && argument.isBlank() -> "Diga qual app abrir."
                                 else -> null
                             }
                             if (error == null) {
-                                onSaveCommand(NextVoiceCommand(clean, actionLabel))
-                                saved = "Falar “$clean” agora faz: ${actionLabel.lowercase()}."
+                                onSaveCommand(NextVoiceCommand(clean, action, argument = if (action == VoiceAction.OPEN_APP) argument.trim() else ""))
+                                saved = "Pronto: agora é só falar “$clean”."
                                 phrase = ""
                             }
                         },

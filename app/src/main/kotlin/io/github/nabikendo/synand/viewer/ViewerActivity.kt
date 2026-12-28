@@ -1,6 +1,11 @@
 package io.github.nabikendo.synand.viewer
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.graphics.drawable.Icon
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -24,6 +29,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.wholeScreenRequest
 import io.github.nabikendo.synand.ui.LockGate
@@ -58,6 +64,7 @@ class ViewerActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
+        registerReceiver(pipReceiver, IntentFilter(PIP_ACTION), RECEIVER_NOT_EXPORTED)
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val phase = state.phase
@@ -77,6 +84,8 @@ class ViewerActivity : ComponentActivity() {
                     delay(500)
                 }
             }
+            // Ir para a tela inicial durante a sessão já a leva para a janela flutuante.
+            LaunchedEffect(phase, state.soundOn, state.canTouch) { setPictureInPictureParams(pipParams(state)) }
             LaunchedEffect(phase) {
                 if (phase is ViewerPhase.Showing && !inPip) matchOrientation(phase.size)
                 if (phase is ViewerPhase.Ended) RecordingService.stop()
@@ -163,7 +172,8 @@ class ViewerActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val state = model.state.value
         if ((state.phase !is ViewerPhase.Showing && state.phase !is ViewerPhase.Commanding) || graph.lock.locked.value) return super.onKeyDown(keyCode, event)
-        val handled = when (keyCode) {
+        if (state.phase is ViewerPhase.Showing && keyboard.onKey(keyCode, event)) return true
+        when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> model.tvKey(TvKey.UP)
             KeyEvent.KEYCODE_DPAD_DOWN -> model.tvKey(TvKey.DOWN)
             KeyEvent.KEYCODE_DPAD_LEFT -> model.tvKey(TvKey.LEFT)
@@ -192,6 +202,7 @@ class ViewerActivity : ComponentActivity() {
         return true
     }
 
+    private val keyboard by lazy { HardKeyboard(model) }
     private var stickAt = 0L
     override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
         val state = model.state.value
@@ -215,22 +226,56 @@ class ViewerActivity : ComponentActivity() {
         return super.onGenericMotionEvent(event)
     }
 
-    private fun enterPip() {
-        val phase = model.state.value.phase as? ViewerPhase.Showing ?: return
-        val params = PictureInPictureParams.Builder()
-            .setAspectRatio(Rational(phase.size.width, phase.size.height))
+    /** O Android só aceita janelas entre 1:2,39 e 2,39:1; além disso, a imagem ganha faixas. */
+    private fun pipParams(state: ViewerState): PictureInPictureParams {
+        val size = (state.phase as? ViewerPhase.Showing)?.size
+        val ratio = if (size == null) 0.5f else (size.width.toFloat() / size.height).coerceIn(0.42f, 2.38f)
+        val actions = buildList {
+            if (state.canTouch) {
+                add(pipAction(R.drawable.ic_back, R.string.back, PIP_BACK))
+                add(pipAction(R.drawable.ic_home, R.string.home, PIP_HOME))
+            }
+            add(
+                if (state.soundOn) pipAction(R.drawable.ic_volume, R.string.mute, PIP_SOUND)
+                else pipAction(R.drawable.ic_volume_off, R.string.sound, PIP_SOUND),
+            )
+        }
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
+            .setActions(actions.take(maxNumPictureInPictureActions))
+            .setAutoEnterEnabled(size != null)
+            .setSeamlessResizeEnabled(true)
+            .setTitle(state.peerName)
             .build()
-        runCatching { enterPictureInPictureMode(params) }
+    }
+
+    private fun pipAction(icon: Int, label: Int, id: Int): RemoteAction {
+        val text = getString(label)
+        val pending = PendingIntent.getBroadcast(
+            this, id, Intent(PIP_ACTION).setPackage(packageName).putExtra(PIP_ACTION, id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return RemoteAction(Icon.createWithResource(this, icon), text, text, pending)
+    }
+
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getIntExtra(PIP_ACTION, 0)) {
+                PIP_BACK -> model.press(RemoteButton.BACK)
+                PIP_HOME -> model.press(RemoteButton.HOME)
+                PIP_SOUND -> model.setSound(!model.state.value.soundOn)
+            }
+        }
+    }
+
+    private fun enterPip() {
+        val state = model.state.value
+        if (state.phase is ViewerPhase.Showing) runCatching { enterPictureInPictureMode(pipParams(state)) }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (model.state.value.phase is ViewerPhase.Showing) enterPip()
     }
 
     private fun toggleRecording() {
@@ -243,10 +288,15 @@ class ViewerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (isFinishing) RecordingService.stop()
+        unregisterReceiver(pipReceiver)
         super.onDestroy()
     }
 
     companion object {
+        private const val PIP_ACTION = "io.github.nabikendo.synand.PIP"
+        private const val PIP_BACK = 1
+        private const val PIP_HOME = 2
+        private const val PIP_SOUND = 3
         private const val EXTRA_PEER = "peer"
         private const val EXTRA_WATCH_ONLY = "watchOnly"
         private const val EXTRA_MODE = "mode"

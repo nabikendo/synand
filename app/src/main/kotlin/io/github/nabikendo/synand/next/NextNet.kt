@@ -138,6 +138,22 @@ class NextNet(
                     ),
                 )
             }
+            "drawer-part" -> io.launch {
+                val ok = drawer.addPart(feature.text, feature.a, feature.b, feature.data)
+                reply(
+                    Message.Feature(
+                        "drawer-result", feature.a, if (ok) 1 else 0,
+                        if (ok) "Guardado na gaveta." else "A gaveta daqui está cheia.",
+                    ),
+                )
+            }
+            "drawer-get" -> io.launch {
+                val part = drawer.read(feature.a, feature.b)
+                reply(
+                    if (part == null) Message.Feature("drawer-file-result", 0, 0, "Este arquivo não está mais na gaveta.")
+                    else Message.Feature("drawer-file-result", part.second, 1, "", part.first),
+                )
+            }
             "drawer-remove" -> io.launch {
                 val removed = drawer.remove(feature.a)
                 reply(
@@ -403,11 +419,15 @@ class NfcSession(private val context: Context) {
  * incluindo criptografia. Blocos de até 512 KiB, bem abaixo do teto de 2 MiB do fio.
  */
 class SpeedMeter {
+    private val PINGS = 15
+
     data class Result(
         val latencyMs: Long,
         val roundTripMbps: Double,
         val bytesMoved: Long,
         val rounds: Int,
+        /** Cada ida e volta medida, na ordem. */
+        val pings: List<Long> = listOf(latencyMs),
     ) {
         fun describe(): String =
             "Latência ${latencyMs} ms · vazão ida e volta ${"%.1f".format(roundTripMbps)} Mb/s"
@@ -461,11 +481,11 @@ class SpeedMeter {
     ): Result? {
         val chunk = ByteArray(chunkBytes.coerceIn(1024, 512 * 1024)) { (it % 251).toByte() }
 
-        val pingSeq = nextSeq.incrementAndGet()
-        val pingStart = System.nanoTime()
-        val pong = exchange(send, Message.Feature("speed", PHASE_PING, pingSeq)) ?: return null
-        val latencyMs = (System.nanoTime() - pingStart) / 1_000_000
-        check(pong.a == PHASE_PONG)
+        val pings = List(PINGS) {
+            val started = System.nanoTime()
+            exchange(send, Message.Feature("speed", PHASE_PING, nextSeq.incrementAndGet())) ?: return null
+            (System.nanoTime() - started) / 1_000_000
+        }
 
         var moved = 0L
         val started = System.nanoTime()
@@ -477,7 +497,7 @@ class SpeedMeter {
         }
         val seconds = (System.nanoTime() - started) / 1_000_000_000.0
         val mbps = if (seconds > 0) moved * 8.0 / seconds / 1_000_000.0 else 0.0
-        return Result(latencyMs, mbps, moved, rounds)
+        return Result(pings.sorted()[pings.size / 2], mbps, moved, rounds, pings)
     }
 
     private suspend fun exchange(
@@ -747,12 +767,47 @@ class HomeDrawer(private val context: Context) {
     fun addBytes(name: String, data: ByteArray): Item? {
         if (data.isEmpty() || data.size > MAX_FEATURE_FILE) return null
         if (totalBytes() + data.size > MAX_DRAWER_BYTES) return null
-        val target = createEntry(safeFileName(name), guessMime(name)) ?: return null
-        val written = runCatching {
-            context.contentResolver.openOutputStream(target)?.use { it.write(data) }
-                ?: error("sem saída")
-            true
-        }.getOrDefault(false)
+        return store(safeFileName(name), guessMime(name)) { it.write(data) }
+    }
+
+    /** Junta um arquivo que chega em pedaços; só entra na gaveta quando o último chega. */
+    @Synchronized
+    fun addPart(key: String, index: Long, total: Long, data: ByteArray): Boolean {
+        if (index !in 0 until total || data.isEmpty() || total > MAX_PARTS) return false
+        val folder = File(context.cacheDir, "drawer").apply { mkdirs() }
+        // Pedaço de um envio que ficou pela metade não serve para nada depois de um dia.
+        folder.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.delete() }
+        val file = File(folder, Integer.toHexString(key.hashCode()))
+        if (index == 0L) file.delete() else if (!file.exists()) return false
+        if (totalBytes() + file.length() + data.size > MAX_DRAWER_BYTES) {
+            file.delete()
+            return false
+        }
+        file.appendBytes(data)
+        if (index < total - 1) return true
+        val name = safeFileName(key.substringAfter('|'))
+        val saved = store(name, guessMime(name)) { output -> file.inputStream().use { it.copyTo(output) } }
+        file.delete()
+        return saved != null
+    }
+
+    /** O pedaço que começa em [offset] e o tamanho total; null se o arquivo não é da gaveta. */
+    fun read(id: Long, offset: Long): Pair<ByteArray, Long>? {
+        if (id <= 0 || offset < 0 || !isInDrawer(id)) return null
+        val uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id.toString())
+        return runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")!!.use { descriptor ->
+                java.io.FileInputStream(descriptor.fileDescriptor).use { input ->
+                    input.channel.position(offset)
+                    input.readNBytes(PART_BYTES) to descriptor.statSize
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun store(name: String, mime: String, write: (java.io.OutputStream) -> Unit): Item? {
+        val target = createEntry(name, mime) ?: return null
+        val written = runCatching { context.contentResolver.openOutputStream(target)!!.use(write) }.isSuccess
         if (!written) {
             runCatching { context.contentResolver.delete(target, null, null) }
             return null
@@ -839,6 +894,8 @@ class HomeDrawer(private val context: Context) {
     companion object {
         const val FOLDER = "Synand-Casa"
         const val MAX_FEATURE_FILE = 2 * 1024 * 1024
+        const val PART_BYTES = 1_500_000
+        const val MAX_PARTS = 400L
 
         /** Cota da gaveta inteira: 500 MiB. */
         const val MAX_DRAWER_BYTES = 500L * 1024 * 1024

@@ -166,7 +166,13 @@ class LookController(private val context: Context, private val preferences: Pref
 /** Hora de trocar, aparelho ligado de novo ou relógio mudado. */
 class LookReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action in ACTIONS) context.graph.look.refresh()
+        if (intent.action !in ACTIONS) return
+        context.graph.look.refresh()
+        // O Android esquece os alarmes ao reiniciar e ao atualizar o app.
+        if (intent.action != CHANGE) {
+            io.github.nabikendo.synand.next.NextScheduler.arm(context)
+            context.graph.nextHost.rearmAlarms()
+        }
     }
 
     companion object {

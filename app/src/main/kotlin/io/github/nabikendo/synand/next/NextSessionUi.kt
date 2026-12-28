@@ -1,811 +1,507 @@
 package io.github.nabikendo.synand.next
 
+import android.Manifest
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
-import io.github.nabikendo.synand.ui.GroupItem
+import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.ui.clearGlass
+import io.github.nabikendo.synand.viewer.ScreenReading
+import io.github.nabikendo.synand.viewer.SessionTools
+import io.github.nabikendo.synand.viewer.ViewerModel
+import io.github.nabikendo.synand.viewer.ViewerState
+import io.github.nabikendo.synand.viewer.readScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import synand.core.Caps
+import synand.core.MediaAction
+import synand.core.Message
+import synand.core.TouchAction
 
-/*
- * Controles de sessão da versão nova (ideias 7, 12, 14, 17, 29, 34, 38 e 43).
- *
- * Ficam por cima do vídeo, então usam o vidro claro do app (clearGlass): preto a 55%
- * com borda luminosa, legível sobre qualquer imagem — o vídeo não passa pelo app e
- * não dá para desfocá-lo. Estado local só de interface; toda ação chama callback.
- * Textos literais em pt-BR pelo mesmo motivo de NextScreens.kt (sem tocar em strings.xml).
- */
-
-/** Botão redondo de vidro para cima do vídeo. */
+/** Botão redondo por cima do vídeo. */
 @Composable
-private fun SessionGlassButton(
-    icon: Int,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    active: Boolean = false,
-) {
+private fun OverVideo(icon: Int, label: String, modifier: Modifier = Modifier, active: Boolean = false, onClick: () -> Unit) {
     Box(
-        modifier
-            .size(52.dp)
+        modifier.size(56.dp)
             .then(if (active) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier.clearGlass())
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.45f)
-            .semantics { contentDescription = label },
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Icon(painterResource(icon), label, tint = if (active) MaterialTheme.colorScheme.onPrimary else Color.White)
     }
 }
 
-/** Cápsula de vidro com texto, para selos e barras curtas sobre o vídeo. */
-@Composable
-private fun SessionGlassPill(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    Row(
-        modifier
-            .clearGlass()
-            .clip(CircleShape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) { content() }
-}
-
-// ---------------------------------------------------------------------------
-// 7 — Modo cinema
-// ---------------------------------------------------------------------------
-
 /**
- * Modo cinema (7): escurece as bordas em volta do vídeo (o centro fica limpo),
- * toque mostra/esconde os controles, que somem sozinhos em 4 s.
- * Volume e brilho são do aparelho controlado: [onVolume]/[onBrightness] recebem 0–1.
- * Quem chama coloca isto por cima do vídeo e liga [onExit] para sair do modo.
+ * Modo cinema (7): só o vídeo. Um toque mostra os controles, que somem sozinhos; o toque não passa
+ * para o outro aparelho. Volume, brilho e player são os de lá, e só aparecem quando ele os informa.
  */
 @Composable
-fun CinemaOverlay(
-    visible: Boolean,
-    playing: Boolean,
-    volume: Float,
-    brightness: Float,
-    onTogglePlay: () -> Unit,
-    onVolume: (Float) -> Unit,
-    onBrightness: (Float) -> Unit,
-    onExit: () -> Unit,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-) {
-    if (!visible) return
-    var controls by rememberSaveable { mutableStateOf(true) }
-    // Controles somem sozinhos; qualquer toque traz de volta.
-    LaunchedEffect(controls, playing) {
+fun CinemaOverlay(state: ViewerState, model: ViewerModel, tools: SessionTools) {
+    var controls by remember { mutableStateOf(true) }
+    var touchedAt by remember { mutableIntStateOf(0) }
+    val withMedia = state.canTouch && state.offers(Caps.MEDIA)
+    BackHandler { tools.cinema = false }
+    LaunchedEffect(controls, touchedAt) {
         if (controls) {
             delay(4_000)
             controls = false
         }
     }
-
+    DisposableEffect(withMedia) {
+        if (withMedia) model.watchMedia(true)
+        onDispose { if (withMedia) model.watchMedia(false) }
+    }
+    val media = state.media?.takeIf { it.access && it.app.isNotEmpty() }
     Box(
-        modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    0.55f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.88f),
-                ),
-            )
-            .clickable(role = Role.Button) { controls = !controls }
-            .semantics {
-                contentDescription = if (controls) "Esconder controles do cinema" else "Mostrar controles do cinema"
-            },
+        Modifier.fillMaxSize().clickable(
+            remember { MutableInteractionSource() }, indication = null,
+            onClickLabel = if (controls) "Esconder os controles" else "Mostrar os controles",
+        ) { controls = !controls },
     ) {
-        AnimatedVisibility(
-            controls,
-            Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                Arrangement.spacedBy(12.dp),
-                Alignment.CenterVertically,
+        AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.3f to Color.Transparent, 0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f)),
+                ).safeDrawingPadding().padding(16.dp),
             ) {
-                if (!title.isNullOrBlank()) {
-                    SessionGlassPill(Modifier.weight(1f, fill = false)) {
-                        Text(
-                            title, color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Text(
+                        media?.title?.ifBlank { media.app } ?: state.peerName, Modifier.weight(1f), Color.White,
+                        style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    OverVideo(
+                        if (tools.cinemaFill) R.drawable.ic_collapse else R.drawable.ic_zoom,
+                        if (tools.cinemaFill) "Mostrar a imagem inteira" else "Preencher a tela",
+                    ) {
+                        tools.cinemaFill = !tools.cinemaFill
+                        touchedAt++
+                    }
+                    OverVideo(R.drawable.ic_close, "Sair do modo cinema") { tools.cinema = false }
+                }
+                if (media != null) {
+                    Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+                        OverVideo(R.drawable.ic_rewind, "Voltar um pouco") { model.media(MediaAction.REWIND); touchedAt++ }
+                        OverVideo(
+                            if (media.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                            if (media.playing) "Pausar" else "Continuar",
+                            Modifier.size(76.dp), active = true,
+                        ) { model.media(MediaAction.PLAY_PAUSE); touchedAt++ }
+                        OverVideo(R.drawable.ic_forward, "Avançar um pouco") { model.media(MediaAction.FORWARD); touchedAt++ }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                SessionGlassButton(R.drawable.ic_close, "Sair do modo cinema", onExit)
-            }
-        }
-
-        AnimatedVisibility(
-            controls,
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
-                Arrangement.spacedBy(12.dp),
-                Alignment.CenterHorizontally,
-            ) {
-                SessionGlassButton(
-                    if (playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    if (playing) "Pausar" else "Continuar",
-                    onTogglePlay,
-                    Modifier.size(68.dp),
-                    active = true,
-                )
-                Row(
-                    Modifier.fillMaxWidth().clearGlass().clip(CircleShape)
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                    Arrangement.spacedBy(12.dp),
-                    Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(R.drawable.ic_brightness_low), "Brilho", tint = Color.White)
-                    Slider(
-                        brightness.coerceIn(0f, 1f), onBrightness,
-                        Modifier.weight(1f),
-                    )
-                    Icon(painterResource(R.drawable.ic_volume), "Volume", tint = Color.White)
-                    Slider(
-                        volume.coerceIn(0f, 1f), onVolume,
-                        Modifier.weight(1f),
-                    )
+                Row(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
+                    if (state.canTouch && state.remoteBrightness >= 0) {
+                        Level(R.drawable.ic_brightness_low, "Brilho", state.remoteBrightness, Modifier.weight(1f)) {
+                            model.setRemoteBrightness(it)
+                            touchedAt++
+                        }
+                    }
+                    if (state.canTouch && state.remoteVolume >= 0) {
+                        Level(R.drawable.ic_volume, "Volume", state.remoteVolume, Modifier.weight(1f)) {
+                            model.setRemoteVolume(it)
+                            touchedAt++
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// 12 — Intercomunicador (segurar para falar)
-// ---------------------------------------------------------------------------
-
-/**
- * Intercomunicador (12): segurar fala, soltar cala — [onTalkStart]/[onTalkEnd].
- * [talking] é a verdade de quem coordena (microfone aberto); o botão só reflete.
- * Para acessibilidade, o clique do leitor de tela alterna falar/calar.
- */
 @Composable
-fun IntercomButton(
-    talking: Boolean,
-    onTalkStart: () -> Unit,
-    onTalkEnd: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    var pressed by remember { mutableStateOf(false) }
-    val active = talking || pressed
-    Column(
-        modifier,
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterHorizontally,
-    ) {
+private fun Level(icon: Int, label: String, percent: Int, modifier: Modifier, onChange: (Int) -> Unit) {
+    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Icon(painterResource(icon), label, tint = Color.White)
+        Slider(percent.toFloat(), { onChange(it.toInt()) }, Modifier.weight(1f), valueRange = 0f..100f)
+    }
+}
+
+/** Legendas (38) por cima do vídeo. */
+@Composable
+fun CaptionsBar(text: String, modifier: Modifier = Modifier) {
+    Surface(modifier.padding(horizontal = 24.dp).widthIn(max = 640.dp), MaterialTheme.shapes.large, Color.Black.copy(alpha = 0.75f), Color.White) {
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    }
+}
+
+/** Interfone (12): fala enquanto o dedo segura. Para leitor de tela, um toque liga e outro desliga. */
+@Composable
+fun BoxScope.TalkButton(model: ViewerModel, tools: SessionTools) {
+    val context = LocalContext.current
+    val intercom = context.graph.nextVoice.intercom
+    var talking by remember { mutableStateOf(false) }
+    fun talk(on: Boolean) {
+        if (on == talking) return
+        talking = on
+        if (on) {
+            model.sendFeature(Message.Feature("intercom", 1))
+            if (!intercom.startRecording { chunk -> model.sendFeature(Message.Feature("intercom", 4, 0, "", chunk)) }) {
+                talking = false
+                context.graph.inbox.events.tryEmit("Não consegui abrir o microfone deste aparelho.")
+            }
+        } else {
+            intercom.stopRecording()
+            model.sendFeature(Message.Feature("intercom", 2))
+        }
+    }
+    val current by rememberUpdatedState(::talk)
+    DisposableEffect(Unit) { onDispose { current(false) } }
+    Row(Modifier.align(Alignment.CenterStart).padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(
-            Modifier
-                .size(76.dp)
-                .scale(if (active) 1.08f else 1f)
-                .then(
-                    if (active) Modifier.background(MaterialTheme.colorScheme.error, CircleShape)
-                    else Modifier.clearGlass(),
-                )
-                .clip(CircleShape)
-                .alpha(if (enabled) 1f else 0.45f)
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    detectTapGestures(
-                        onPress = {
-                            pressed = true
-                            onTalkStart()
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                pressed = false
-                                onTalkEnd()
-                            }
-                        },
-                    )
+            Modifier.size(76.dp).scale(if (talking) 1.08f else 1f)
+                .then(if (talking) Modifier.background(MaterialTheme.colorScheme.error, CircleShape) else Modifier.clearGlass())
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        current(true)
+                        tryAwaitRelease()
+                        current(false)
+                    })
                 }
                 .semantics {
-                    contentDescription = if (active) "Falando. Toque para parar." else "Segure para falar"
-                    onClick(label = if (active) "Parar de falar" else "Falar") {
-                        if (!enabled) false
-                        else {
-                            if (talking) onTalkEnd() else onTalkStart()
-                            true
-                        }
+                    role = Role.Button
+                    contentDescription = if (talking) "Falando" else "Segure para falar"
+                    onClick {
+                        talk(!talking)
+                        true
                     }
                 },
             contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(if (active) R.drawable.ic_volume else R.drawable.ic_volume_off),
-                null, tint = Color.White, modifier = Modifier.size(32.dp),
-            )
-        }
-        SessionGlassPill {
-            Text(
-                when {
-                    !enabled -> "Intercomunicador indisponível"
-                    active -> "Falando… solte para calar"
-                    else -> "Segure para falar"
-                },
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
+        ) { Icon(painterResource(R.drawable.ic_volume), null, tint = Color.White) }
+        OverVideo(R.drawable.ic_close, "Fechar o interfone", Modifier.size(48.dp)) { tools.talking = false }
     }
 }
 
-// ---------------------------------------------------------------------------
-// 14 — Macros: gravar toques e repetir
-// ---------------------------------------------------------------------------
-
-/**
- * Barra de macros (14). Gravando, mostra quantos passos já foram e pede o nome ao parar
- * ([onStopRecording] recebe o nome; vazio = quem coordena nomeia). Parado, repete
- * [macroName] de 1 a 20 vezes ([onReplay]) ou limpa ([onClear], se vier).
- */
+/** Gravação ou repetição de macro em andamento. */
 @Composable
-fun MacroBar(
-    recording: Boolean,
-    stepCount: Int,
-    macroName: String?,
-    onStartRecording: () -> Unit,
-    onStopRecording: (name: String) -> Unit,
-    onReplay: (repeatCount: Int) -> Unit,
-    modifier: Modifier = Modifier,
-    onClear: (() -> Unit)? = null,
-    replaying: Boolean = false,
-) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var repeats by rememberSaveable { mutableIntStateOf(1) }
-
+fun BoxScope.MacroChip(state: ViewerState, model: ViewerModel, tools: SessionTools) {
+    val recording = state.macroActions
+    val playing = state.macroPlaying
+    if (recording == null && playing == null) return
     Surface(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = Color.Black.copy(alpha = 0.55f),
-        contentColor = Color.White,
+        Modifier.align(Alignment.TopCenter).padding(12.dp), CircleShape,
+        MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer,
     ) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painterResource(R.drawable.ic_record), null,
-                    tint = if (recording) MaterialTheme.colorScheme.error else Color.White,
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        when {
-                            recording -> "Gravando macro"
-                            macroName != null -> macroName
-                            else -> "Macros"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        when {
-                            recording -> "$stepCount ${if (stepCount == 1) "passo gravado" else "passos gravados"} — toque no outro aparelho"
-                            replaying -> "Repetindo…"
-                            macroName != null -> "$stepCount ${if (stepCount == 1) "passo" else "passos"} prontos para repetir"
-                            else -> "Grave uma sequência de toques e repita quando quiser"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.75f),
-                    )
-                }
-            }
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Text(
+                if (recording != null) "Gravando a macro: $recording ações" else "Repetindo $playing",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            TextButton({
+                if (recording != null) tools.macroDraft = model.finishMacro() else model.stopReplay()
+            }) { Text(if (recording != null) "Concluir" else "Parar") }
+        }
+    }
+}
 
-            if (recording) {
-                OutlinedTextField(
-                    name, { name = it.take(50) }, Modifier.fillMaxWidth(),
-                    label = { Text("Nome da macro") },
-                    placeholder = { Text("Abrir o banco e ver o saldo") },
-                    singleLine = true,
-                )
-                FilledTonalButton(
-                    onClick = {
-                        onStopRecording(name.trim())
-                        name = ""
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    enabled = stepCount > 0,
-                ) {
-                    Text(if (stepCount > 0) "Parar e guardar" else "Toque em algo para gravar")
-                }
+/** Dá nome à macro que acabou de ser gravada. */
+@Composable
+fun MacroNameDialog(steps: List<MacroStep>, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(if (steps.isEmpty()) "Nada foi gravado" else "Dê um nome à macro") },
+        text = {
+            if (steps.isEmpty()) {
+                Text("Toque, role ou escreva no outro aparelho enquanto a macro grava.")
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(
-                        onClick = onStartRecording,
-                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                        enabled = !replaying,
-                    ) { Text(if (macroName == null) "Gravar" else "Gravar outra") }
-
-                    if (macroName != null) {
-                        // Quantas vezes repetir, de 1 a 20.
-                        SessionGlassButton(
-                            R.drawable.ic_minus, "Repetir menos vezes",
-                            { repeats = (repeats - 1).coerceAtLeast(1) },
-                            enabled = repeats > 1 && !replaying,
-                        )
-                        Text(
-                            "${repeats}×",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.width(40.dp),
-                            textAlign = TextAlign.Center,
-                        )
-                        SessionGlassButton(
-                            R.drawable.ic_plus, "Repetir mais vezes",
-                            { repeats = (repeats + 1).coerceAtMost(20) },
-                            enabled = repeats < 20 && !replaying,
-                        )
-                        FilledTonalButton(
-                            onClick = { onReplay(repeats) },
-                            modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                            enabled = !replaying && stepCount > 0,
-                        ) { Text(if (replaying) "Repetindo…" else "Repetir") }
-                    }
-                }
-                if (macroName != null && onClear != null) {
-                    TextButton(onClick = onClear, enabled = !replaying) {
-                        Text("Apagar esta macro", color = Color.White)
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 17 — Temporizador da sessão
-// ---------------------------------------------------------------------------
-
-/**
- * Selo de tempo da sessão (17): conta sozinho a partir de [startedAtMs] (relógio de parede).
- * Com [limitMinutes], mostra o que falta e avisa em vermelho nos últimos 5 minutos.
- * Tocar abre as ações que existirem: [onExtend] (+15 min) e [onEnd] (encerrar).
- */
-@Composable
-fun SessionTimerChip(
-    startedAtMs: Long,
-    modifier: Modifier = Modifier,
-    limitMinutes: Int? = null,
-    onExtend: ((extraMinutes: Int) -> Unit)? = null,
-    onEnd: (() -> Unit)? = null,
-) {
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(startedAtMs) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-
-    val elapsedMs = (nowMs - startedAtMs).coerceAtLeast(0)
-    val remainingMs = limitMinutes?.let { it * 60_000L - elapsedMs }
-    val urgent = remainingMs != null && remainingMs <= 5 * 60_000L
-
-    Column(modifier, Arrangement.spacedBy(8.dp), Alignment.End) {
-        val toggle: (() -> Unit)? = if (onExtend != null || onEnd != null) {
-            { expanded = !expanded }
-        } else null
-        SessionGlassPill(onClick = toggle) {
-            Icon(
-                painterResource(R.drawable.ic_clock), null,
-                tint = if (urgent) MaterialTheme.colorScheme.error else Color.White,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                buildString {
-                    append(sessionClock(elapsedMs))
-                    if (remainingMs != null) {
-                        append(
-                            if (remainingMs > 0) " · faltam ${sessionClock(remainingMs)}"
-                            else " · tempo esgotado",
-                        )
-                    }
-                },
-                color = if (urgent) MaterialTheme.colorScheme.error else Color.White,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        AnimatedVisibility(expanded, enter = fadeIn(), exit = fadeOut()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onExtend != null) {
-                    SessionGlassPill(onClick = {
-                        expanded = false
-                        onExtend(15)
-                    }) {
-                        Text("+15 min", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                if (onEnd != null) {
-                    SessionGlassPill(onClick = {
-                        expanded = false
-                        onEnd()
-                    }) {
-                        Text("Encerrar sessão", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** "1:02:03" ou "2:03", como o relógio das folhas de sessão. */
-private fun sessionClock(ms: Long): String {
-    val seconds = (ms.coerceAtLeast(0) + 999) / 1000
-    val hours = seconds / 3600
-    return if (hours > 0) "%d:%02d:%02d".format(hours, seconds / 60 % 60, seconds % 60)
-    else "%d:%02d".format(seconds / 60, seconds % 60)
-}
-
-// ---------------------------------------------------------------------------
-// 38 — Legendas ao vivo
-// ---------------------------------------------------------------------------
-
-/**
- * Barra de legendas (38): mostra a última frase ouvida e esmaece depois de 6 s sem
- * frase nova, sem sumir de repente. [visible] é de quem coordena; o botão de
- * mostrar/esconder só aparece com [onToggleVisible].
- */
-@Composable
-fun CaptionsBar(
-    text: String?,
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-    speaker: String? = null,
-    onToggleVisible: (() -> Unit)? = null,
-) {
-    // Guarda a última frase: legenda que pisca a cada pausa cansa a vista.
-    var lastText by remember { mutableStateOf<String?>(null) }
-    var lastSpeaker by remember { mutableStateOf<String?>(null) }
-    var fresh by remember { mutableStateOf(false) }
-    LaunchedEffect(text, speaker) {
-        if (!text.isNullOrBlank()) {
-            lastText = text
-            lastSpeaker = speaker
-            fresh = true
-            delay(6_000)
-            fresh = false
-        }
-    }
-
-    if (!visible) {
-        if (onToggleVisible != null) {
-            SessionGlassButton(
-                R.drawable.ic_keyboard, "Mostrar legendas", onToggleVisible, modifier,
-            )
-        }
-        return
-    }
-
-    Row(
-        modifier.fillMaxWidth(),
-        Arrangement.spacedBy(8.dp),
-        Alignment.Bottom,
-    ) {
-        Surface(
-            Modifier.weight(1f).alpha(if (fresh) 1f else 0.65f),
-            shape = RoundedCornerShape(20.dp),
-            color = Color.Black.copy(alpha = 0.72f),
-            contentColor = Color.White,
-        ) {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(2.dp)) {
-                if (!lastSpeaker.isNullOrBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
                     Text(
-                        lastSpeaker!!,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.7f),
-                    )
-                }
-                Text(
-                    lastText ?: "Legendas ligadas — aguardando alguém falar…",
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        if (onToggleVisible != null) {
-            SessionGlassButton(R.drawable.ic_close, "Esconder legendas", onToggleVisible)
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 43 — Guardar os últimos 30 segundos
-// ---------------------------------------------------------------------------
-
-/**
- * Botão de clipe (43): guarda os últimos [bufferSeconds] segundos da sessão.
- * Enquanto [saving], gira e não aceita outro toque; ao terminar, confirma por 2,5 s.
- * [lastSavedLabel] (ex.: "guardado às 14:32") fica como legenda discreta.
- */
-@Composable
-fun ClipButton(
-    saving: Boolean,
-    onSaveClip: () -> Unit,
-    modifier: Modifier = Modifier,
-    bufferSeconds: Int = 30,
-    lastSavedLabel: String? = null,
-    enabled: Boolean = true,
-) {
-    var justSaved by remember { mutableStateOf(false) }
-    var wasSaving by remember { mutableStateOf(false) }
-    LaunchedEffect(saving) {
-        if (saving) {
-            wasSaving = true
-            justSaved = false
-        } else if (wasSaving) {
-            wasSaving = false
-            justSaved = true
-            delay(2_500)
-            justSaved = false
-        }
-    }
-
-    Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        SessionGlassPill(
-            onClick = if (enabled && !saving) onSaveClip else null,
-        ) {
-            when {
-                saving -> CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                justSaved -> Icon(
-                    painterResource(R.drawable.ic_check), null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp),
-                )
-                else -> Icon(
-                    painterResource(R.drawable.ic_record), null,
-                    tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp),
-                )
-            }
-            Text(
-                when {
-                    saving -> "Guardando clipe…"
-                    justSaved -> "Clipe guardado"
-                    else -> "Guardar últimos ${bufferSeconds}s"
-                },
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        if (!lastSavedLabel.isNullOrBlank() && !saving) {
-            SessionGlassPill {
-                Text(
-                    lastSavedLabel,
-                    color = Color.White.copy(alpha = 0.85f),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 34 — Pedir ajuda
-// ---------------------------------------------------------------------------
-
-/**
- * Botão de ajuda (34): pede confirmação antes de chamar, para não disparar sem querer.
- * [waiting] mostra que o pedido já foi e está aguardando resposta.
- */
-@Composable
-fun HelpButton(
-    onAskHelp: () -> Unit,
-    modifier: Modifier = Modifier,
-    waiting: Boolean = false,
-    helperName: String? = null,
-) {
-    var confirming by rememberSaveable { mutableStateOf(false) }
-    Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        SessionGlassButton(
-            R.drawable.ic_help,
-            if (waiting) "Ajuda pedida, aguardando" else "Pedir ajuda",
-            { if (!waiting) confirming = true },
-            active = waiting,
-        )
-        SessionGlassPill {
-            Text(
-                when {
-                    waiting && helperName != null -> "Chamando $helperName…"
-                    waiting -> "Ajuda pedida…"
-                    else -> "Pedir ajuda"
-                },
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-    }
-
-    if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("Pedir ajuda agora?") },
-            text = {
-                Text(
-                    if (helperName != null) "$helperName recebe um aviso e pode entrar nesta sessão para ajudar."
-                    else "Quem você escolheu para ajudar recebe um aviso e pode entrar nesta sessão.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    onAskHelp()
-                }) { Text("Pedir ajuda") }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Agora não") } },
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 29 — Folha de comandos de voz da sessão
-// ---------------------------------------------------------------------------
-
-/**
- * Folha de voz da sessão (29): ouvir/parar, frase reconhecida e os comandos ativos
- * tocáveis (para quando falar não dá). Reusa [NextVoiceCommand] de NextScreens.kt.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun VoiceCommandSheet(
-    listening: Boolean,
-    recognizedText: String?,
-    commands: List<NextVoiceCommand>,
-    onStartListening: () -> Unit,
-    onStopListening: () -> Unit,
-    onPickCommand: (NextVoiceCommand) -> Unit,
-    onClose: () -> Unit,
-) {
-    val active = commands.filter { it.enabled }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()
-                .padding(horizontal = 24.dp).padding(bottom = 24.dp),
-            Arrangement.spacedBy(16.dp),
-        ) {
-            Text("Comandos de voz", style = MaterialTheme.typography.titleLargeEmphasized)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    Modifier.size(64.dp)
-                        .clickable(role = Role.Button) { if (listening) onStopListening() else onStartListening() }
-                        .semantics { contentDescription = if (listening) "Parar de ouvir" else "Começar a ouvir" },
-                    shape = CircleShape,
-                    color = if (listening) MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (listening) MaterialTheme.colorScheme.onErrorContainer
-                    else MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_volume), null, Modifier.size(28.dp))
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (listening) "Ouvindo… fale um comando" else "Toque no microfone e fale",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        when {
-                            !recognizedText.isNullOrBlank() -> "“$recognizedText”"
-                            active.isEmpty() -> "Nenhum comando ativo. Crie em Comandos de voz."
-                            else -> "Ou toque num comando abaixo."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "Fica só neste aparelho, junto com os textos digitados. Um nome repetido troca a macro antiga.",
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
+        },
+        confirmButton = {
+            TextButton({
+                if (steps.isNotEmpty()) MacroStore(context).upsert(Macro(name.trim(), steps))
+                onClose()
+            }, enabled = steps.isEmpty() || name.isNotBlank()) { Text(if (steps.isEmpty()) "Fechar" else "Salvar") }
+        },
+        dismissButton = if (steps.isEmpty()) null else ({ TextButton(onClose) { Text("Descartar") } }),
+    )
+}
 
-            if (active.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    active.forEachIndexed { index, command ->
-                        GroupItem(index, active.size) {
-                            Row(
-                                Modifier.clickable(role = Role.Button) {
-                                    onPickCommand(command)
-                                    onClose()
-                                }.padding(horizontal = 20.dp, vertical = 14.dp),
-                                Arrangement.spacedBy(12.dp),
-                                Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_volume), null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text("“${command.phrase}”", style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        command.actionLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Icon(painterResource(R.drawable.ic_forward), "Executar ${command.phrase}")
-                            }
+/** Macros guardadas (14): repetir, apagar ou gravar outra. */
+@Composable
+fun MacrosDialog(model: ViewerModel, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember { MacroStore(context) }
+    var macros by remember { mutableStateOf(store.load()) }
+    var times by rememberSaveable { mutableIntStateOf(1) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Macros") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+                Text("Grave seus toques, gestos e textos e repita com o mesmo ritmo. Comece sempre da mesma tela.")
+                if (macros.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (times == 1) "Repetir uma vez" else "Repetir $times vezes", Modifier.weight(1f))
+                        IconButton({ times-- }, enabled = times > 1) { Icon(painterResource(R.drawable.ic_minus), "Menos vezes") }
+                        IconButton({ times++ }, enabled = times < 20) { Icon(painterResource(R.drawable.ic_add), "Mais vezes") }
+                    }
+                }
+                macros.forEach { macro ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(macro.name, style = MaterialTheme.typography.titleMedium)
+                            Text("Dura ${(macro.totalDelayMs + 999) / 1000} s", style = MaterialTheme.typography.bodySmall)
                         }
+                        IconButton({
+                            model.replay(macro, times)
+                            onClose()
+                        }) { Icon(painterResource(R.drawable.ic_play), "Repetir ${macro.name}") }
+                        IconButton({ macros = store.remove(macro.name) }) { Icon(painterResource(R.drawable.ic_close), "Apagar ${macro.name}") }
                     }
                 }
             }
+        },
+        confirmButton = {
+            TextButton({
+                model.startMacro()
+                onClose()
+            }) { Text("Gravar nova") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Fechar") } },
+    )
+}
 
-            TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
-                Text("Fechar")
+/** Temporizador (17): no fim, a tela de lá bloqueia e a sessão encerra. */
+@Composable
+fun TimerDialog(model: ViewerModel, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Encerrar daqui a pouco") },
+        text = {
+            Column {
+                Text("No fim do tempo, a tela do outro aparelho bloqueia e a sessão termina.", Modifier.padding(bottom = 8.dp))
+                listOf(10L, 30L, 60L, 120L).forEach { minutes ->
+                    Text(
+                        "$minutes minutos",
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                            model.sendFeature(Message.Feature("timer-end", 1, minutes))
+                            onClose()
+                        }.padding(vertical = 14.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose) { Text("Fechar") } },
+        dismissButton = {
+            TextButton({
+                model.sendFeature(Message.Feature("timer-end", 0))
+                onClose()
+            }) { Text("Cancelar o tempo") }
+        },
+    )
+}
+
+/** Fale aqui, acontece lá (29). */
+@Composable
+fun VoiceDialog(model: ViewerModel, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val voice = context.graph.nextVoice.voice
+    val listening by voice.listening.collectAsStateWithLifecycle()
+    val heard by voice.heard.collectAsStateWithLifecycle()
+    val problem by voice.problem.collectAsStateWithLifecycle()
+    var answer by remember { mutableStateOf<String?>(null) }
+    fun listen() {
+        answer = null
+        voice.startListening { answer = model.voice(VoiceCommands.understand(it, loadVoiceCommands(context))) }
+    }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { listen() }
+    LaunchedEffect(Unit) {
+        if (hasPermission(context, Manifest.permission.RECORD_AUDIO)) listen() else askMic.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    DisposableEffect(Unit) { onDispose { voice.stopListening() } }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (listening) "Pode falar" else "Comando de voz") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (listening) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (heard.isNotBlank()) Text("“$heard”", style = MaterialTheme.typography.titleMedium)
+                (answer ?: problem)?.let { Text(it) }
+                Text(
+                    "Por exemplo: voltar, início, abrir YouTube, aumentar o volume, pausar. " +
+                        "Seus comandos ficam em Casa e continuidade.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = { TextButton(::listen, enabled = !listening) { Text("Falar de novo") } },
+        dismissButton = { TextButton(onClose) { Text("Fechar") } },
+    )
+}
+
+/** As cores do modo leitura. */
+fun NextReadingSettings.colors(): Pair<Color, Color> = when {
+    highContrast -> Color.Black to Color(0xFFFFF59D)
+    else -> {
+        val warm = warmFilter.coerceIn(0f, 1f)
+        Color(1f, 1f - 0.06f * warm, 1f - 0.22f * warm) to Color(0xFF1E1B16)
+    }
+}
+
+/**
+ * Modo leitura (50): lê o texto da imagem e o mostra grande, no espaçamento e nas cores da pessoa.
+ * O texto sai da imagem neste aparelho, então vale para qualquer app do outro lado.
+ */
+@Composable
+fun ReaderScreen(state: ViewerState, model: ViewerModel, capture: () -> Bitmap?, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var settings by remember { mutableStateOf(loadReading(context)) }
+    var reading by remember { mutableStateOf<Result<ScreenReading>?>(null) }
+    var page by remember { mutableIntStateOf(0) }
+    var adjusting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    BackHandler(onBack = onClose)
+    LaunchedEffect(page) {
+        reading = null
+        val picture = capture()
+        reading = if (picture == null) Result.failure(IllegalStateException()) else runCatching { readScreen(picture) }
+        scroll.scrollTo(0)
+    }
+    fun turn(forward: Boolean) = scope.launch {
+        reading = null
+        val from = if (forward) 0.78f else 0.25f
+        val to = if (forward) 0.22f else 0.81f
+        model.syntheticTouch(TouchAction.DOWN, 0.5f, from)
+        repeat(12) { step ->
+            delay(25)
+            model.syntheticTouch(TouchAction.MOVE, 0.5f, from + (to - from) * (step + 1) / 12)
+        }
+        // Parado antes de soltar, a página não continua deslizando.
+        delay(250)
+        model.syntheticTouch(TouchAction.UP, 0.5f, to)
+        delay(900)
+        page++
+    }
+    val (paper, ink) = settings.colors()
+    Surface(Modifier.fillMaxSize(), color = paper, contentColor = ink) {
+        Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClose) { Icon(painterResource(R.drawable.ic_close), "Sair da leitura", tint = ink) }
+                Spacer(Modifier.weight(1f))
+                IconButton({ page++ }) { Icon(painterResource(R.drawable.ic_scan), "Ler a tela de novo", tint = ink) }
+                IconButton({ adjusting = !adjusting }) { Icon(painterResource(R.drawable.ic_settings), "Ajustar a leitura", tint = ink) }
+            }
+            if (adjusting) {
+                Surface(shape = MaterialTheme.shapes.extraLarge) {
+                    ReadingControls(settings, Modifier.widthIn(max = 520.dp).padding(16.dp)) {
+                        settings = it
+                        saveReading(context, it)
+                    }
+                }
+            }
+            Column(
+                Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp, vertical = 12.dp),
+            ) {
+                val found = reading
+                when {
+                    found == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    found.getOrNull()?.text.isNullOrBlank() -> Text("Não encontrei texto nesta tela.", style = MaterialTheme.typography.titleMedium)
+                    else -> SelectionContainer {
+                        val style = MaterialTheme.typography.bodyLarge
+                        Text(
+                            paragraphs(found.getOrThrow().text),
+                            style = style.copy(fontSize = style.fontSize * settings.fontScale, lineHeight = settings.lineSpacing.em),
+                        )
+                    }
+                }
+            }
+            if (state.canTouch) {
+                Row(Modifier.navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(16.dp)) {
+                    TextButton({ turn(forward = false) }, enabled = reading != null) { Text("Trecho anterior", color = ink) }
+                    TextButton({ turn(forward = true) }, enabled = reading != null) { Text("Próximo trecho", color = ink) }
+                }
             }
         }
+    }
+}
+
+/** A leitura devolve uma linha para cada linha da tela; juntas, o texto se ajeita na largura daqui. */
+fun paragraphs(text: String): String = buildString {
+    text.lines().map(String::trim).filter(String::isNotEmpty).forEach { line ->
+        val last = lastOrNull()
+        when {
+            last == null -> Unit
+            last in ".!?:;…" || line.length < 24 && line.first().isUpperCase() -> append("\n\n")
+            last == '-' && line.first().isLowerCase() -> deleteAt(length - 1)
+            else -> append(' ')
+        }
+        append(line)
     }
 }

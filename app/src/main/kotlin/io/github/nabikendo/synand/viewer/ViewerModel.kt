@@ -10,11 +10,19 @@ import androidx.lifecycle.viewModelScope
 import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.next.Macro
+import io.github.nabikendo.synand.next.MacroStep
+import io.github.nabikendo.synand.next.NextBackup
+import io.github.nabikendo.synand.next.NextHost
+import io.github.nabikendo.synand.next.VoiceAction
+import io.github.nabikendo.synand.next.VoiceCommand
+import io.github.nabikendo.synand.next.profileFor
 import io.github.nabikendo.synand.host.Notifications
 import io.github.nabikendo.synand.host.ViewerAudio
 import io.github.nabikendo.synand.statusMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +54,7 @@ import synand.core.CameraAction
 import synand.core.RemoteButton
 import synand.core.Route
 import synand.core.SessionMeter
+import synand.core.SessionProfile
 import synand.core.Size
 import synand.core.TextAction
 import synand.core.TouchAction
@@ -117,6 +126,12 @@ data class ViewerState(
     val batteryUsed: Int? = null,
     val peerBatteryUsed: Int? = null,
     val caption: String = "",
+    /** O perfil em uso: o do grupo do aparelho, ou o escolhido nesta sessão. */
+    val profile: SessionProfile? = null,
+    /** Ações já gravadas na macro; null fora da gravação. */
+    val macroActions: Int? = null,
+    /** Nome da macro que está repetindo. */
+    val macroPlaying: String? = null,
 ) {
     fun offers(capability: Int) = capabilities and capability != 0
     val canTouch get() = controlEnabled && !watchOnly && !guest
@@ -145,9 +160,12 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var link: Link? = null
     private var attempt = 0
+    private var recorder: MacroRecorder? = null
+    private var macro: Job? = null
 
     private companion object {
         const val POINTER_COLOR = 0xFFFF3B30.toInt()
+        val ANSWERS = setOf("help-result", "alarm-result", "task-result", "timer-end-result", "voice-result", "intercom-result")
     }
 
     fun connect(
@@ -168,6 +186,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         graph.host.stop()
         graph.web.stop()
         graph.setViewing(this, true)
+        val profile = if (peer == null) null else profileFor(getApplication(), fingerprint)
         status.value = ViewerState(
             peerName = peer?.displayName ?: guestName.ifBlank { "Aparelho" },
             peerIsTablet = peer?.isTablet ?: false,
@@ -176,8 +195,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             capabilities = peer?.capabilities ?: 0,
             mode = mode,
             guest = guestEndpoint != null,
-            soundOn = graph.preferences.soundOn.value,
-            blackout = graph.preferences.privacyBlackout.value,
+            soundOn = profile?.soundOn ?: graph.preferences.soundOn.value,
+            blackout = profile?.privacyBlackout ?: graph.preferences.privacyBlackout.value,
+            profile = profile,
         )
         link = null
         adaptive = AdaptiveQuality()
@@ -250,15 +270,8 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             if (isActive) candidate else candidate.close().let { null }
         }
 
-    /** Maior imagem que interessa receber, sempre com o lado comprido na largura. */
-    private fun pictureSize(screen: Size): Size {
-        val long = maxOf(screen.width, screen.height)
-        val short = minOf(screen.width, screen.height)
-        return when (graph.preferences.quality.value) {
-            PictureQuality.SHARP, PictureQuality.AUTO -> Size(long, short)
-            PictureQuality.LIGHT -> Size(minOf(long, 1280), minOf(short, 720))
-        }
-    }
+    /** A tela daqui, com o lado comprido na largura. O limite de cada qualidade vai depois, em [startMonitors]. */
+    private fun pictureSize(screen: Size) = Size(maxOf(screen.width, screen.height), minOf(screen.width, screen.height))
 
     /** Latência, quadros por segundo, tráfego e qualidade adaptativa, uma vez por segundo. */
     private fun startMonitors(opened: Link, thisAttempt: Int) {
@@ -282,14 +295,16 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 meter?.latency(now.latencyMs)
                 meter?.own?.sample(own.battery, own.charging)
                 if (now.battery >= 0) meter?.peer?.sample(now.battery, now.charging)
-                val saving = savesBattery(graph.preferences.eco.value, own.battery, own.charging, now.battery, now.charging)
+                val saving = savesBattery(now.profile?.eco ?: graph.preferences.eco.value, own.battery, own.charging, now.battery, now.charging)
                 status.update {
                     it.copy(fps = fps, bytes = total, saving = saving, batteryUsed = meter?.own?.used, peerBatteryUsed = meter?.peer?.used)
                 }
                 if (now.phase is ViewerPhase.Showing) {
                     val auto = graph.preferences.quality.value == PictureQuality.AUTO
                     if (auto) adaptive.onSample(now.latencyMs, fps.toDouble(), System.currentTimeMillis())
-                    val base = qualityRequest(if (auto) adaptive.level else AdaptiveQuality.LEVELS.last(), saving)
+                    val general = qualityRequest(if (auto) adaptive.level else AdaptiveQuality.LEVELS.last(), saving)
+                    val light = graph.preferences.quality.value == PictureQuality.LIGHT
+                    val base = if (light) general.copy(maxLong = minOf(general.maxLong, 1280), maxShort = minOf(general.maxShort, 720)) else general
                     // Baixa latência (109) troca resolução por velocidade; tela rápida pede
                     // até 120 quadros (125) quando o outro aparelho também é novo.
                     val lowLatency = io.github.nabikendo.synand.next.NextPrefs
@@ -300,6 +315,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                             ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 60f
                     }.getOrDefault(60f)
                     val wanted = when {
+                        now.profile != null -> now.profile.quality(saving, refresh, now.offers(Caps.NEXT))
                         saving -> base
                         lowLatency -> Message.Quality(4_000, 1280, 720, maxFps = 60)
                         refresh > 61f && now.offers(Caps.NEXT) ->
@@ -350,12 +366,64 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** O que a pessoa faz no outro aparelho: vai para lá e, gravando, também para a macro. */
+    private fun act(message: Message) {
+        link?.send(message)
+        val recorder = recorder ?: return
+        recorder.add(message)
+        if (status.value.macroActions != recorder.actions) status.update { it.copy(macroActions = recorder.actions) }
+    }
+
+    fun startMacro() {
+        stopReplay()
+        recorder = MacroRecorder()
+        status.update { it.copy(macroActions = 0) }
+    }
+
+    fun finishMacro(): List<MacroStep> {
+        val steps = recorder?.steps?.toList().orEmpty()
+        recorder = null
+        status.update { it.copy(macroActions = null) }
+        return steps
+    }
+
+    fun replay(macro: Macro, times: Int) {
+        stopReplay()
+        this.macro = viewModelScope.launch {
+            val fingers = mutableMapOf<Int, Message.Touch>()
+            status.update { it.copy(macroPlaying = macro.name) }
+            try {
+                repeat(times) { round ->
+                    if (round > 0) delay(800)
+                    for (step in macro.steps) {
+                        delay(step.delayMs)
+                        if (!status.value.canTouch) return@launch
+                        val message = step.toMessage() ?: continue
+                        if (message is Message.Touch) {
+                            if (message.action == TouchAction.UP) fingers -= message.pointer else fingers[message.pointer] = message
+                        }
+                        link?.send(message)
+                    }
+                }
+            } finally {
+                // Parada no meio de um gesto, não deixa o dedo apertado lá.
+                fingers.values.forEach { link?.send(it.copy(action = TouchAction.UP)) }
+                status.update { it.copy(macroPlaying = null) }
+            }
+        }
+    }
+
+    fun stopReplay() {
+        macro?.cancel()
+        macro = null
+    }
+
     fun touch(event: MotionEvent, width: Int, height: Int) {
-        val link = link ?: return
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) stopReplay()
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
             cursor(event.x / width, event.y / height)
         }
-        fun send(action: TouchAction, index: Int) = link.send(
+        fun send(action: TouchAction, index: Int) = act(
             Message.Touch(
                 action,
                 event.getPointerId(index),
@@ -376,7 +444,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     /** Toque sintético do touchpad/controle, em coordenadas proporcionais. */
     fun syntheticTouch(action: TouchAction, x: Float, y: Float, pointer: Int = 0) {
         if (!status.value.canTouch && action == TouchAction.DOWN) return
-        link?.send(
+        act(
             Message.Touch(
                 action, pointer,
                 (x.coerceIn(0f, 1f) * 65535).toInt(), (y.coerceIn(0f, 1f) * 65535).toInt(),
@@ -398,13 +466,13 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
     fun setRemoteVolume(percent: Int) {
         if (!status.value.canTouch || percent == status.value.remoteVolume) return
-        link?.send(Message.SetVolume(percent))
+        act(Message.SetVolume(percent))
         status.update { it.copy(remoteVolume = percent) }
     }
 
     fun setRemoteBrightness(percent: Int) {
         if (!status.value.canTouch || percent == status.value.remoteBrightness) return
-        link?.send(Message.SetBrightness(percent))
+        act(Message.SetBrightness(percent))
         // O outro lado só guarda um ajuste de brilho por vez.
         status.update { it.copy(remoteBrightness = percent, dimmed = false, blackout = false) }
     }
@@ -414,7 +482,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openApp(packageName: String) {
-        if (status.value.canTouch) link?.send(Message.OpenApp(packageName))
+        if (status.value.canTouch) act(Message.OpenApp(packageName))
     }
 
     fun watchMedia(on: Boolean) {
@@ -423,7 +491,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun media(action: MediaAction, positionMs: Long = 0, extra: String = "") {
-        if (status.value.canTouch) link?.send(Message.MediaCommand(action, positionMs, extra))
+        if (status.value.canTouch) act(Message.MediaCommand(action, positionMs, extra))
     }
 
     /** Pede ou dispensa as notificações do outro aparelho. */
@@ -442,11 +510,11 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun press(button: RemoteButton) {
-        if (status.value.canTouch) link?.send(Message.Press(button))
+        if (status.value.canTouch) act(Message.Press(button))
     }
 
     fun tvKey(key: TvKey) {
-        if (status.value.canTouch) link?.send(Message.RemoteKey(key))
+        if (status.value.canTouch) act(Message.RemoteKey(key))
     }
 
     fun toggleDim() {
@@ -462,6 +530,15 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
     fun setWatchOnly(on: Boolean) = status.update { it.copy(watchOnly = on) }
     fun setMode(mode: ViewerMode) = status.update { it.copy(mode = mode) }
+
+    /** Troca o perfil só desta sessão; null volta aos ajustes gerais. O pedido de qualidade sai em até um segundo. */
+    fun setProfile(profile: SessionProfile?) {
+        status.update { it.copy(profile = profile) }
+        val sound = profile?.soundOn ?: graph.preferences.soundOn.value
+        val blackout = profile?.privacyBlackout ?: graph.preferences.privacyBlackout.value
+        if (sound != status.value.soundOn) setSound(sound)
+        if (blackout != status.value.blackout) setBlackout(blackout)
+    }
 
     fun setSound(on: Boolean) {
         status.update { it.copy(soundOn = on, soundProblem = null) }
@@ -522,7 +599,70 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
     /** Recurso da versão nova nesta sessão; aparelho antigo não anuncia Caps.NEXT e nada vai. */
     fun sendFeature(feature: Message.Feature) {
-        if (status.value.offers(Caps.NEXT) && !status.value.guest) link?.send(feature)
+        if (!status.value.offers(Caps.NEXT) || status.value.guest) return
+        if (feature.data.isEmpty() && feature.kind != "voice-listen" && feature.kind != "intercom") act(feature) else link?.send(feature)
+    }
+
+    /** Faz aqui o que foi falado e diz o que aconteceu (29). */
+    fun voice(command: VoiceCommand): String {
+        if (!status.value.canTouch) return "O controle está desligado nesta sessão."
+        val next = status.value.offers(Caps.NEXT)
+        val done = "Feito: ${command.action.label?.lowercase()}."
+        fun task(id: Long, value: Long = 0): String? =
+            if (next) null.also { act(Message.Feature("task", id, value)) } else "O outro aparelho está numa versão antiga e não entende este comando."
+        when (command.action) {
+            VoiceAction.BACK -> press(RemoteButton.BACK)
+            VoiceAction.HOME -> press(RemoteButton.HOME)
+            VoiceAction.RECENTS -> press(RemoteButton.RECENTS)
+            VoiceAction.NOTIFICATIONS -> press(RemoteButton.NOTIFICATIONS)
+            VoiceAction.LOCK -> act(Message.Lock)
+            VoiceAction.OPEN_APP -> {
+                if (command.argument.isBlank()) return "Diga também o nome do app."
+                if (!next) return "O outro aparelho está numa versão antiga e não entende este comando."
+                act(Message.Feature("task", NextHost.TASK_OPEN_APP, 0, command.argument))
+                return "Procurando ${command.argument}."
+            }
+            VoiceAction.TORCH_ON -> task(NextHost.TASK_TORCH, 1)?.let { return it }
+            VoiceAction.TORCH_OFF -> task(NextHost.TASK_TORCH, 0)?.let { return it }
+            VoiceAction.VOLUME_UP -> tvKey(TvKey.VOLUME_UP)
+            VoiceAction.VOLUME_DOWN -> tvKey(TvKey.VOLUME_DOWN)
+            VoiceAction.MUTE -> tvKey(TvKey.MUTE)
+            VoiceAction.UNMUTE -> setRemoteVolume(50)
+            VoiceAction.MEDIA_PLAY_PAUSE -> tvKey(TvKey.PLAY_PAUSE)
+            VoiceAction.MEDIA_NEXT -> media(MediaAction.NEXT)
+            VoiceAction.MEDIA_PREVIOUS -> media(MediaAction.PREVIOUS)
+            VoiceAction.SCROLL_DOWN -> return swipe(0.75f, 0.3f).let { "Rolando para baixo." }
+            VoiceAction.SCROLL_UP -> return swipe(0.3f, 0.75f).let { "Rolando para cima." }
+            VoiceAction.TAP_CENTER -> {
+                syntheticTouch(TouchAction.DOWN, 0.5f, 0.5f)
+                syntheticTouch(TouchAction.UP, 0.5f, 0.5f)
+                return "Toque no centro."
+            }
+            VoiceAction.HELP -> if (next) act(Message.Feature("help", 1, 60, graph.deviceName())) else return "O outro aparelho está numa versão antiga e não entende este comando."
+            VoiceAction.VIBRATE -> task(NextHost.TASK_VIBRATE, 1_500)?.let { return it }
+            VoiceAction.ALARM -> if (next) act(Message.Feature("alarm", 1, System.currentTimeMillis() + 5_000, "Alarme do Synand")) else return "O outro aparelho está numa versão antiga e não entende este comando."
+            VoiceAction.END_SESSION -> disconnect()
+            VoiceAction.CONNECT -> return "Você já está em ${status.value.peerName}."
+            VoiceAction.BACKUP -> {
+                viewModelScope.launch { graph.inbox.events.tryEmit(NextBackup.run(getApplication())) }
+                return "Começando o backup de fotos."
+            }
+            VoiceAction.BATTERY -> return if (status.value.battery >= 0) "${status.value.peerName}: ${status.value.battery}%." else "O outro aparelho não informa a bateria."
+            VoiceAction.UNKNOWN -> return "Não entendi. Tente de outro jeito."
+        }
+        return done
+    }
+
+    /** Arrasta pelo meio da tela, no tempo de um dedo. */
+    fun swipe(from: Float, to: Float, x: Float = 0.5f) {
+        viewModelScope.launch {
+            syntheticTouch(TouchAction.DOWN, x, from)
+            repeat(8) { step ->
+                delay(16)
+                syntheticTouch(TouchAction.MOVE, x, from + (to - from) * (step + 1) / 8)
+            }
+            syntheticTouch(TouchAction.UP, x, to)
+        }
     }
 
     /** Guarda a última imagem da sessão para o cartão do aparelho. */
@@ -564,6 +704,8 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun end(ending: Ending) {
+        stopReplay()
+        graph.nextVoice.stopAll()
         val phase = status.value.phase
         val wasShowing = phase is ViewerPhase.Showing || phase is ViewerPhase.Listening || phase is ViewerPhase.Commanding
         status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending), recording = false) }
@@ -679,11 +821,13 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     if (!status.value.guest) {
                         // Legenda só de quem é legenda: payload de Wi-Fi, localização
                         // e demais respostas nunca viram texto na tela.
-                        if (message.kind in setOf("caption", "tts", "caption-result", "intercom-result") &&
+                        if (message.kind in setOf("caption", "tts") &&
                             message.text.isNotBlank()
                         ) {
                             status.update { it.copy(caption = message.text) }
                         }
+                        // O resultado do que foi pedido daqui, para nada falhar calado.
+                        if (message.kind in ANSWERS && message.text.isNotBlank()) graph.inbox.events.tryEmit(message.text)
                         graph.nextNet.handle(message) { link?.send(it) }
                         graph.nextVoice.handle(message) { link?.send(it) }
                     }

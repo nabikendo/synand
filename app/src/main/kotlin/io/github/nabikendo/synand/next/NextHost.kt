@@ -53,6 +53,7 @@ import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.appVersion
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.ControlService
+import io.github.nabikendo.synand.host.installedApps
 import io.github.nabikendo.synand.host.isAppVisible
 import io.github.nabikendo.synand.host.launchIntent
 import io.github.nabikendo.synand.host.setMusicVolume
@@ -63,6 +64,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import synand.core.Message
 import synand.core.RemoteButton
 import java.lang.ref.WeakReference
@@ -196,6 +198,10 @@ class NextHost(
             "smart-home" -> io.launch { smartHome(feature, reply) }
             "second-screen" -> main.post { secondScreen(feature, reply) }
             "kiosk" -> main.post { kiosk(feature, reply) }
+            "app-list" -> io.launch {
+                val apps = installedApps(context).joinToString("\n") { "${it.packageName}|${it.label}" }
+                reply(Message.Feature("app-list-result", 0, 1, apps.take(7_900).substringBeforeLast('\n', apps)))
+            }
             else -> return false
         }
         return true
@@ -247,7 +253,7 @@ class NextHost(
         reply(result("help", 1, true, "Tocando por $seconds segundos."))
     }
 
-    private fun stopHelp() {
+    fun stopHelp() {
         main.removeCallbacksAndMessages(HELP_TOKEN)
         helpRingtone?.stop()
         helpRingtone = null
@@ -257,64 +263,49 @@ class NextHost(
 
     // ------------------------------------------------------------------ 54: alarme
 
-    @android.annotation.SuppressLint("ScheduleExactAlarm") // setAlarmClock não exige a permissão e a falha é tratada
     private fun alarm(feature: Message.Feature, reply: (Message) -> Unit) {
-        val manager = context.getSystemService(AlarmManager::class.java)
         val label = feature.text.ifBlank { "Alarme do Synand" }
-        val pending = alarmPendingIntent(label)
         if (feature.a == 0L) {
-            manager.cancel(pending)
-            // Versões anteriores agendavam com PendingIntent de Activity: cancela esse também.
-            manager.cancel(legacyAlarmPendingIntent())
-            main.removeCallbacksAndMessages(ALARM_TOKEN)
-            reply(result("alarm", 0, true, "Alarme cancelado."))
+            alarms().forEach { (atMs, name) -> context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(atMs, name)) }
+            NextPrefs.putStringSet(context, ALARMS, emptySet())
+            reply(result("alarm", 0, true, "Alarmes cancelados."))
             return
         }
-        val atMs = feature.b
-        if (atMs <= System.currentTimeMillis()) {
+        if (feature.b <= System.currentTimeMillis()) {
             reply(result("alarm", 1, false, "A hora do alarme já passou."))
             return
         }
-        // setAlarmClock é o caminho de app de despertador: acorda o aparelho, mostra o
-        // ícone de alarme e não exige SCHEDULE_EXACT_ALARM. Na hora, o Android entrega
-        // o broadcast a NextAlarmReceiver (exported=false no manifesto), que toca o
-        // alarme mesmo com o app fechado; o toque em processo abaixo é reserva para
-        // quando o broadcast atrasar, e ringAlarm ignora o segundo toque igual.
-        val show = PendingIntent.getActivity(
-            context, ALARM_REQUEST,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        NextPrefs.putStringSet(context, ALARMS, NextPrefs.getStringSet(context, ALARMS) + "${feature.b}|$label")
+        val failure = runCatching { arm(feature.b, label) }.exceptionOrNull()
+        reply(
+            if (failure == null) result("alarm", 1, true, "Alarme marcado: $label.")
+            else result("alarm", 1, false, "O Android recusou o alarme: ${failure.message}"),
         )
-        runCatching {
-            manager.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), pending)
-        }.onSuccess {
-            // Se o processo estiver vivo na hora, toca aqui mesmo, sem depender da tela.
-            // O token permite cancelar junto com o alarme do sistema.
-            main.removeCallbacksAndMessages(ALARM_TOKEN)
-            val delayMs = atMs - System.currentTimeMillis()
-            if (delayMs in 1..MAX_IN_PROCESS_MS) {
-                main.postAtTime(
-                    { ringAlarm(context, label) }, ALARM_TOKEN,
-                    SystemClock.uptimeMillis() + delayMs,
-                )
-            }
-            reply(result("alarm", 1, true, "Alarme marcado: $label."))
-        }.onFailure {
-            reply(result("alarm", 1, false, "O Android recusou o alarme: ${it.message}"))
-        }
     }
 
-    private fun alarmPendingIntent(label: String): PendingIntent = PendingIntent.getBroadcast(
-        context, ALARM_REQUEST,
-        Intent(context, NextAlarmReceiver::class.java).putExtra(EXTRA_ALARM_LABEL, label),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    private fun alarms() = NextPrefs.getStringSet(context, ALARMS).mapNotNull { line ->
+        line.substringBefore('|').toLongOrNull()?.let { it to line.substringAfter('|') }
+    }
 
-    /** PendingIntent de Activity que versões anteriores usavam no alarme; só para cancelar. */
-    private fun legacyAlarmPendingIntent(): PendingIntent = PendingIntent.getActivity(
-        context, ALARM_REQUEST,
-        Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+    /** O Android esquece os alarmes ao reiniciar. Os que já passaram saem da lista. */
+    fun rearmAlarms() {
+        val coming = alarms().filter { it.first > System.currentTimeMillis() }
+        NextPrefs.putStringSet(context, ALARMS, coming.map { "${it.first}|${it.second}" }.toSet())
+        coming.forEach { (atMs, label) -> runCatching { arm(atMs, label) } }
+    }
+
+    private fun arm(atMs: Long, label: String) {
+        val show = PendingIntent.getActivity(
+            context, ALARM_REQUEST, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        context.getSystemService(AlarmManager::class.java)
+            .setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), alarmIntent(atMs, label))
+    }
+
+    /** Um por horário e nome, para um alarme novo não apagar o anterior. */
+    private fun alarmIntent(atMs: Long, label: String): PendingIntent = PendingIntent.getBroadcast(
+        context, "$atMs|$label".hashCode(),
+        Intent(context, NextAlarmReceiver::class.java).putExtra(EXTRA_ALARM_LABEL, label),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -324,9 +315,10 @@ class NextHost(
         val action = feature.a
         val (ok, detail) = when (action) {
             TASK_OPEN_APP -> {
-                val intent = launchIntent(context, feature.text)
+                val app = findApp(feature.text)
+                val intent = app?.let { launchIntent(context, it.packageName) }
                 if (intent == null) false to "App não encontrado: ${feature.text}"
-                else openScreen(intent) to "Abrindo ${feature.text}."
+                else openScreen(intent, "Abrindo ${app.label}.")
             }
             TASK_TORCH -> setTorch(feature.b)
             TASK_RING -> {
@@ -369,7 +361,8 @@ class NextHost(
                     openScreen(
                         Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    ) to "Abrindo o endereço."
+                        "Abrindo o endereço.",
+                    )
                 }
             }
             // Discar e mandar SMS abrem o app certo já preenchido: app comum não liga
@@ -377,7 +370,8 @@ class NextHost(
             TASK_DIAL -> openScreen(
                 Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:${feature.text.filter { it.isDigit() || it == '+' }}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            ) to "Abrindo o discador."
+                "Abrindo o discador.",
+            )
             TASK_SMS -> {
                 val number = feature.text.substringBefore('|')
                 val body = feature.text.substringAfter('|', "")
@@ -385,7 +379,8 @@ class NextHost(
                     Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:$number"))
                         .putExtra("sms_body", body)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                ) to "Abrindo as mensagens."
+                    "Abrindo as mensagens.",
+                )
             }
             TASK_MEDIA_PLAY_PAUSE -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             TASK_MEDIA_NEXT -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -408,7 +403,14 @@ class NextHost(
                 if (settingsAction == null) false to "Tela de ajustes desconhecida: ${feature.text}"
                 else openScreen(
                     Intent(settingsAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                ) to "Abrindo ajustes."
+                    "Abrindo ajustes.",
+                )
+            }
+            TASK_VOLUME_UP, TASK_VOLUME_DOWN -> {
+                val step = if (action == TASK_VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                context.getSystemService(AudioManager::class.java)
+                    .adjustStreamVolume(AudioManager.STREAM_MUSIC, step, AudioManager.FLAG_SHOW_UI)
+                true to "Volume ajustado."
             }
             else -> false to "Tarefa desconhecida: $action"
         }
@@ -455,19 +457,25 @@ class NextHost(
      * Acessibilidade pode; sem ele, só com o app visível — senão vira notificação
      * tocável, que é o limite honesto do Android para app comum.
      */
-    private fun openScreen(intent: Intent): Boolean {
+    /** [done] só quando a tela abriu mesmo; sem poder abrir, fica um aviso, e a resposta diz isso. */
+    private fun openScreen(intent: Intent, done: String): Pair<Boolean, String> {
         val control = ControlService.current.value
-        return when {
-            control != null -> runCatching { control.startActivity(intent) }.isSuccess
-            isAppVisible() -> runCatching { context.startActivity(intent) }.isSuccess
-            else -> {
-                notify(
-                    TASK_ID, "Synand", "Toque para continuar a tarefa pedida pelo outro aparelho.",
-                    high = true, openIntent = intent,
-                )
-                true
-            }
+        val opener = control ?: context.takeIf { isAppVisible() }
+        if (opener != null) {
+            return if (runCatching { opener.startActivity(intent) }.isSuccess) true to done
+            else false to "Nenhum app daqui abre isso."
         }
+        notify(TASK_ID, "Synand", "Toque para continuar a tarefa pedida pelo outro aparelho.", high = true, openIntent = intent)
+        return true to "Deixei um aviso lá: falta alguém tocar nele."
+    }
+
+    /** O nome do pacote ou o nome que aparece embaixo do ícone. */
+    private fun findApp(name: String): synand.core.AppEntry? {
+        val apps = installedApps(context)
+        val wanted = VoiceCommands.normalize(name)
+        return apps.firstOrNull { it.packageName == name }
+            ?: apps.firstOrNull { VoiceCommands.normalize(it.label) == wanted }
+            ?: apps.firstOrNull { wanted.length > 2 && wanted in VoiceCommands.normalize(it.label) }
     }
 
     // ------------------------------------------------------------------ 17: temporizador
@@ -480,7 +488,7 @@ class NextHost(
                 reply(result("timer-end", 0, true, "Temporizador cancelado."))
             }
             2L -> {
-                fireTimerEnd(reply)
+                fireTimerEnd(lock = feature.b != 1L, reply)
             }
             else -> {
                 val minutes = feature.b.coerceIn(1, 24 * 60)
@@ -489,7 +497,7 @@ class NextHost(
                 // O processo precisa estar vivo na hora (com a Acessibilidade ligada o
                 // Android o mantém); sem isso não há como bloquear a tela à distância.
                 main.postAtTime(
-                    { fireTimerEnd(reply) }, TIMER_TOKEN,
+                    { fireTimerEnd(lock = true, reply) }, TIMER_TOKEN,
                     SystemClock.uptimeMillis() + minutes * 60_000,
                 )
                 reply(result("timer-end", 1, true, "Em $minutes min a tela bloqueia e a sessão encerra."))
@@ -497,18 +505,22 @@ class NextHost(
         }
     }
 
-    private fun fireTimerEnd(reply: (Message) -> Unit) {
+    private fun fireTimerEnd(lock: Boolean, reply: (Message) -> Unit) {
         timerEndAtMs = 0
-        val locked = ControlService.current.value?.also { it.lock() } != null
-        notify(TIMER_ID, "Tempo encerrado", "O tempo combinado acabou.", high = true)
-        onTimerEnd()
+        val locked = lock && ControlService.current.value?.also { it.lock() } != null
+        if (lock) notify(TIMER_ID, "Tempo encerrado", "O tempo combinado acabou.", high = true)
+        // A resposta sai antes: encerrar a sessão fecha a conexão que a levaria.
         reply(
             result(
                 "timer-end", 2, true,
-                if (locked) "Tela bloqueada e sessão encerrada."
-                else "Sessão encerrada; bloquear pede a Acessibilidade ligada.",
+                when {
+                    locked -> "Tela bloqueada e sessão encerrada."
+                    lock -> "Sessão encerrada; bloquear pede a Acessibilidade ligada."
+                    else -> "Sessão encerrada."
+                },
             ),
         )
+        main.postDelayed(onTimerEnd, 300)
     }
 
     // ------------------------------------------------------------------ 67: infravermelho
@@ -578,7 +590,7 @@ class NextHost(
             reply(
                 result(
                     "wifi-qr", 0, false,
-                    "Não sei o nome da rede (o Android esconde sem permissão de localização). Informe o SSID.",
+                    "Não sei o nome da rede. Escreva o nome e a senha antes de mandar.",
                 ),
             )
             return
@@ -586,10 +598,10 @@ class NextHost(
         if (security.isEmpty()) security = if (password.isEmpty()) "nopass" else "WPA"
         val payload = wifiQrPayload(ssid, password, security, hidden)
         onShowWifiQr(payload)
-        notify(WIFI_ID, "Wi-Fi para compartilhar", "Rede $ssid: mostre o QR Code na tela do Synand.", high = false)
+        notify(WIFI_ID, "Wi-Fi para compartilhar", "Toque para mostrar o QR Code da rede $ssid.", high = true)
         // A resposta só confirma: payload e senha nunca voltam para quem pediu,
         // nem ficam guardados aqui. O QR aparece na tela deste aparelho.
-        reply(result("wifi-qr", 1, true, "QR Code do Wi-Fi pronto para mostrar neste aparelho."))
+        reply(result("wifi-qr", 1, true, "O QR Code de $ssid está no Synand de lá."))
     }
 
     @Suppress("DEPRECATION") // connectionInfo é o único caminho síncrono para o SSID atual.
@@ -702,18 +714,11 @@ class NextHost(
         // (exige WRITE_SECURE_SETTINGS, só de sistema). O que dá: abrir a tela certa
         // e avisar; a pessoa toca uma vez. Fingir que alternou seria mentira — e
         // desligar o rádio derrubaria a própria sessão que pediu.
-        openScreen(Intent(ACTION_AIRPLANE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        notify(
-            SYNC_ID, "Modo avião",
-            "Toque para ${if (want) "ligar" else "desligar"} o modo avião neste aparelho.",
-            high = true,
+        val (_, answer) = openScreen(
+            Intent(ACTION_AIRPLANE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            "O Android não deixa um app mudar o modo avião; abri a tela para um toque.",
         )
-        reply(
-            result(
-                "airplane-sync", feature.a, false,
-                "O Android não deixa app comum alternar o modo avião; abri a tela para um toque.",
-            ),
-        )
+        reply(result("airplane-sync", feature.a, false, answer))
     }
 
     private fun batterySaverSync(feature: Message.Feature, reply: (Message) -> Unit) {
@@ -730,19 +735,11 @@ class NextHost(
         } else {
             ControlService.current.value?.dim(false)
         }
-        openScreen(Intent(ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        notify(
-            SYNC_ID, "Economia de bateria",
-            if (want) "Brilho baixado. Toque para ligar a economia de bateria."
-            else "Toque para desligar a economia de bateria.",
-            high = true,
+        val (opened, answer) = openScreen(
+            Intent(ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            "O ajuste está aberto lá. O Android pede um toque da pessoa.",
         )
-        reply(
-            result(
-                "battery-saver-sync", feature.a, false,
-                "Brilho ajustado e tela aberta; ligar a economia em si é um toque da pessoa.",
-            ),
-        )
+        reply(result("battery-saver-sync", feature.a, opened, answer))
     }
 
     // ------------------------------------------------------------------ 51: localização / rede
@@ -865,9 +862,12 @@ class NextHost(
                 // 133: consulta de madrugada. Só a consulta é silenciosa; se houver
                 // versão nova, ela espera no cartão para a pessoa decidir de manhã.
                 val atMs = if (feature.b > System.currentTimeMillis()) feature.b else nextDawnMs()
-                val delayMs = (atMs - System.currentTimeMillis()).coerceAtMost(MAX_IN_PROCESS_MS)
-                main.postDelayed({ updater.check(manual = false) }, delayMs)
-                reply(result("update-check", 2, true, "Consulta agendada para a madrugada."))
+                val pending = PendingIntent.getBroadcast(
+                    context, UPDATE_ID, Intent(context, NextAlarmReceiver::class.java).setAction(ACTION_UPDATE),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+                reply(result("update-check", 2, true, "Consulta marcada para as 3 h. Se houver versão nova, sai um aviso lá."))
             }
             else -> {
                 updater.check(manual = feature.a == 1L)
@@ -885,14 +885,24 @@ class NextHost(
                             "update-result",
                             if (offer != null) 1 else 0,
                             1,
-                            "instalada=${appVersion(context)}" +
-                                "\noferta=${offer ?: "nenhuma"}" +
-                                (state.message?.let { "\nrecado=$it" } ?: ""),
+                            when {
+                                offer != null -> "Tem a ${appVersion(context)}; a $offer está pronta para instalar lá."
+                                else -> state.message ?: "Já está na versão mais nova: ${appVersion(context)}."
+                            },
                         ),
                     )
                 }
             }
         }
+    }
+
+    /** De madrugada: consulta e, com versão nova, deixa um aviso para a pessoa decidir de manhã. */
+    suspend fun checkAtDawn() {
+        val updater = context.graph.updater
+        updater.check(manual = false)
+        withTimeoutOrNull(8_000) { while (updater.updates.value.checking) delay(300) }
+        val offer = updater.updates.value.offer ?: return
+        notify(UPDATE_ID, "Synand ${offer.version}", "Toque para ver as novidades e atualizar.", high = false)
     }
 
     private fun nextDawnMs(): Long {
@@ -1086,31 +1096,14 @@ class NextHost(
             reply(result("kiosk", feature.a, false, "O Synand precisa estar aberto neste aparelho."))
             return
         }
-        val manager = context.getSystemService(ActivityManager::class.java)
-        val policy = context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
-        val owner = runCatching { policy.isDeviceOwnerApp(context.packageName) }.getOrDefault(false)
         if (feature.a == 0L) {
             runCatching { activity.stopLockTask() }
-            if (owner) {
-                runCatching {
-                    policy.setLockTaskPackages(
-                        android.content.ComponentName(context, NextDeviceAdmin::class.java),
-                        emptyArray(),
-                    )
-                }
-            }
             NextPrefs.putString(context, "kiosk_package", "")
-            reply(result("kiosk", 0, true, "Quiosque desligado."))
+            reply(result("kiosk", 0, true, "Tela solta."))
             return
         }
-        // text="pacote" ou "pacote|hash": hash é o SHA-256 hex do PIN com sal.
-        // PIN puro nunca é aceito nem guardado; formato errado é falha, não chute.
+        // A 0.8.0 manda "pacote|hash do PIN"; a fixação de tela do Android não aceita PIN de app, então ele é ignorado.
         val target = feature.text.substringBefore('|').trim().ifBlank { context.packageName }
-        val pinHash = feature.text.substringAfter('|', "").trim()
-        if (pinHash.isNotEmpty() && !PIN_HASH.matches(pinHash)) {
-            reply(result("kiosk", 1, false, "Hash do PIN inválido; nada foi preso."))
-            return
-        }
         if (!PACKAGE_NAME.matches(target)) {
             reply(result("kiosk", 1, false, "Nome de pacote inválido: $target"))
             return
@@ -1127,51 +1120,18 @@ class NextHost(
             )
             return
         }
-        // Sem ser dono do aparelho (device owner), startLockTask é a "fixação de tela":
-        // o Android pede confirmação e a pessoa pode sair com os botões. Quiosque de
-        // verdade, sem saída, exige provisionamento como device owner — fora do alcance
-        // de um app instalado normalmente, e dito assim na resposta.
+        // É a "fixação de tela" do Android: ele pede confirmação aqui e a pessoa pode sair com os botões.
         val started = runCatching {
-            when {
-                owner -> {
-                    // Dono: libera o pacote pedido (e o Synand, para a saída) e abre o
-                    // app já dentro do modo quiosque.
-                    policy.setLockTaskPackages(
-                        android.content.ComponentName(context, NextDeviceAdmin::class.java),
-                        arrayOf(target, context.packageName),
-                    )
-                    if (launch != null) {
-                        val options = ActivityOptions.makeBasic().setLockTaskEnabled(true)
-                        activity.startActivity(launch, options.toBundle())
-                    } else {
-                        activity.startLockTask()
-                    }
-                }
-                launch != null -> {
-                    // Fixação de tela prende a tarefa atual: o app pedido abre dentro
-                    // dela (sem NEW_TASK) e é essa tarefa que fica presa.
-                    launch.flags = launch.flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
-                    activity.startActivity(launch)
-                    activity.startLockTask()
-                }
-                else -> activity.startLockTask()
+            if (launch != null) {
+                // O app abre dentro da tarefa do Synand, que é a que fica presa.
+                launch.flags = launch.flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
+                activity.startActivity(launch)
             }
+            activity.startLockTask()
         }
         started.onSuccess {
             NextPrefs.putString(context, "kiosk_package", target)
-            if (pinHash.isNotEmpty()) NextPrefs.putString(context, "kiosk_pin_hash", pinHash.lowercase())
-            NextPrefs.putString(context, "kiosk_pin", "") // apaga PIN puro de versões de teste
-            val pinned = manager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-            reply(
-                result(
-                    "kiosk", 1, owner || pinned,
-                    when {
-                        owner -> "Quiosque ligado em $target (dono do aparelho)."
-                        pinned -> "Tela fixada em $target; sem ser dono do aparelho, dá para sair pelos botões."
-                        else -> "Abri $target e pedi a fixação; o Android pede confirmação na tela."
-                    },
-                ),
-            )
+            reply(result("kiosk", 1, true, "Pedido feito. Alguém precisa confirmar a fixação na tela de lá."))
         }.onFailure {
             reply(result("kiosk", 1, false, "Não deu para prender $target: ${it.message}"))
         }
@@ -1211,6 +1171,7 @@ class NextHost(
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(if (fullScreen) Notification.CATEGORY_ALARM else Notification.CATEGORY_MESSAGE)
+        if (fullScreen) builder.addAction(Notification.Action.Builder(null, "Parar", stopIntent(context)).build())
         if (fullScreen) {
             // Tela cheia só aparece se o Android permitir (USE_FULL_SCREEN_INTENT e,
             // no Android 14+, app de alarme/ligação). Sem isso, fica a notificação.
@@ -1240,6 +1201,13 @@ class NextHost(
         const val TASK_NOTIFICATIONS = 16L
         const val TASK_LOCK = 17L
         const val TASK_OPEN_SETTINGS = 18L
+        const val TASK_VOLUME_UP = 19L
+        const val TASK_VOLUME_DOWN = 20L
+
+        const val ACTION_STOP = "io.github.nabikendo.synand.STOP_ALARM"
+        const val ACTION_UPDATE = "io.github.nabikendo.synand.UPDATE_CHECK"
+        private const val ALARMS = "alarms"
+        private const val RING_MS = 2 * 60_000L
 
         private const val CHANNEL = "next"
         private const val HELP_ID = 9101
@@ -1251,11 +1219,9 @@ class NextHost(
         private const val UPDATE_ID = 9107
         private const val ALARM_REQUEST = 9108
         private const val TIMER_TOKEN = "synand-next-timer"
-        private const val ALARM_TOKEN = "synand-next-alarm"
         private const val RATE_LIMIT_MS = 3_000L
         private val RATE_LIMITED_KINDS = setOf("help", "ir", "task")
         private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")
-        private val PIN_HASH = Regex("[0-9a-fA-F]{64}")
         private const val HELP_TOKEN = "synand-next-help"
         private const val MAX_IN_PROCESS_MS = 12L * 60 * 60 * 1000
         private const val ACTION_AIRPLANE_SETTINGS = "android.settings.AIRPLANE_MODE_SETTINGS"
@@ -1300,11 +1266,13 @@ class NextHost(
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
+                    isLooping = true
                     play()
                 }
             }
             app.getSystemService(Vibrator::class.java)
-                ?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500), -1))
+                ?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500, 750), 0))
+            Handler(Looper.getMainLooper()).postDelayed({ if (lastRingAtMs == now) stopAlarm(app) }, RING_MS)
             val manager = app.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Recursos do Synand", NotificationManager.IMPORTANCE_HIGH),
@@ -1325,9 +1293,24 @@ class NextHost(
                         .setFullScreenIntent(open, true)
                         .setCategory(Notification.CATEGORY_ALARM)
                         .setAutoCancel(true)
+                        .setDeleteIntent(stopIntent(app))
+                        .addAction(Notification.Action.Builder(null, "Parar", stopIntent(app)).build())
                         .build(),
                 )
             }
+        }
+
+        private fun stopIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, HELP_ID, Intent(context, NextAlarmReceiver::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        @Synchronized
+        fun stopAlarm(context: Context) {
+            alarmRingtone?.stop()
+            alarmRingtone = null
+            context.getSystemService(Vibrator::class.java)?.cancel()
+            context.getSystemService(NotificationManager::class.java).cancel(HELP_ID)
         }
 
         /** Telas onde dá para apresentar conteúdo (HDMI, Miracast, monitor USB). */
@@ -1387,18 +1370,25 @@ class NextHost(
  */
 class NextAlarmReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        NextHost.ringAlarm(
-            context,
-            intent.getStringExtra(NextHost.EXTRA_ALARM_LABEL) ?: "Alarme do Synand",
-        )
+        when (intent.action) {
+            NextHost.ACTION_STOP -> {
+                NextHost.stopAlarm(context)
+                context.graph.nextHost.stopHelp()
+            }
+            NextHost.ACTION_UPDATE -> {
+                val pending = goAsync()
+                CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+                    try {
+                        context.graph.nextHost.checkAtDawn()
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
+            else -> NextHost.ringAlarm(context, intent.getStringExtra(NextHost.EXTRA_ALARM_LABEL) ?: "Alarme do Synand")
+        }
     }
 }
-
-/**
- * Administrador opcional do quiosque: só vira dono do aparelho com provisionamento
- * (adb/fábrica); declarado no manifesto pelo coordenador se um dia for usado.
- */
-class NextDeviceAdmin : android.app.admin.DeviceAdminReceiver()
 
 /** Códigos infravermelhos comuns e o formato de padrão guardado à mão. */
 object IrCodes {

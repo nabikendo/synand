@@ -17,6 +17,7 @@ import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.nabikendo.synand.host.ControlService
+import io.github.nabikendo.synand.host.screenSize
 import synand.core.Link
 import synand.core.Message
 import java.io.File
@@ -78,6 +79,26 @@ object Device {
         shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
         // Espera a animação assentar, para o próximo toque não cair num controle em movimento.
         Thread.sleep(1_000)
+    }
+
+    /**
+     * Rola o painel da sessão até o item ficar parado e longe da borda. Só achar o item não basta: ele já aparece
+     * na busca quando ainda está abaixo do painel, e o toque cairia na barra.
+     */
+    fun scrollTo(label: String) {
+        val screen = screenSize(context)
+        var last: Rect? = null
+        waitFor("\"$label\" ao alcance", timeoutMs = 30_000) {
+            val bounds = automation.rootInActiveWindow?.let { find(it, label) }?.let { node -> Rect().also(node::getBoundsInScreen) }
+            val reachable = bounds != null && !bounds.isEmpty && bounds.bottom < screen.height * 8 / 10
+            if (reachable && bounds == last) return@waitFor bounds
+            last = bounds
+            if (!reachable) {
+                shell("input swipe ${screen.width / 2} ${screen.height * 7 / 10} ${screen.width / 2} ${screen.height / 2} 300")
+            }
+            Thread.sleep(500)
+            null
+        }
     }
 
     fun isShowing(label: String) = automation.rootInActiveWindow?.let { find(it, label) } != null

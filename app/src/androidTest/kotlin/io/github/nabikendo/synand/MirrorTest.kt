@@ -407,14 +407,7 @@ class MirrorTest {
     fun gravarASessaoSalvaUmVideo() = withViewer("gravacao") {
         val started = System.currentTimeMillis() / 1000 - 1
         Device.tap("Mais opções")
-        val screen = screenSize(Device.context)
-        Device.waitFor("opção de gravar", timeoutMs = 30_000) {
-            Unit.takeIf { Device.isShowing("Gravar sessão") }
-                ?: null.also {
-                    Device.shell("input swipe ${screen.width / 2} ${screen.height * 7 / 10} ${screen.width / 2} ${screen.height / 2} 300")
-                    Thread.sleep(500)
-                }
-        }
+        Device.scrollTo("Gravar sessão")
         Device.tap("Gravar sessão")
         inbox.next<Message.Recording> { it.on }
         // Movimento na tela, para o vídeo ter quadros.

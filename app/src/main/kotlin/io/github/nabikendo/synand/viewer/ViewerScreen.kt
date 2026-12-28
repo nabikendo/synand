@@ -632,7 +632,7 @@ private fun MorePanel(
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly, R.string.watch_only_help)
-            if (state.canTouch && state.offers(Caps.QUICK)) {
+            if (state.canTouch && state.offers(Caps.QUICK) && (state.remoteVolume >= 0 || state.remoteBrightness >= 0)) {
                 Text(
                     stringResource(R.string.quick_on, state.peerName),
                     Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp),

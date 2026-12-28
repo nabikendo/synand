@@ -342,6 +342,25 @@ class MirrorTest {
     }
 
     @Test
+    fun cinemaMostraAImagemSemBotoesEOToqueTrazOsControles() = withViewer("cinema-video") {
+        Device.tap("Mais opções")
+        Device.scrollTo("Modo cinema")
+        Device.tap("Modo cinema")
+        var problem: String? = "ainda não conferida"
+        Device.waitFor("imagem livre no cinema") {
+            problem = Pattern.mismatch(Device.capture(), picture.left, picture.top, picture.width(), picture.height())
+            Unit.takeIf { problem == null && !Device.isShowing("Mais opções") && !Device.isShowing("Sair do modo cinema") }
+        }
+        Device.screenshot("cinema-video-4-livre")
+        tapPicture()
+        Device.waitFor("controles do cinema") { Unit.takeIf { Device.isShowing("Sair do modo cinema") } }
+        Device.screenshot("cinema-video-5-controles")
+        assertTrue("o toque no cinema não pode ir para o outro aparelho", inbox.messages.none { it is Message.Touch })
+        Device.shell("input keyevent KEYCODE_BACK")
+        Device.waitFor("volta dos botões") { Unit.takeIf { Device.isShowing("Mais opções") } }
+    }
+
+    @Test
     fun barraEscolhidaAbreAnotacaoAppsEMidia() {
         graph.preferences.setSessionBar(listOf(SessionAction.ANNOTATE, SessionAction.APPS, SessionAction.MEDIA, SessionAction.HOME))
         try {

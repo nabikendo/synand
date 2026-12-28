@@ -173,7 +173,6 @@ class ContinuityTest {
         Device.scrollTo("Modo cinema")
         Device.tap("Modo cinema")
         Device.waitFor("botões escondidos") { Unit.takeIf { !Device.isShowing("Mais opções") && !Device.isShowing("Sair do modo cinema") } }
-        Device.screenshot("cinema")
         Device.shell("input keyevent KEYCODE_BACK")
         Device.waitFor("volta dos botões") { Unit.takeIf { Device.isShowing("Mais opções") } }
         assertTrue("a sessão caiu", graph.viewing.value)

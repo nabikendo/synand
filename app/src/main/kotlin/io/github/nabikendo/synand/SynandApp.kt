@@ -51,6 +51,7 @@ class SynandApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        startTexts(this)
         graph = Graph(this)
         graph.server.start()
         graph.discovery.announce(graph.server.port, graph.identity.fingerprint)
@@ -115,7 +116,7 @@ class Graph(private val app: Application) {
         app,
         // Traz a senha do Wi-Fi: fica só na tela, nunca em aviso nem em registro.
         onShowWifiQr = { wifiQr.value = it },
-        onBarcode = { value, _ -> inbox.events.tryEmit("Código lido: $value") },
+        onBarcode = { value, _ -> inbox.events.tryEmit(tr(R.string.codigo_lido, value)) },
         onTimerEnd = { endSessions() },
         locationOptIn = { io.github.nabikendo.synand.next.NextPrefs.getBoolean(app, "location_opt_in", false) },
     )

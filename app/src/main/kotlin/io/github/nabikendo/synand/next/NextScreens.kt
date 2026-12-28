@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.next
 
+import io.github.nabikendo.synand.tr
 import synand.core.SessionProfile
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextAlign
@@ -88,9 +89,6 @@ import java.util.Date
  * (synand.core.Message.Feature) e na persistência. Nenhum botão aqui é decorativo —
  * ou chama um callback, ou muda estado local visível (filtro, formulário, seleção).
  * Ação opcional sem callback simplesmente não aparece.
- *
- * Os textos estão literais em pt-BR porque esta frente não pode tocar em strings.xml;
- * ao integrar, vale extrair para recursos como no resto do app.
  */
 
 // ---------------------------------------------------------------------------
@@ -224,7 +222,7 @@ internal fun NextDropdown(
                     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(painterResource(R.drawable.ic_down), "Escolher $label")
+                Icon(painterResource(R.drawable.ic_down), tr(R.string.escolher, label))
             }
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
@@ -316,7 +314,7 @@ internal fun NextClockFields(
             hourText,
             { onHour(it.filter(Char::isDigit).take(2)) },
             Modifier.width(96.dp),
-            label = { Text("Hora") },
+            label = { Text(tr(R.string.hora)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
@@ -325,7 +323,7 @@ internal fun NextClockFields(
             minuteText,
             { onMinute(it.filter(Char::isDigit).take(2)) },
             Modifier.width(96.dp),
-            label = { Text("Minuto") },
+            label = { Text(tr(R.string.minuto)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
@@ -384,14 +382,14 @@ fun DiagnosticsScreen(
         checks.filter { it.status == NextCheckStatus.PROBLEM || it.status == NextCheckStatus.ATTENTION }
     } else checks
 
-    NextPage("Diagnóstico", "O que pode estar atrapalhando a conexão", onBack) {
+    NextPage(tr(R.string.diagnostico), tr(R.string.o_que_pode_estar_atrapalhando_a), onBack) {
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                 BigNumbers(
                     listOf(
-                        BigNumber(ok.toString(), "", "Tudo certo"),
-                        BigNumber(attention.toString(), "", "Atenção", alert = attention > 0),
-                        BigNumber(problems.toString(), "", "Problemas", alert = problems > 0),
+                        BigNumber(ok.toString(), "", tr(R.string.tudo_certo)),
+                        BigNumber(attention.toString(), "", tr(R.string.atencao), alert = attention > 0),
+                        BigNumber(problems.toString(), "", tr(R.string.problemas), alert = problems > 0),
                     ),
                 )
                 if (checks.isNotEmpty()) {
@@ -401,18 +399,18 @@ fun DiagnosticsScreen(
                     )
                     Text(
                         when {
-                            running -> "Verificando…"
-                            problems > 0 -> "Corrija os itens em vermelho e verifique de novo."
-                            attention > 0 -> "Funciona, mas dá para melhorar os itens de atenção."
-                            ok == checks.size -> "Nada atrapalhando por aqui."
-                            else -> "Toque em verificar para rodar todas as checagens."
+                            running -> tr(R.string.verificando)
+                            problems > 0 -> tr(R.string.corrija_os_itens_em_vermelho_e)
+                            attention > 0 -> tr(R.string.funciona_mas_da_para_melhorar_os)
+                            ok == checks.size -> tr(R.string.nada_atrapalhando_por_aqui)
+                            else -> tr(R.string.toque_em_verificar_para_rodar_todas)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 NextMainButton(
-                    if (running) "Verificando…" else "Verificar tudo",
+                    if (running) tr(R.string.verificando) else tr(R.string.verificar_tudo),
                     onRunAll,
                     Modifier.fillMaxWidth(),
                     enabled = !running,
@@ -421,14 +419,14 @@ fun DiagnosticsScreen(
         }
 
         NextChipRow {
-            NextChip("Todas (${checks.size})", !onlyProblems, { onlyProblems = false })
-            NextChip("Só problemas (${problems + attention})", onlyProblems, { onlyProblems = true })
+            NextChip(tr(R.string.todas, checks.size), !onlyProblems, { onlyProblems = false })
+            NextChip(tr(R.string.so_problemas, problems + attention), onlyProblems, { onlyProblems = true })
         }
 
         if (shown.isEmpty()) {
             NextEmpty(
-                if (checks.isEmpty()) "Nenhuma checagem ainda. Toque em “Verificar tudo”."
-                else "Nenhum problema na lista.",
+                if (checks.isEmpty()) tr(R.string.nenhuma_checagem_ainda_toque_em_verificar)
+                else tr(R.string.nenhum_problema_na_lista),
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -450,11 +448,11 @@ private fun DiagnosticRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val (icon, tint, statusLabel) = when (check.status) {
-        NextCheckStatus.OK -> Triple(R.drawable.ic_check, colors.primary, "Tudo certo")
-        NextCheckStatus.ATTENTION -> Triple(R.drawable.ic_bell, colors.tertiary, "Atenção")
-        NextCheckStatus.PROBLEM -> Triple(R.drawable.ic_close, colors.error, "Problema")
-        NextCheckStatus.RUNNING -> Triple(R.drawable.ic_clock, colors.primary, "Verificando")
-        NextCheckStatus.UNKNOWN -> Triple(R.drawable.ic_help, colors.onSurfaceVariant, "Não verificado")
+        NextCheckStatus.OK -> Triple(R.drawable.ic_check, colors.primary, tr(R.string.tudo_certo))
+        NextCheckStatus.ATTENTION -> Triple(R.drawable.ic_bell, colors.tertiary, tr(R.string.atencao))
+        NextCheckStatus.PROBLEM -> Triple(R.drawable.ic_close, colors.error, tr(R.string.problema))
+        NextCheckStatus.RUNNING -> Triple(R.drawable.ic_clock, colors.primary, tr(R.string.verificando_2))
+        NextCheckStatus.UNKNOWN -> Triple(R.drawable.ic_help, colors.onSurfaceVariant, tr(R.string.nao_verificado))
     }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -478,11 +476,11 @@ private fun DiagnosticRow(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (fixable) {
                     FilledTonalButton(onClick = { onFix(check) }) {
-                        Text(check.fixLabel ?: "Corrigir")
+                        Text(check.fixLabel ?: tr(R.string.corrigir))
                     }
                 }
                 if (onRecheck != null && check.status != NextCheckStatus.RUNNING) {
-                    TextButton(onClick = { onRecheck(check) }) { Text("Verificar de novo") }
+                    TextButton(onClick = { onRecheck(check) }) { Text(tr(R.string.verificar_de_novo)) }
                 }
             }
         }
@@ -534,9 +532,9 @@ fun GroupsScreen(
         }
     }
 
-    NextPage("Grupos", "Cada grupo abre a sessão do seu jeito", onBack) {
+    NextPage(tr(R.string.grupos), tr(R.string.cada_grupo_abre_a_sessao_do), onBack) {
         NextChipRow {
-            NextChip("Todos (${devices.size})", filter == null, { filter = null })
+            NextChip(tr(R.string.todos, devices.size), filter == null, { filter = null })
             groups.forEach { group ->
                 NextChip(
                     "${group.name} (${devices.count { it.groupId == group.id }})",
@@ -544,11 +542,11 @@ fun GroupsScreen(
                     { filter = group.id },
                 )
             }
-            NextChip("Sem grupo (${devices.count { it.groupId == null }})", filter == "", { filter = "" })
+            NextChip(tr(R.string.sem_grupo, devices.count { it.groupId == null }), filter == "", { filter = "" })
         }
 
         if (shown.isEmpty()) {
-            NextEmpty("Nenhum aparelho aqui ainda.")
+            NextEmpty(tr(R.string.nenhum_aparelho_aqui_ainda))
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, device ->
@@ -560,9 +558,9 @@ fun GroupsScreen(
         }
 
         Column {
-            NextSectionTitle("Seus grupos")
+            NextSectionTitle(tr(R.string.seus_grupos))
             if (groups.isEmpty()) {
-                NextEmpty("Nenhum grupo ainda. Crie o primeiro, como Casa ou Trabalho.")
+                NextEmpty(tr(R.string.nenhum_grupo_ainda_crie_o_primeiro))
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     groups.forEachIndexed { index, group ->
@@ -581,31 +579,31 @@ fun GroupsScreen(
                                     Text(group.name, style = MaterialTheme.typography.titleMedium)
                                     val count = devices.count { it.groupId == group.id }
                                     Text(
-                                        if (count == 1) "1 aparelho" else "$count aparelhos",
+                                        if (count == 1) tr(R.string.n_1_aparelho) else tr(R.string.aparelhos, count),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 if (onRenameGroup != null) {
                                     IconButton(onClick = { editing = group }) {
-                                        Icon(painterResource(R.drawable.ic_edit), "Renomear ${group.name}")
+                                        Icon(painterResource(R.drawable.ic_edit), tr(R.string.renomear, group.name))
                                     }
                                 }
                                 if (onDeleteGroup != null) {
                                     IconButton(onClick = { deleting = group }) {
-                                        Icon(painterResource(R.drawable.ic_close), "Excluir ${group.name}")
+                                        Icon(painterResource(R.drawable.ic_close), tr(R.string.excluir, group.name))
                                     }
                                 }
                             }
                             val chosen = profiles[group.id]?.let(SessionProfile::builtin)
                             FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
-                                NextChip("Ajustes gerais", chosen == null, { onProfile(group.id, null) })
+                                NextChip(tr(R.string.ajustes_gerais), chosen == null, { onProfile(group.id, null) })
                                 SessionProfile.BUILTINS.forEach { profile ->
                                     NextChip(profile.title, chosen?.id == profile.id, { onProfile(group.id, profile) })
                                 }
                             }
                             Text(
-                                chosen?.help ?: "As sessões com este grupo usam as suas configurações.",
+                                chosen?.help ?: tr(R.string.as_sessoes_com_este_grupo_usam),
                                 Modifier.padding(horizontal = 20.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -616,15 +614,15 @@ fun GroupsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            NextMainButton("Novo grupo", { creating = true }, Modifier.fillMaxWidth())
+            NextMainButton(tr(R.string.novo_grupo), { creating = true }, Modifier.fillMaxWidth())
         }
     }
 
     if (creating) {
         GroupNameDialog(
-            title = "Novo grupo",
+            title = tr(R.string.novo_grupo),
             initial = "",
-            confirmLabel = "Criar",
+            confirmLabel = tr(R.string.criar),
             taken = groups.map { it.name },
             onDismiss = { creating = false },
             onConfirm = { name ->
@@ -635,9 +633,9 @@ fun GroupsScreen(
     }
     editing?.let { group ->
         GroupNameDialog(
-            title = "Renomear grupo",
+            title = tr(R.string.renomear_grupo),
             initial = group.name,
-            confirmLabel = "Salvar",
+            confirmLabel = tr(R.string.salvar),
             taken = groups.filter { it.id != group.id }.map { it.name },
             onDismiss = { editing = null },
             onConfirm = { name ->
@@ -649,16 +647,16 @@ fun GroupsScreen(
     deleting?.let { group ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Excluir “${group.name}”?") },
-            text = { Text("Os aparelhos continuam pareados, só saem do grupo.") },
+            title = { Text(tr(R.string.excluir_2, group.name)) },
+            text = { Text(tr(R.string.os_aparelhos_continuam_pareados_so_saem)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     if (filter == group.id) filter = null
                     onDeleteGroup?.invoke(group.id)
-                }) { Text("Excluir") }
+                }) { Text(tr(R.string.excluir_3)) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr(R.string.cancelar)) } },
         )
     }
 }
@@ -690,7 +688,7 @@ private fun GroupDeviceRow(
                         if (device.online) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.outline,
                     )
-                    .semantics { contentDescription = if (device.online) "Online" else "Offline" },
+                    .semantics { contentDescription = if (device.online) tr(R.string.online_2) else tr(R.string.offline_2) },
             )
         }
         Column(Modifier.weight(1f)) {
@@ -703,13 +701,13 @@ private fun GroupDeviceRow(
         }
         Box {
             FilledTonalButton(onClick = { menu = true }) {
-                Text(current?.name ?: "Sem grupo", maxLines = 1)
+                Text(current?.name ?: tr(R.string.sem_grupo_2), maxLines = 1)
                 Spacer(Modifier.width(4.dp))
-                Icon(painterResource(R.drawable.ic_down), "Mudar grupo de ${device.name}", Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.ic_down), tr(R.string.mudar_grupo_de, device.name), Modifier.size(18.dp))
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text("Sem grupo") },
+                    text = { Text(tr(R.string.sem_grupo_2)) },
                     leadingIcon = if (current == null) {
                         { Icon(painterResource(R.drawable.ic_check), null) }
                     } else null,
@@ -754,16 +752,16 @@ private fun GroupNameDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     name, { name = it.take(40) }, Modifier.fillMaxWidth(),
-                    label = { Text("Nome do grupo") },
-                    placeholder = { Text("Casa, Trabalho…") },
+                    label = { Text(tr(R.string.nome_do_grupo)) },
+                    placeholder = { Text(tr(R.string.casa_trabalho)) },
                     singleLine = true,
                     isError = duplicate,
                     supportingText = if (duplicate) {
-                        { Text("Já existe um grupo com esse nome.") }
+                        { Text(tr(R.string.ja_existe_um_grupo_com_esse)) }
                     } else null,
                 )
                 NextChipRow {
-                    listOf("Casa", "Trabalho", "Família", "Viagem").forEach { suggestion ->
+                    listOf(tr(R.string.casa), tr(R.string.trabalho), tr(R.string.familia), tr(R.string.viagem)).forEach { suggestion ->
                         NextChip(suggestion, trimmed == suggestion, { name = suggestion })
                     }
                 }
@@ -775,7 +773,7 @@ private fun GroupNameDialog(
                 enabled = trimmed.isNotEmpty() && !duplicate,
             ) { Text(confirmLabel) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancelar)) } },
     )
 }
 
@@ -784,25 +782,25 @@ private fun GroupNameDialog(
 // ---------------------------------------------------------------------------
 
 enum class NextTrigger(private val labelId: Int, private val valueLabelId: Int, val valueHint: String) {
-    WIFI_CONNECTED(RES("Ao entrar no Wi-Fi"), RES("Nome da rede (SSID)"), "Wifi_5G"),
-    WIFI_LEFT(RES("Ao sair do Wi-Fi"), RES("Nome da rede (SSID)"), "Wifi_5G"),
-    TIME(RES("Em um horário"), RES("Horário (HH:MM)"), "22:30"),
-    BATTERY_LOW(RES("Bateria abaixo de"), RES("Porcentagem"), "20"),
-    CHARGING(RES("Ao ligar no carregador"), RES(""), "");
+    WIFI_CONNECTED(R.string.ao_entrar_no_wi_fi, R.string.nome_da_rede_ssid, "Wifi_5G"),
+    WIFI_LEFT(R.string.ao_sair_do_wi_fi, R.string.nome_da_rede_ssid, "Wifi_5G"),
+    TIME(R.string.em_um_horario, R.string.horario_hh_mm, "22:30"),
+    BATTERY_LOW(R.string.bateria_abaixo_de, R.string.porcentagem, "20"),
+    CHARGING(R.string.ao_ligar_no_carregador, 0, "");
 
     val label: String get() = tr(labelId)
     val valueLabel: String get() = if (valueLabelId == 0) "" else tr(valueLabelId)
 }
 
 enum class NextAction(private val labelId: Int) {
-    CONNECT(RES("Conectar")),
-    DISCONNECT(RES("Encerrar a sessão")),
-    MUTE(RES("Silenciar")),
-    UNMUTE(RES("Tirar do silencioso")),
-    LOCK(RES("Bloquear a tela")),
-    WAKE(RES("Vibrar")),
-    START_BACKUP(RES("Começar o backup de fotos")),
-    ALARM(RES("Tocar alarme"));
+    CONNECT(R.string.conectar),
+    DISCONNECT(R.string.encerrar_a_sessao),
+    MUTE(R.string.silenciar),
+    UNMUTE(R.string.tirar_do_silencioso),
+    LOCK(R.string.bloquear_a_tela),
+    WAKE(R.string.vibrar),
+    START_BACKUP(R.string.comecar_o_backup_de_fotos),
+    ALARM(R.string.tocar_alarme);
 
     val label: String get() = tr(labelId)
 }
@@ -833,13 +831,13 @@ data class NextScheduledTask(
     val enabled: Boolean = true,
 )
 
-private val NEXT_DAY_LABELS get() = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+private val NEXT_DAY_LABELS get() = listOf(tr(R.string.seg), tr(R.string.ter), tr(R.string.qua), tr(R.string.qui), tr(R.string.sex), tr(R.string.sab), tr(R.string.dom))
 
 private fun nextDaysLabel(days: Set<Int>): String = when {
-    days.isEmpty() -> "uma vez só"
-    days.size == 7 -> "todos os dias"
-    days == setOf(1, 2, 3, 4, 5) -> "dias úteis"
-    days == setOf(6, 7) -> "fins de semana"
+    days.isEmpty() -> tr(R.string.uma_vez_so)
+    days.size == 7 -> tr(R.string.todos_os_dias)
+    days == setOf(1, 2, 3, 4, 5) -> tr(R.string.dias_uteis)
+    days == setOf(6, 7) -> tr(R.string.fins_de_semana)
     else -> days.sorted().joinToString(", ") { NEXT_DAY_LABELS[it - 1] }
 }
 
@@ -863,8 +861,8 @@ fun AutomationScreen(
     onBack: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    NextPage("Automação", "Regras, tarefas e alarme no outro aparelho", onBack) {
-        NextSegmented(listOf("Regras", "Tarefas", "Alarme remoto"), tab) { tab = it }
+    NextPage(tr(R.string.automacao), tr(R.string.regras_tarefas_e_alarme_no_outro), onBack) {
+        NextSegmented(listOf(tr(R.string.regras), tr(R.string.tarefas), tr(R.string.alarme_remoto)), tab) { tab = it }
         when (tab) {
             0 -> RulesTab(rules, deviceNames, onSaveRule, onDeleteRule, onToggleRule)
             1 -> TasksTab(tasks, deviceNames, onSaveTask, onDeleteTask, onToggleTask)
@@ -900,7 +898,7 @@ private fun RulesTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (rules.isEmpty()) {
-            NextEmpty("Nenhuma regra ainda. Ex.: ao entrar no Wi-Fi de casa, conectar no tablet.")
+            NextEmpty(tr(R.string.nenhuma_regra_ainda_ex_ao_entrar))
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 rules.forEachIndexed { index, rule ->
@@ -913,7 +911,7 @@ private fun RulesTab(
                                         buildString {
                                             append(rule.trigger.label)
                                             if (rule.triggerValue.isNotBlank()) append(" “${rule.triggerValue}”")
-                                            append(" → ${rule.action.label.lowercase()} em ${rule.deviceName}")
+                                            append(tr(R.string.em, rule.action.label.lowercase(), rule.deviceName))
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -931,8 +929,8 @@ private fun RulesTab(
                                     device = rule.deviceName
                                     saved = null
                                     error = null
-                                }) { Text("Editar") }
-                                TextButton(onClick = { deleting = rule }) { Text("Excluir") }
+                                }) { Text(tr(R.string.editar)) }
+                                TextButton(onClick = { deleting = rule }) { Text(tr(R.string.excluir_3)) }
                             }
                         }
                     }
@@ -941,16 +939,16 @@ private fun RulesTab(
         }
 
         Column {
-            NextSectionTitle(if (editingId == null) "Nova regra" else "Editar regra")
+            NextSectionTitle(if (editingId == null) tr(R.string.nova_regra) else tr(R.string.editar_regra))
             ContentCard {
                 Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                     OutlinedTextField(
                         name, { name = it.take(60) }, Modifier.fillMaxWidth(),
-                        label = { Text("Nome da regra") },
-                        placeholder = { Text("Cheguei em casa") },
+                        label = { Text(tr(R.string.nome_da_regra)) },
+                        placeholder = { Text(tr(R.string.cheguei_em_casa)) },
                         singleLine = true,
                     )
-                    Text("Quando", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr(R.string.quando), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextTrigger.entries.forEach { option ->
                             NextChip(option.label, trigger == option, { trigger = option })
@@ -969,21 +967,21 @@ private fun RulesTab(
                     }
                     when (trigger) {
                         NextTrigger.WIFI_CONNECTED, NextTrigger.WIFI_LEFT ->
-                            "O Android só conta o nome da rede com a permissão de localização. Vale enquanto o Synand estiver aberto ou em sessão."
-                        NextTrigger.BATTERY_LOW, NextTrigger.CHARGING -> "Vale enquanto o Synand estiver aberto ou em sessão."
+                            tr(R.string.o_android_so_conta_o_nome)
+                        NextTrigger.BATTERY_LOW, NextTrigger.CHARGING -> tr(R.string.vale_enquanto_o_synand_estiver_aberto)
                         NextTrigger.TIME -> null
                     }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Text("Então", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr(R.string.entao), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextAction.entries.forEach { option ->
                             NextChip(option.label, action == option, { action = option })
                         }
                     }
                     if (deviceNames.isNotEmpty()) {
-                        NextDropdown("Aparelho", device.ifBlank { deviceNames.first() }, deviceNames, { device = it })
+                        NextDropdown(tr(R.string.aparelho_2), device.ifBlank { deviceNames.first() }, deviceNames, { device = it })
                     } else {
                         Text(
-                            "Pareie um aparelho para criar regras para ele.",
+                            tr(R.string.pareie_um_aparelho_para_criar_regras),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -992,20 +990,20 @@ private fun RulesTab(
                     saved?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextMainButton(
-                            if (editingId == null) "Salvar regra" else "Salvar mudanças",
+                            if (editingId == null) tr(R.string.salvar_regra) else tr(R.string.salvar_mudancas),
                             {
                                 val value = triggerValue.trim()
                                 error = when {
-                                    name.isBlank() -> "Dê um nome para a regra."
-                                    deviceNames.isEmpty() -> "Nenhum aparelho pareado."
+                                    name.isBlank() -> tr(R.string.de_um_nome_para_a_regra)
+                                    deviceNames.isEmpty() -> tr(R.string.nenhum_aparelho_pareado)
                                     trigger == NextTrigger.BATTERY_LOW &&
-                                        ((value.toIntOrNull() ?: 0) !in 1..99) -> "Porcentagem entre 1 e 99."
+                                        ((value.toIntOrNull() ?: 0) !in 1..99) -> tr(R.string.porcentagem_entre_1_e_99)
                                     trigger == NextTrigger.TIME && run {
                                         val parts = value.split(":")
                                         parts.size != 2 || parseClock(parts[0], parts[1]) == null
-                                    } -> "Horário no formato HH:MM, como 22:30."
+                                    } -> tr(R.string.horario_no_formato_hh_mm_como)
                                     trigger.valueLabel.isNotEmpty() && value.isEmpty() ->
-                                        "Preencha: ${trigger.valueLabel.lowercase()}."
+                                        tr(R.string.preencha, trigger.valueLabel.lowercase())
                                     else -> null
                                 }
                                 if (error == null) {
@@ -1019,14 +1017,14 @@ private fun RulesTab(
                                             deviceName = device.ifBlank { deviceNames.first() },
                                         ),
                                     )
-                                    saved = "Regra “${name.trim()}” salva."
+                                    saved = tr(R.string.regra_salva, name.trim())
                                     resetForm()
                                 }
                             },
                             Modifier.weight(1f),
                         )
                         if (editingId != null) {
-                            OutlinedButton(onClick = { resetForm() }) { Text("Cancelar") }
+                            OutlinedButton(onClick = { resetForm() }) { Text(tr(R.string.cancelar)) }
                         }
                     }
                 }
@@ -1037,16 +1035,16 @@ private fun RulesTab(
     deleting?.let { rule ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Excluir “${rule.name}”?") },
-            text = { Text("A regra para de valer na hora.") },
+            title = { Text(tr(R.string.excluir_2, rule.name)) },
+            text = { Text(tr(R.string.a_regra_para_de_valer_na)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     if (editingId == rule.id) resetForm()
                     onDeleteRule(rule.id)
-                }) { Text("Excluir") }
+                }) { Text(tr(R.string.excluir_3)) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr(R.string.cancelar)) } },
         )
     }
 }
@@ -1078,7 +1076,7 @@ private fun TasksTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (tasks.isEmpty()) {
-            NextEmpty("Nenhuma tarefa agendada. Ex.: acordar a tela do tablet às 7h nos dias úteis.")
+            NextEmpty(tr(R.string.nenhuma_tarefa_agendada_ex_acordar_a))
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 tasks.forEachIndexed { index, task ->
@@ -1089,7 +1087,7 @@ private fun TasksTab(
                                     Text(task.title, style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         "${nextClock(task.hour, task.minute)} · ${nextDaysLabel(task.days)} · " +
-                                            "${task.action.label.lowercase()} em ${task.deviceName}",
+                                            tr(R.string.em_2, task.action.label.lowercase(), task.deviceName),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -1107,8 +1105,8 @@ private fun TasksTab(
                                     action = task.action
                                     saved = null
                                     error = null
-                                }) { Text("Editar") }
-                                TextButton(onClick = { deleting = task }) { Text("Excluir") }
+                                }) { Text(tr(R.string.editar)) }
+                                TextButton(onClick = { deleting = task }) { Text(tr(R.string.excluir_3)) }
                             }
                         }
                     }
@@ -1117,20 +1115,20 @@ private fun TasksTab(
         }
 
         Column {
-            NextSectionTitle(if (editingId == null) "Nova tarefa" else "Editar tarefa")
+            NextSectionTitle(if (editingId == null) tr(R.string.nova_tarefa) else tr(R.string.editar_tarefa))
             ContentCard {
                 Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                     OutlinedTextField(
                         title, { title = it.take(60) }, Modifier.fillMaxWidth(),
-                        label = { Text("O que fazer") },
-                        placeholder = { Text("Acordar o tablet") },
+                        label = { Text(tr(R.string.o_que_fazer)) },
+                        placeholder = { Text(tr(R.string.acordar_o_tablet)) },
                         singleLine = true,
                     )
                     if (deviceNames.isNotEmpty()) {
-                        NextDropdown("Aparelho", device.ifBlank { deviceNames.first() }, deviceNames, { device = it })
+                        NextDropdown(tr(R.string.aparelho_2), device.ifBlank { deviceNames.first() }, deviceNames, { device = it })
                     }
                     NextClockFields(hourText, minuteText, { hourText = it }, { minuteText = it })
-                    Text("Repete", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr(R.string.repete), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NEXT_DAY_LABELS.forEachIndexed { index, label ->
                             val day = index + 1
@@ -1140,12 +1138,12 @@ private fun TasksTab(
                         }
                     }
                     Text(
-                        if (days.isEmpty()) "Sem dia marcado: roda uma vez só, no próximo horário."
-                        else "Repete: ${nextDaysLabel(days)}.",
+                        if (days.isEmpty()) tr(R.string.sem_dia_marcado_roda_uma_vez)
+                        else tr(R.string.repete_2, nextDaysLabel(days)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text("Ação", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr(R.string.acao), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextAction.entries.forEach { option ->
                             NextChip(option.label, action == option, { action = option })
@@ -1155,13 +1153,13 @@ private fun TasksTab(
                     saved?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextMainButton(
-                            if (editingId == null) "Agendar" else "Salvar mudanças",
+                            if (editingId == null) tr(R.string.agendar) else tr(R.string.salvar_mudancas),
                             {
                                 val clock = parseClock(hourText, minuteText)
                                 error = when {
-                                    title.isBlank() -> "Diga o que a tarefa faz."
-                                    deviceNames.isEmpty() -> "Nenhum aparelho pareado."
-                                    clock == null -> "Horário inválido: hora de 0 a 23, minuto de 0 a 59."
+                                    title.isBlank() -> tr(R.string.diga_o_que_a_tarefa_faz)
+                                    deviceNames.isEmpty() -> tr(R.string.nenhum_aparelho_pareado)
+                                    clock == null -> tr(R.string.horario_invalido_hora_de_0_a)
                                     else -> null
                                 }
                                 if (error == null && clock != null) {
@@ -1176,14 +1174,14 @@ private fun TasksTab(
                                             action = action,
                                         ),
                                     )
-                                    saved = "“${title.trim()}” às ${nextClock(clock.first, clock.second)}, ${nextDaysLabel(days)}."
+                                    saved = tr(R.string.task_saved, title.trim(), nextClock(clock.first, clock.second), nextDaysLabel(days))
                                     resetForm()
                                 }
                             },
                             Modifier.weight(1f),
                         )
                         if (editingId != null) {
-                            OutlinedButton(onClick = { resetForm() }) { Text("Cancelar") }
+                            OutlinedButton(onClick = { resetForm() }) { Text(tr(R.string.cancelar)) }
                         }
                     }
                 }
@@ -1194,16 +1192,16 @@ private fun TasksTab(
     deleting?.let { task ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Excluir “${task.title}”?") },
-            text = { Text("Ela não roda mais nos horários marcados.") },
+            title = { Text(tr(R.string.excluir_2, task.title)) },
+            text = { Text(tr(R.string.ela_nao_roda_mais_nos_horarios)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     if (editingId == task.id) resetForm()
                     onDeleteTask(task.id)
-                }) { Text("Excluir") }
+                }) { Text(tr(R.string.excluir_3)) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr(R.string.cancelar)) } },
         )
     }
 }
@@ -1240,50 +1238,50 @@ private fun AlarmTab(
                     Icon(painterResource(R.drawable.ic_bell), null, Modifier.padding(12.dp).size(24.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Alarme no outro aparelho", style = MaterialTheme.typography.titleMedium)
+                    Text(tr(R.string.alarme_no_outro_aparelho), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Toca lá, mesmo com a tela apagada. Quem está com ele pode desligar.",
+                        tr(R.string.toca_la_mesmo_com_a_tela),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (deviceNames.isNotEmpty()) {
-                NextDropdown("Aparelho", device.ifBlank { deviceNames.first() }, deviceNames, { device = it })
+                NextDropdown(tr(R.string.aparelho_2), device.ifBlank { deviceNames.first() }, deviceNames, { device = it })
             } else {
                 Text(
-                    "Pareie um aparelho para mandar alarme para ele.",
+                    tr(R.string.pareie_um_aparelho_para_mandar_alarme),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
             NextClockFields(hourText, minuteText, { hourText = it }, { minuteText = it })
             NextChipRow {
-                NextChip("Daqui a 5 min", false, { inMinutes(5) })
-                NextChip("Daqui a 15 min", false, { inMinutes(15) })
-                NextChip("Daqui a 1 h", false, { inMinutes(60) })
+                NextChip(tr(R.string.daqui_a_5_min), false, { inMinutes(5) })
+                NextChip(tr(R.string.daqui_a_15_min), false, { inMinutes(15) })
+                NextChip(tr(R.string.daqui_a_1_h), false, { inMinutes(60) })
             }
             OutlinedTextField(
                 label, { label = it.take(80) }, Modifier.fillMaxWidth(),
-                label = { Text("Recado do alarme (opcional)") },
-                placeholder = { Text("Hora do remédio") },
+                label = { Text(tr(R.string.recado_do_alarme_opcional)) },
+                placeholder = { Text(tr(R.string.hora_do_remedio)) },
                 singleLine = true,
             )
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             sent?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
             NextMainButton(
-                "Mandar alarme",
+                tr(R.string.mandar_alarme),
                 {
                     val clock = parseClock(hourText, minuteText)
                     error = when {
-                        deviceNames.isEmpty() -> "Nenhum aparelho pareado."
-                        clock == null -> "Horário inválido: hora de 0 a 23, minuto de 0 a 59."
+                        deviceNames.isEmpty() -> tr(R.string.nenhum_aparelho_pareado)
+                        clock == null -> tr(R.string.horario_invalido_hora_de_0_a)
                         else -> null
                     }
                     if (error == null && clock != null) {
                         val target = device.ifBlank { deviceNames.first() }
                         onSendAlarm(target, clock.first, clock.second, label.trim())
-                        sent = "Alarme às ${nextClock(clock.first, clock.second)} mandado para $target."
+                        sent = tr(R.string.alarme_as_mandado_para, nextClock(clock.first, clock.second), target)
                     }
                 },
                 Modifier.fillMaxWidth(),
@@ -1298,7 +1296,7 @@ private fun AlarmTab(
 // ---------------------------------------------------------------------------
 
 enum class NextFileKind(private val labelId: Int) {
-    PHOTO(RES("Fotos")), VIDEO(RES("Vídeos")), DOCUMENT(RES("Documentos")), OTHER(RES("Outros"));
+    PHOTO(R.string.fotos), VIDEO(R.string.videos), DOCUMENT(R.string.documentos), OTHER(R.string.outros);
 
     val label: String get() = tr(labelId)
 }
@@ -1314,7 +1312,7 @@ data class NextDrawerFile(
 )
 
 private enum class NextDrawerSort(private val labelId: Int) {
-    RECENT(RES("Mais recentes")), NAME(RES("Nome")), SIZE(RES("Maiores primeiro"));
+    RECENT(R.string.mais_recentes), NAME(R.string.nome), SIZE(R.string.maiores_primeiro);
 
     val label: String get() = tr(labelId)
 }
@@ -1371,7 +1369,7 @@ fun HomeDrawerScreen(
         }
     val selected = files.filter { it.id in selectedIds }
 
-    NextPage("Gaveta da casa", "Arquivos que ficam à mão dos seus aparelhos", onBack) {
+    NextPage(tr(R.string.gaveta_da_casa), tr(R.string.arquivos_que_ficam_a_mao_dos), onBack) {
         NextChipRow {
             owners.forEachIndexed { index, name -> NextChip(name, owner == index, { onOwner(index) }) }
         }
@@ -1379,8 +1377,8 @@ fun HomeDrawerScreen(
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
                 BigNumbers(
                     listOf(
-                        BigNumber(files.size.toString(), "", "Arquivos"),
-                        BigNumber(formatBytes(usedBytes).substringBeforeLast(' '), " " + formatBytes(usedBytes).substringAfterLast(' '), "Usados"),
+                        BigNumber(files.size.toString(), "", tr(R.string.arquivos_2)),
+                        BigNumber(formatBytes(usedBytes).substringBeforeLast(' '), " " + formatBytes(usedBytes).substringAfterLast(' '), tr(R.string.usados)),
                     ),
                 )
                 if (local) {
@@ -1390,28 +1388,28 @@ fun HomeDrawerScreen(
                         else MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        "${formatBytes(usedBytes)} de ${formatBytes(quotaBytes)}. Seus aparelhos pareados podem ver e baixar o que está aqui.",
+                        tr(R.string.de_seus_aparelhos_pareados_podem_ver, formatBytes(usedBytes), formatBytes(quotaBytes)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (local) NextMainButton("Guardar um arquivo", onUpload, Modifier.fillMaxWidth())
+                if (local) NextMainButton(tr(R.string.guardar_um_arquivo), onUpload, Modifier.fillMaxWidth())
             }
         }
 
         if (local && backupDevices.isNotEmpty()) ContentCard {
             Column {
                 NextToggleRow(
-                    title = "Backup de fotos",
-                    help = "As fotos novas deste aparelho vão para a gaveta de outro, pela rede da casa, quando você abre o Synand.",
+                    title = tr(R.string.backup_de_fotos),
+                    help = tr(R.string.as_fotos_novas_deste_aparelho_vao),
                     checked = backupOn,
                     onChange = onBackup,
                 )
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-                    NextDropdown("Guardar em", backupDevice ?: backupDevices.first(), backupDevices, onBackupDevice)
+                    NextDropdown(tr(R.string.guardar_em), backupDevice ?: backupDevices.first(), backupDevices, onBackupDevice)
                     if (backupOn) {
                         FilledTonalButton(onBackupNow, enabled = !backupRunning) {
-                            Text(if (backupRunning) "Mandando as fotos…" else "Fazer backup agora")
+                            Text(if (backupRunning) tr(R.string.mandando_as_fotos) else tr(R.string.fazer_backup_agora))
                         }
                     }
                 }
@@ -1420,12 +1418,12 @@ fun HomeDrawerScreen(
 
         OutlinedTextField(
             search, { search = it }, Modifier.fillMaxWidth(),
-            label = { Text("Buscar na gaveta") },
+            label = { Text(tr(R.string.buscar_na_gaveta)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
             trailingIcon = if (search.isNotEmpty()) {
                 {
                     IconButton(onClick = { search = "" }) {
-                        Icon(painterResource(R.drawable.ic_close), "Limpar busca")
+                        Icon(painterResource(R.drawable.ic_close), tr(R.string.limpar_busca))
                     }
                 }
             } else null,
@@ -1433,7 +1431,7 @@ fun HomeDrawerScreen(
         )
 
         NextChipRow {
-            NextChip("Tudo (${files.size})", kind == null, { kind = null })
+            NextChip(tr(R.string.tudo, files.size), kind == null, { kind = null })
             NextFileKind.entries.forEach { option ->
                 NextChip(
                     "${option.label} (${files.count { it.kind == option }})",
@@ -1447,7 +1445,7 @@ fun HomeDrawerScreen(
                 NextChip(option.label, sort == option, { sort = option })
             }
             if (onDeleteMany != null) {
-                NextChip(if (selecting) "Sair da seleção" else "Selecionar", selecting, {
+                NextChip(if (selecting) tr(R.string.sair_da_selecao) else tr(R.string.selecionar), selecting, {
                     selecting = !selecting
                     if (!selecting) selectedIds = emptySet()
                 })
@@ -1462,12 +1460,12 @@ fun HomeDrawerScreen(
                     Alignment.CenterVertically,
                 ) {
                     Text(
-                        "${selected.size} selecionado(s) · ${formatBytes(selected.sumOf { it.sizeBytes })}",
+                        tr(R.string.selecionado_s, selected.size, formatBytes(selected.sumOf { it.sizeBytes })),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     if (onDeleteMany != null) {
-                        TextButton(onClick = { deletingMany = true }) { Text("Excluir") }
+                        TextButton(onClick = { deletingMany = true }) { Text(tr(R.string.excluir_3)) }
                     }
                 }
             }
@@ -1476,10 +1474,10 @@ fun HomeDrawerScreen(
         if (shown.isEmpty()) {
             NextEmpty(
                 when {
-                    waiting -> "Pedindo a lista…"
-                    files.isEmpty() -> "A gaveta está vazia."
-                    search.isNotBlank() -> "Nada com “${search.trim()}” na gaveta."
-                    else -> "Nada deste tipo na gaveta."
+                    waiting -> tr(R.string.pedindo_a_lista)
+                    files.isEmpty() -> tr(R.string.a_gaveta_esta_vazia)
+                    search.isNotBlank() -> tr(R.string.nada_com_na_gaveta, search.trim())
+                    else -> tr(R.string.nada_deste_tipo_na_gaveta)
                 },
             )
         } else {
@@ -1508,23 +1506,23 @@ fun HomeDrawerScreen(
     deleting?.let { file ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Excluir “${file.name}”?") },
-            text = { Text("O arquivo é apagado deste aparelho.") },
+            title = { Text(tr(R.string.excluir_2, file.name)) },
+            text = { Text(tr(R.string.o_arquivo_e_apagado_deste_aparelho)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     selectedIds = selectedIds - file.id
                     onDelete(file)
-                }) { Text("Excluir") }
+                }) { Text(tr(R.string.excluir_3)) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr(R.string.cancelar)) } },
         )
     }
     if (deletingMany) {
         AlertDialog(
             onDismissRequest = { deletingMany = false },
-            title = { Text("Excluir ${selected.size} arquivo(s)?") },
-            text = { Text("Os arquivos são apagados deste aparelho.") },
+            title = { Text(tr(R.string.excluir_arquivo_s, selected.size)) },
+            text = { Text(tr(R.string.os_arquivos_sao_apagados_deste_aparelho)) },
             confirmButton = {
                 TextButton(onClick = {
                     deletingMany = false
@@ -1532,9 +1530,9 @@ fun HomeDrawerScreen(
                     selectedIds = emptySet()
                     selecting = false
                     onDeleteMany?.invoke(gone)
-                }) { Text("Excluir") }
+                }) { Text(tr(R.string.excluir_3)) }
             },
-            dismissButton = { TextButton(onClick = { deletingMany = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { deletingMany = false }) { Text(tr(R.string.cancelar)) } },
         )
     }
 }
@@ -1593,13 +1591,13 @@ private fun DrawerFileRow(
         }
         if (!selecting) {
             if (!local) IconButton(onClick = { onDownload(file) }) {
-                Icon(painterResource(R.drawable.ic_down), "Baixar ${file.name}")
+                Icon(painterResource(R.drawable.ic_down), tr(R.string.baixar, file.name))
             }
             if (local) IconButton(onClick = { onShare(file) }) {
-                Icon(painterResource(R.drawable.ic_send), "Compartilhar ${file.name}")
+                Icon(painterResource(R.drawable.ic_send), tr(R.string.compartilhar_2, file.name))
             }
             if (local) IconButton(onClick = onDelete) {
-                Icon(painterResource(R.drawable.ic_close), "Excluir ${file.name}")
+                Icon(painterResource(R.drawable.ic_close), tr(R.string.excluir, file.name))
             }
         }
     }
@@ -1622,7 +1620,7 @@ data class NextBatteryDevice(
 )
 
 private enum class NextBatterySort(private val labelId: Int) {
-    LEVEL(RES("Menor carga")), DRAIN(RES("Quem gasta mais")), HEALTH(RES("Pior saúde")), NAME(RES("Nome"));
+    LEVEL(R.string.menor_carga), DRAIN(R.string.quem_gasta_mais), HEALTH(R.string.pior_saude), NAME(R.string.nome);
 
     val label: String get() = tr(labelId)
 }
@@ -1643,35 +1641,35 @@ fun BatteryCompareScreen(
     }
     val low = devices.filter { it.level <= 20 && !it.charging }
 
-    NextPage("Baterias da casa", "Todos os aparelhos lado a lado", onBack) {
+    NextPage(tr(R.string.baterias_da_casa), tr(R.string.todos_os_aparelhos_lado_a_lado), onBack) {
         if (devices.isEmpty()) {
-            NextEmpty("Nenhum aparelho informou a bateria ainda.")
+            NextEmpty(tr(R.string.nenhum_aparelho_informou_a_bateria_ainda))
         } else {
             ContentCard {
                 Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                     BigNumbers(
                         listOf(
                             BigNumber(
-                                (devices.sumOf { it.level } / devices.size).toString(), "%", "Média da casa",
+                                (devices.sumOf { it.level } / devices.size).toString(), "%", tr(R.string.media_da_casa),
                             ),
                             BigNumber(
                                 devices.minOf { it.level }.toString(), "%",
-                                "Menor carga (${devices.minBy { it.level }.name})",
+                                tr(R.string.menor_carga_2, devices.minBy { it.level }.name),
                                 alert = low.isNotEmpty(),
                             ),
                             BigNumber(
-                                devices.count { it.charging }.toString(), "", "Carregando",
+                                devices.count { it.charging }.toString(), "", tr(R.string.carregando),
                             ),
                         ),
                     )
                     if (low.isNotEmpty()) {
                         Text(
-                            "Perto de acabar: ${low.joinToString(", ") { "${it.name} (${it.level}%)" }}.",
+                            tr(R.string.perto_de_acabar, low.joinToString(", ") { "${it.name} (${it.level}%)" }),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    NextMainButton("Atualizar agora", onRefresh, Modifier.fillMaxWidth())
+                    NextMainButton(tr(R.string.atualizar_agora), onRefresh, Modifier.fillMaxWidth())
                 }
             }
 
@@ -1713,14 +1711,14 @@ private fun BatteryRow(device: NextBatteryDevice) {
         }
         NextBar(device.level / 100f, if (alert) colors.error else colors.primary)
         val facts = buildList {
-            add(if (device.charging) "carregando" else "na bateria")
+            add(if (device.charging) "carregando" else tr(R.string.na_bateria))
             device.estimatedHoursLeft?.let {
-                add(if (device.charging) "cheia em ${"%.1f".format(it)} h" else "dura umas ${"%.1f".format(it)} h")
+                add(if (device.charging) tr(R.string.cheia_em_h, "%.1f".format(it)) else tr(R.string.dura_umas_h, "%.1f".format(it)))
             }
-            device.drainPerHourPercent?.let { add("gasta ${"%.1f".format(it)}% por hora") }
-            device.healthPercent?.let { add("saúde $it%") }
-            device.cycles?.let { add("$it ciclos") }
-            device.temperatureC?.let { add("${"%.0f".format(it)} °C") }
+            device.drainPerHourPercent?.let { add(tr(R.string.gasta_por_hora, "%.1f".format(it))) }
+            device.healthPercent?.let { add(tr(R.string.saude, it)) }
+            device.cycles?.let { add(tr(R.string.ciclos, it)) }
+            device.temperatureC?.let { add(tr(R.string.c, "%.0f".format(it))) }
         }
         Text(
             facts.joinToString(" · "),
@@ -1729,14 +1727,14 @@ private fun BatteryRow(device: NextBatteryDevice) {
         )
         if ((device.healthPercent ?: 100) < 80) {
             Text(
-                "Bateria cansada: abaixo de 80% de saúde, vale pensar em trocar.",
+                tr(R.string.bateria_cansada_abaixo_de_80_de),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.error,
             )
         }
         if ((device.temperatureC ?: 0f) >= 42f) {
             Text(
-                "Esquentando (${"%.0f".format(device.temperatureC)} °C): tire da capa e do sol.",
+                tr(R.string.esquentando_c_tire_da_capa_e, "%.0f".format(device.temperatureC)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.error,
             )
@@ -1766,32 +1764,32 @@ fun SpeedTestScreen(
     onCancel: () -> Unit,
     onBack: () -> Unit,
 ) {
-    NextPage("Velocidade", "Entre este aparelho e $peerName, pelo Wi-Fi", onBack) {
+    NextPage(tr(R.string.velocidade), tr(R.string.entre_este_aparelho_e_pelo_wi, peerName), onBack) {
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp)) {
                 if (lastResult != null) {
                     BigNumbers(
                         listOf(
-                            BigNumber("%.0f".format(lastResult.mbps), " Mb/s", "Ida e volta"),
-                            BigNumber(lastResult.pingMs.toString(), " ms", "Atraso", alert = lastResult.pingMs > 100),
+                            BigNumber("%.0f".format(lastResult.mbps), tr(R.string.mb_s), tr(R.string.ida_e_volta)),
+                            BigNumber(lastResult.pingMs.toString(), tr(R.string.ms), tr(R.string.atraso), alert = lastResult.pingMs > 100),
                         ),
                     )
                     Text(
                         when {
                             lastResult.mbps >= 100 && lastResult.pingMs <= 30 ->
-                                "Folga de sobra: tela nítida e toque sem atraso."
+                                tr(R.string.folga_de_sobra_tela_nitida_e)
                             lastResult.mbps >= 25 && lastResult.pingMs <= 80 ->
-                                "Bom para controlar com imagem equilibrada."
+                                tr(R.string.bom_para_controlar_com_imagem_equilibrada)
                             lastResult.mbps >= 8 ->
-                                "Dá para controlar, mas a imagem vai ficar leve. Aproxime-se do roteador."
+                                tr(R.string.da_para_controlar_mas_a_imagem)
                             else ->
-                                "Fraco: prefira o modo só comandos ou ligue pelo cabo."
+                                tr(R.string.fraco_prefira_o_modo_so_comandos)
                         },
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 } else {
                     Text(
-                        "Ainda não medimos. O teste leva alguns segundos e não sai da sua rede.",
+                        tr(R.string.ainda_nao_medimos_o_teste_leva),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1800,16 +1798,16 @@ fun SpeedTestScreen(
                 if (running) {
                     LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                     Text(
-                        "Mandando dados e esperando a volta…",
+                        tr(R.string.mandando_dados_e_esperando_a_volta),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                        Text("Cancelar teste")
+                        Text(tr(R.string.cancelar_teste))
                     }
                 } else {
                     NextMainButton(
-                        if (lastResult == null) "Medir agora" else "Medir de novo",
+                        if (lastResult == null) tr(R.string.medir_agora) else tr(R.string.medir_de_novo),
                         onStart,
                         Modifier.fillMaxWidth(),
                     )
@@ -1819,7 +1817,7 @@ fun SpeedTestScreen(
 
         if (history.isNotEmpty()) {
             Column {
-                NextSectionTitle("Testes anteriores")
+                NextSectionTitle(tr(R.string.testes_anteriores))
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     history.forEachIndexed { index, result ->
                         GroupItem(index, history.size) {
@@ -1830,7 +1828,7 @@ fun SpeedTestScreen(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "${"%.0f".format(result.mbps)} Mb/s",
+                                        tr(R.string.mb_s_2, "%.0f".format(result.mbps)),
                                         style = MaterialTheme.typography.titleMedium,
                                     )
                                     Text(
@@ -1840,7 +1838,7 @@ fun SpeedTestScreen(
                                     )
                                 }
                                 Text(
-                                    "${result.pingMs} ms",
+                                    tr(R.string.ms_2, result.pingMs),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = if (result.pingMs > 100) MaterialTheme.colorScheme.error
                                     else MaterialTheme.colorScheme.primary,
@@ -1887,50 +1885,50 @@ fun LatencyScreen(
     val p95 = if (pings.isEmpty()) null else pings[((pings.size - 1) * 0.95).toInt()]
     val overBudget = shown.count { it.pingMs > budgetMs }
 
-    NextPage("Atraso da conexão", "Tempo de ida e volta até o outro aparelho", onBack) {
+    NextPage(tr(R.string.atraso_da_conexao), tr(R.string.tempo_de_ida_e_volta_ate), onBack) {
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                 BigNumbers(
                     listOf(
                         BigNumber(
-                            currentPingMs?.toString() ?: "—", " ms", "Agora",
+                            currentPingMs?.toString() ?: "—", tr(R.string.ms), tr(R.string.agora),
                             alert = (currentPingMs ?: 0) > budgetMs,
                         ),
-                        BigNumber(average?.let { "%.0f".format(it) } ?: "—", " ms", "Média"),
+                        BigNumber(average?.let { "%.0f".format(it) } ?: "—", tr(R.string.ms), tr(R.string.media_2)),
                         BigNumber(
-                            p95?.toString() ?: "—", " ms", "Quase sempre abaixo de",
+                            p95?.toString() ?: "—", tr(R.string.ms), tr(R.string.quase_sempre_abaixo_de),
                             alert = (p95 ?: 0) > budgetMs,
                         ),
                     ),
                 )
                 if (shown.isEmpty()) {
                     Text(
-                        "Sem medidas ainda. Meça agora ou abra uma sessão.",
+                        tr(R.string.sem_medidas_ainda_meca_agora_ou),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     LatencyChart(shown, budgetMs)
                     Text(
-                        "Linha tracejada: orçamento de $budgetMs ms. " +
-                            if (overBudget == 0) "Nenhuma amostra passou dele."
-                            else "$overBudget de ${shown.size} amostras passaram dele.",
+                        tr(R.string.linha_tracejada_orcamento_de_ms, budgetMs) +
+                            if (overBudget == 0) tr(R.string.nenhuma_amostra_passou_dele)
+                            else tr(R.string.de_amostras_passaram_dele, overBudget, shown.size),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (overBudget == 0) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.error,
                     )
                     Text(
                         when {
-                            (p95 ?: Int.MAX_VALUE) <= 50 -> "Resposta de cabo: toque e imagem juntos."
-                            (p95 ?: Int.MAX_VALUE) <= budgetMs -> "Dentro do orçamento: dá para jogar e desenhar."
-                            (p95 ?: Int.MAX_VALUE) <= 200 -> "Atraso perceptível: baixe a qualidade da imagem."
-                            else -> "Atraso alto: aproxime-se do roteador ou use o modo só comandos."
+                            (p95 ?: Int.MAX_VALUE) <= 50 -> tr(R.string.resposta_de_cabo_toque_e_imagem)
+                            (p95 ?: Int.MAX_VALUE) <= budgetMs -> tr(R.string.dentro_do_orcamento_da_para_jogar)
+                            (p95 ?: Int.MAX_VALUE) <= 200 -> tr(R.string.atraso_perceptivel_baixe_a_qualidade_da)
+                            else -> tr(R.string.atraso_alto_aproxime_se_do_roteador)
                         },
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
                 NextMainButton(
-                    if (measuring) "Medindo…" else "Medir agora",
+                    if (measuring) tr(R.string.medindo) else tr(R.string.medir_agora),
                     onMeasure,
                     Modifier.fillMaxWidth(),
                     enabled = !measuring,
@@ -1939,14 +1937,14 @@ fun LatencyScreen(
         }
 
         NextChipRow {
-            NextChip("Últimas 20", window == 20, { window = 20 })
-            NextChip("Últimas 60", window == 60, { window = 60 })
-            NextChip("Tudo (${samples.size})", window == 0, { window = 0 })
+            NextChip(tr(R.string.ultimas_20), window == 20, { window = 20 })
+            NextChip(tr(R.string.ultimas_60), window == 60, { window = 60 })
+            NextChip(tr(R.string.tudo, samples.size), window == 0, { window = 0 })
         }
 
         if (shown.isNotEmpty()) {
             Column {
-                NextSectionTitle("Últimas amostras")
+                NextSectionTitle(tr(R.string.ultimas_amostras))
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     val recent = shown.takeLast(8).reversed()
                     recent.forEachIndexed { index, sample ->
@@ -1963,13 +1961,13 @@ fun LatencyScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 sample.fps?.let {
-                                    Text("${"%.0f".format(it)} fps", style = MaterialTheme.typography.bodyMedium)
+                                    Text(tr(R.string.fps, "%.0f".format(it)), style = MaterialTheme.typography.bodyMedium)
                                 }
                                 sample.jitterMs?.let {
-                                    Text("±$it ms", style = MaterialTheme.typography.bodyMedium)
+                                    Text(tr(R.string.ms_3, it), style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Text(
-                                    "${sample.pingMs} ms",
+                                    tr(R.string.ms_2, sample.pingMs),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = if (sample.pingMs > budgetMs) MaterialTheme.colorScheme.error
                                     else MaterialTheme.colorScheme.primary,
@@ -1990,7 +1988,7 @@ private fun LatencyChart(samples: List<NextLatencySample>, budgetMs: Int) {
     val budgetColor = MaterialTheme.colorScheme.outline
     val maxPing = maxOf(samples.maxOf { it.pingMs }, budgetMs) * 1.15f
     Canvas(Modifier.fillMaxWidth().height(140.dp).semantics {
-        contentDescription = "Gráfico de atraso com ${samples.size} amostras, orçamento de $budgetMs milissegundos"
+        contentDescription = tr(R.string.grafico_de_atraso_com_amostras_orcamento, samples.size, budgetMs)
     }) {
         fun y(ping: Float) = size.height - (ping / maxPing) * size.height
         // Orçamento tracejado.
@@ -2045,29 +2043,27 @@ fun KioskScreen(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     val shown = apps.orEmpty().filter { search.isBlank() || it.label.contains(search.trim(), ignoreCase = true) }
-    NextPage("Prender em um app", "Um app só em $deviceName", onBack) {
+    NextPage(tr(R.string.prender_em_um_app), tr(R.string.um_app_so_em, deviceName), onBack) {
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Usa a fixação de tela do Android: alguém confirma na tela de lá, com o Synand aberto. " +
-                        "Para sair sozinha, a pessoa segura Voltar e Recentes, ou desliza e segura para cima. " +
-                        "Nas configurações de segurança do Android dá para exigir o bloqueio de tela nessa saída.",
+                    tr(R.string.usa_a_fixacao_de_tela_do),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (activePackage != null) {
                     val active = apps?.firstOrNull { it.packageName == activePackage }?.label ?: activePackage
-                    NextMainButton("Soltar $active", onStop, Modifier.fillMaxWidth())
+                    NextMainButton(tr(R.string.soltar, active), onStop, Modifier.fillMaxWidth())
                 }
             }
         }
         OutlinedTextField(
             search, { search = it }, Modifier.fillMaxWidth(),
-            label = { Text("Buscar app de $deviceName") },
+            label = { Text(tr(R.string.buscar_app_de, deviceName)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
             singleLine = true,
         )
         if (shown.isEmpty()) {
-            NextEmpty(if (apps == null) "Pedindo a lista de apps…" else "Nenhum app para mostrar.")
+            NextEmpty(if (apps == null) tr(R.string.pedindo_a_lista_de_apps) else tr(R.string.nenhum_app_para_mostrar))
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, app ->
@@ -2078,7 +2074,7 @@ fun KioskScreen(
                             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                         ) {
                             Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (app.packageName == activePackage) Icon(painterResource(R.drawable.ic_lock), "Preso", tint = MaterialTheme.colorScheme.primary)
+                            if (app.packageName == activePackage) Icon(painterResource(R.drawable.ic_lock), tr(R.string.preso), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -2102,21 +2098,19 @@ data class NextReadingSettings(
 /** Os ajustes valem na hora, aqui e dentro da sessão. */
 @Composable
 fun ReadingScreen(current: NextReadingSettings, onChange: (NextReadingSettings) -> Unit, onBack: () -> Unit) {
-    NextPage("Modo leitura", "O texto da tela do outro aparelho, do seu jeito", onBack) {
+    NextPage(tr(R.string.next_reading), tr(R.string.o_texto_da_tela_do_outro), onBack) {
         val (paper, ink) = current.colors()
         Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.extraLargeIncreased, paper, ink) {
             val style = MaterialTheme.typography.bodyLarge
             Text(
-                "A casa acordou cedo naquele dia. O cheiro de café atravessou o corredor, " +
-                    "e quem lia na varanda nem percebeu o tempo passar.",
+                tr(R.string.a_casa_acordou_cedo_naquele_dia),
                 Modifier.padding(24.dp),
                 style = style.copy(fontSize = style.fontSize * current.fontScale, lineHeight = current.lineSpacing.em),
             )
         }
         ContentCard { ReadingControls(current, Modifier.padding(20.dp), onChange) }
         Text(
-            "Na sessão, abra Mais e toque em Modo leitura. O Synand lê o texto da imagem neste aparelho, " +
-                "então vale para qualquer app. Letras muito pequenas ou enfeitadas podem sair erradas.",
+            tr(R.string.na_sessao_abra_mais_e_toque),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -2125,13 +2119,13 @@ fun ReadingScreen(current: NextReadingSettings, onChange: (NextReadingSettings) 
 @Composable
 internal fun ReadingControls(settings: NextReadingSettings, modifier: Modifier = Modifier, onChange: (NextReadingSettings) -> Unit) {
     Column(modifier, Arrangement.spacedBy(4.dp)) {
-        ReadingSlider("Tamanho da letra", "${(settings.fontScale * 100).toInt()}%", settings.fontScale, 1f..2.6f) { onChange(settings.copy(fontScale = it)) }
-        ReadingSlider("Espaço entre linhas", "%.1f×".format(settings.lineSpacing), settings.lineSpacing, 1.2f..2.2f) { onChange(settings.copy(lineSpacing = it)) }
+        ReadingSlider(tr(R.string.tamanho_da_letra), "${(settings.fontScale * 100).toInt()}%", settings.fontScale, 1f..2.6f) { onChange(settings.copy(fontScale = it)) }
+        ReadingSlider(tr(R.string.espaco_entre_linhas), "%.1f×".format(settings.lineSpacing), settings.lineSpacing, 1.2f..2.2f) { onChange(settings.copy(lineSpacing = it)) }
         if (!settings.highContrast) {
-            ReadingSlider("Tom quente", "${(settings.warmFilter * 100).toInt()}%", settings.warmFilter, 0f..1f) { onChange(settings.copy(warmFilter = it)) }
+            ReadingSlider(tr(R.string.tom_quente), "${(settings.warmFilter * 100).toInt()}%", settings.warmFilter, 0f..1f) { onChange(settings.copy(warmFilter = it)) }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text("Contraste alto", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.contraste_alto), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Switch(settings.highContrast, { onChange(settings.copy(highContrast = it)) })
         }
     }
@@ -2187,7 +2181,7 @@ fun VoiceAccessScreen(
     var saved by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<NextVoiceCommand?>(null) }
 
-    NextPage("Comandos de voz", "Fale e o Synand faz", onBack) {
+    NextPage(tr(R.string.comandos_de_voz), tr(R.string.fale_e_o_synand_faz), onBack) {
         ContentCard {
             Column(
                 Modifier.padding(20.dp),
@@ -2196,7 +2190,7 @@ fun VoiceAccessScreen(
             ) {
                 Surface(
                     Modifier.size(88.dp).clickable(role = Role.Button) { onToggleListening(!listening) }
-                        .semantics { contentDescription = if (listening) "Parar de ouvir" else "Começar a ouvir" },
+                        .semantics { contentDescription = if (listening) tr(R.string.parar_de_ouvir) else tr(R.string.comecar_a_ouvir) },
                     shape = CircleShape,
                     color = if (listening) MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.primaryContainer,
@@ -2208,7 +2202,7 @@ fun VoiceAccessScreen(
                     }
                 }
                 Text(
-                    if (listening) "Ouvindo… toque para parar" else "Toque e fale um comando",
+                    if (listening) tr(R.string.ouvindo_toque_para_parar) else tr(R.string.toque_e_fale_um_comando),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (!recognizedText.isNullOrBlank()) {
@@ -2222,8 +2216,7 @@ fun VoiceAccessScreen(
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                 }
                 Text(
-                    "Também vale sem criar nada: abrir YouTube, aumentar o volume, bloquear a tela, voltar. " +
-                        "Quem entende a fala é o reconhecedor do Android, que pode usar a internet.",
+                    tr(R.string.tambem_vale_sem_criar_nada_abrir),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -2232,9 +2225,9 @@ fun VoiceAccessScreen(
         }
 
         Column {
-            NextSectionTitle("Seus comandos")
+            NextSectionTitle(tr(R.string.seus_comandos))
             if (commands.isEmpty()) {
-                NextEmpty("Nenhum comando ainda. Crie o primeiro abaixo, como “boa noite” para silenciar.")
+                NextEmpty(tr(R.string.nenhum_comando_ainda_crie_o_primeiro))
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     commands.forEachIndexed { index, command ->
@@ -2258,15 +2251,15 @@ fun VoiceAccessScreen(
                                     TextButton(
                                         onClick = { onTestCommand(command) },
                                         enabled = command.enabled,
-                                    ) { Text("Testar agora") }
+                                    ) { Text(tr(R.string.testar_agora)) }
                                     TextButton(onClick = {
                                         phrase = command.phrase
                                         action = command.action
                                         argument = command.argument
                                         saved = null
                                         error = null
-                                    }) { Text("Editar") }
-                                    TextButton(onClick = { deleting = command }) { Text("Excluir") }
+                                    }) { Text(tr(R.string.editar)) }
+                                    TextButton(onClick = { deleting = command }) { Text(tr(R.string.excluir_3)) }
                                 }
                             }
                         }
@@ -2276,40 +2269,40 @@ fun VoiceAccessScreen(
         }
 
         Column {
-            NextSectionTitle("Novo comando")
+            NextSectionTitle(tr(R.string.novo_comando))
             ContentCard {
                 Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                     OutlinedTextField(
                         phrase, { phrase = it.take(60) }, Modifier.fillMaxWidth(),
-                        label = { Text("Frase que você vai falar") },
-                        placeholder = { Text("boa noite") },
+                        label = { Text(tr(R.string.frase_que_voce_vai_falar)) },
+                        placeholder = { Text(tr(R.string.boa_noite)) },
                         singleLine = true,
                     )
-                    NextDropdown("O que acontece", action.label.orEmpty(), actions.map { it.label.orEmpty() }, { chosen -> action = actions.first { it.label == chosen } })
+                    NextDropdown(tr(R.string.o_que_acontece), action.label.orEmpty(), actions.map { it.label.orEmpty() }, { chosen -> action = actions.first { it.label == chosen } })
                     if (action == VoiceAction.OPEN_APP) {
-                        OutlinedTextField(argument, { argument = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Nome do app") }, singleLine = true)
+                        OutlinedTextField(argument, { argument = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.nome_do_app)) }, singleLine = true)
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     saved?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                     NextMainButton(
-                        "Salvar comando",
+                        tr(R.string.salvar_comando),
                         {
                             val clean = phrase.trim()
                             error = when {
-                                clean.length < 2 -> "A frase precisa de pelo menos 2 letras."
-                                action == VoiceAction.OPEN_APP && argument.isBlank() -> "Diga qual app abrir."
+                                clean.length < 2 -> tr(R.string.a_frase_precisa_de_pelo_menos)
+                                action == VoiceAction.OPEN_APP && argument.isBlank() -> tr(R.string.diga_qual_app_abrir)
                                 else -> null
                             }
                             if (error == null) {
                                 onSaveCommand(NextVoiceCommand(clean, action, argument = if (action == VoiceAction.OPEN_APP) argument.trim() else ""))
-                                saved = "Pronto: agora é só falar “$clean”."
+                                saved = tr(R.string.pronto_agora_e_so_falar, clean)
                                 phrase = ""
                             }
                         },
                         Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Salvar com uma frase que já existe troca a ação dela.",
+                        tr(R.string.salvar_com_uma_frase_que_ja),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2321,15 +2314,15 @@ fun VoiceAccessScreen(
     deleting?.let { command ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Excluir “${command.phrase}”?") },
-            text = { Text("Falar essa frase não faz mais nada.") },
+            title = { Text(tr(R.string.excluir_2, command.phrase)) },
+            text = { Text(tr(R.string.falar_essa_frase_nao_faz_mais)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     onDeleteCommand(command.phrase)
-                }) { Text("Excluir") }
+                }) { Text(tr(R.string.excluir_3)) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr(R.string.cancelar)) } },
         )
     }
 }

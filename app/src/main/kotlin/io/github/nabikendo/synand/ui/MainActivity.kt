@@ -78,21 +78,6 @@ class MainActivity : ComponentActivity() {
         graph.updater.check()
     }
 
-    override fun onResume() {
-        super.onResume()
-        // NFC (113): encostar numa tag/aparelho com o código pareia igual ao QR.
-        graph.nextNet.nfc.startReading(this, onCode = { code ->
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                pair(graph, code)
-            }
-        })
-    }
-
-    override fun onPause() {
-        graph.nextNet.nfc.stopReading(this)
-        super.onPause()
-    }
-
     override fun onStop() {
         graph.nextHost.attachActivity(null)
         graph.discovery.stopSearch()

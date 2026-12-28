@@ -30,7 +30,7 @@ class SynandWidget : AppWidgetProvider() {
             runCatching { TileService.requestListeningState(context, ComponentName(context, SynandTileService::class.java)) }
         }
 
-        private fun views(context: Context): RemoteViews {
+        fun views(context: Context): RemoteViews {
             val peer = runCatching { context.graph.peers.favoriteOrLast() }.getOrNull()
             val views = RemoteViews(context.packageName, R.layout.widget_synand)
             if (peer == null) {

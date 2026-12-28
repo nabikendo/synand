@@ -20,6 +20,7 @@ import io.github.nabikendo.synand.next.profileFor
 import io.github.nabikendo.synand.host.Notifications
 import io.github.nabikendo.synand.host.ViewerAudio
 import io.github.nabikendo.synand.statusMessage
+import io.github.nabikendo.synand.tr
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -188,7 +189,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         graph.setViewing(this, true)
         val profile = if (peer == null) null else profileFor(getApplication(), fingerprint)
         status.value = ViewerState(
-            peerName = peer?.displayName ?: guestName.ifBlank { "Aparelho" },
+            peerName = peer?.displayName ?: guestName.ifBlank { tr(R.string.aparelho_2) },
             peerIsTablet = peer?.isTablet ?: false,
             peerKind = peer?.kind ?: DeviceKind.PHONE,
             watchOnly = (watchOnly && mode != ViewerMode.COMMANDS) || mode.pictureOnly || guestEndpoint != null,
@@ -605,11 +606,11 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
     /** Faz aqui o que foi falado e diz o que aconteceu (29). */
     fun voice(command: VoiceCommand): String {
-        if (!status.value.canTouch) return "O controle está desligado nesta sessão."
+        if (!status.value.canTouch) return tr(R.string.o_controle_esta_desligado_nesta_sessao)
         val next = status.value.offers(Caps.NEXT)
-        val done = "Feito: ${command.action.label?.lowercase()}."
+        val done = tr(R.string.feito_2, command.action.label?.lowercase())
         fun task(id: Long, value: Long = 0): String? =
-            if (next) null.also { act(Message.Feature("task", id, value)) } else "O outro aparelho está numa versão antiga e não entende este comando."
+            if (next) null.also { act(Message.Feature("task", id, value)) } else tr(R.string.o_outro_aparelho_esta_numa_versao)
         when (command.action) {
             VoiceAction.BACK -> press(RemoteButton.BACK)
             VoiceAction.HOME -> press(RemoteButton.HOME)
@@ -617,10 +618,10 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             VoiceAction.NOTIFICATIONS -> press(RemoteButton.NOTIFICATIONS)
             VoiceAction.LOCK -> act(Message.Lock)
             VoiceAction.OPEN_APP -> {
-                if (command.argument.isBlank()) return "Diga também o nome do app."
-                if (!next) return "O outro aparelho está numa versão antiga e não entende este comando."
+                if (command.argument.isBlank()) return tr(R.string.diga_tambem_o_nome_do_app)
+                if (!next) return tr(R.string.o_outro_aparelho_esta_numa_versao)
                 act(Message.Feature("task", NextHost.TASK_OPEN_APP, 0, command.argument))
-                return "Procurando ${command.argument}."
+                return tr(R.string.procurando_2, command.argument)
             }
             VoiceAction.TORCH_ON -> task(NextHost.TASK_TORCH, 1)?.let { return it }
             VoiceAction.TORCH_OFF -> task(NextHost.TASK_TORCH, 0)?.let { return it }
@@ -631,24 +632,24 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             VoiceAction.MEDIA_PLAY_PAUSE -> tvKey(TvKey.PLAY_PAUSE)
             VoiceAction.MEDIA_NEXT -> media(MediaAction.NEXT)
             VoiceAction.MEDIA_PREVIOUS -> media(MediaAction.PREVIOUS)
-            VoiceAction.SCROLL_DOWN -> return swipe(0.75f, 0.3f).let { "Rolando para baixo." }
-            VoiceAction.SCROLL_UP -> return swipe(0.3f, 0.75f).let { "Rolando para cima." }
+            VoiceAction.SCROLL_DOWN -> return swipe(0.75f, 0.3f).let { tr(R.string.rolando_para_baixo) }
+            VoiceAction.SCROLL_UP -> return swipe(0.3f, 0.75f).let { tr(R.string.rolando_para_cima) }
             VoiceAction.TAP_CENTER -> {
                 syntheticTouch(TouchAction.DOWN, 0.5f, 0.5f)
                 syntheticTouch(TouchAction.UP, 0.5f, 0.5f)
-                return "Toque no centro."
+                return tr(R.string.toque_no_centro)
             }
-            VoiceAction.HELP -> if (next) act(Message.Feature("help", 1, 60, graph.deviceName())) else return "O outro aparelho está numa versão antiga e não entende este comando."
+            VoiceAction.HELP -> if (next) act(Message.Feature("help", 1, 60, graph.deviceName())) else return tr(R.string.o_outro_aparelho_esta_numa_versao)
             VoiceAction.VIBRATE -> task(NextHost.TASK_VIBRATE, 1_500)?.let { return it }
-            VoiceAction.ALARM -> if (next) act(Message.Feature("alarm", 1, System.currentTimeMillis() + 5_000, "Alarme do Synand")) else return "O outro aparelho está numa versão antiga e não entende este comando."
+            VoiceAction.ALARM -> if (next) act(Message.Feature("alarm", 1, System.currentTimeMillis() + 5_000, tr(R.string.alarme_do_synand))) else return tr(R.string.o_outro_aparelho_esta_numa_versao)
             VoiceAction.END_SESSION -> disconnect()
-            VoiceAction.CONNECT -> return "Você já está em ${status.value.peerName}."
+            VoiceAction.CONNECT -> return tr(R.string.voce_ja_esta_em, status.value.peerName)
             VoiceAction.BACKUP -> {
                 viewModelScope.launch { graph.inbox.events.tryEmit(NextBackup.run(getApplication())) }
-                return "Começando o backup de fotos."
+                return tr(R.string.comecando_o_backup_de_fotos)
             }
-            VoiceAction.BATTERY -> return if (status.value.battery >= 0) "${status.value.peerName}: ${status.value.battery}%." else "O outro aparelho não informa a bateria."
-            VoiceAction.UNKNOWN -> return "Não entendi. Tente de outro jeito."
+            VoiceAction.BATTERY -> return if (status.value.battery >= 0) "${status.value.peerName}: ${status.value.battery}%." else tr(R.string.o_outro_aparelho_nao_informa_a)
+            VoiceAction.UNKNOWN -> return tr(R.string.nao_entendi_tente_de_outro_jeito)
         }
         return done
     }

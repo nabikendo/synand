@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.statusMessage
+import io.github.nabikendo.synand.tr
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -212,9 +213,9 @@ private fun Week(days: List<Pair<LocalDate, Long>>) {
 /** Minutos até uma hora, depois horas; com uma casa enquanto são poucas. */
 @Composable
 private fun timeNumber(ms: Long, label: String): BigNumber {
-    if (ms < HOUR_MS) return BigNumber((ms / MINUTE_MS).toString(), " min", label)
+    if (ms < HOUR_MS) return BigNumber((ms / MINUTE_MS).toString(), tr(R.string.min), label)
     val hours = NumberFormat.getInstance().apply { maximumFractionDigits = if (ms < 10 * HOUR_MS) 1 else 0 }
-    return BigNumber(hours.format(ms.toDouble() / HOUR_MS), " h", label)
+    return BigNumber(hours.format(ms.toDouble() / HOUR_MS), tr(R.string.h), label)
 }
 
 @Composable

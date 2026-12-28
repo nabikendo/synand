@@ -54,6 +54,7 @@ import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.appVersion
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.ControlService
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.ContentCard
 import io.github.nabikendo.synand.ui.GroupItem
 import kotlinx.coroutines.Dispatchers
@@ -72,15 +73,15 @@ private enum class HubPage { MENU, DIAGNOSTICS, GROUPS, AUTOMATION, DRAWER, BATT
 
 /** Manda o pedido e conta o que voltou; nada é dado como feito sem resposta. */
 private suspend fun Graph.request(peer: Peer?, feature: Message.Feature): String = when {
-    peer == null -> "Nenhum aparelho pareado ainda."
-    !peer.has(Caps.NEXT) -> "${peer.displayName} está numa versão antiga. Atualize o Synand lá."
+    peer == null -> tr(R.string.nenhum_aparelho_pareado_ainda)
+    !peer.has(Caps.NEXT) -> tr(R.string.esta_numa_versao_antiga_atualize_o, peer.displayName)
     else -> {
         val answer = askFor(peer, feature)
         when {
-            answer == null -> "${peer.displayName} não respondeu. Veja se está ligado e na mesma rede."
+            answer == null -> tr(R.string.nao_respondeu_veja_se_esta_ligado, peer.displayName)
             answer.text.isNotBlank() -> answer.text
-            answer.b == 0L -> "${peer.displayName} não conseguiu fazer isso."
-            else -> "Feito em ${peer.displayName}."
+            answer.b == 0L -> tr(R.string.nao_conseguiu_fazer_isso, peer.displayName)
+            else -> tr(R.string.feito_em, peer.displayName)
         }
     }
 }
@@ -160,7 +161,7 @@ fun NextHubScreen(onBack: () -> Unit) {
             var rules by remember { mutableStateOf(loadRules(context)) }
             var tasks by remember { mutableStateOf(loadTasks(context)) }
             val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                say(if (granted) "Pronto: a regra já vale." else "Sem a localização, o Android não diz o nome da rede, e a regra de Wi-Fi não dispara.")
+                say(if (granted) tr(R.string.pronto_a_regra_ja_vale) else tr(R.string.sem_a_localizacao_o_android_nao))
             }
             fun update(new: List<NextAutomationRule>) {
                 rules = new
@@ -212,11 +213,11 @@ fun NextHubScreen(onBack: () -> Unit) {
             SpeedTestScreen(
                 peer?.displayName.orEmpty(), job != null, history.firstOrNull(), history.drop(1),
                 onStart = {
-                    if (peer?.has(Caps.NEXT) != true) say(if (peer == null) "Nenhum aparelho pareado ainda." else "${peer.displayName} está numa versão antiga. Atualize o Synand lá.")
+                    if (peer?.has(Caps.NEXT) != true) say(if (peer == null) tr(R.string.nenhum_aparelho_pareado_ainda) else tr(R.string.esta_numa_versao_antiga_atualize_o, peer.displayName))
                     else job = scope.launch {
                         try {
                             val result = graph.measureSpeed(peer)
-                            if (result == null) say("${peer.displayName} não respondeu. Veja se está ligado e na mesma rede.")
+                            if (result == null) say(tr(R.string.nao_respondeu_veja_se_esta_ligado, peer.displayName))
                             else history = listOf(NextSpeedResult(result.roundTripMbps, result.latencyMs.toInt(), System.currentTimeMillis(), peer.displayName)) + history
                         } finally {
                             job = null
@@ -239,11 +240,11 @@ fun NextHubScreen(onBack: () -> Unit) {
             LatencyScreen(
                 sessions + measured, measured.lastOrNull()?.pingMs, measuring,
                 onMeasure = {
-                    if (peer?.has(Caps.NEXT) != true) say(if (peer == null) "Nenhum aparelho pareado ainda." else "${peer.displayName} está numa versão antiga. Atualize o Synand lá.")
+                    if (peer?.has(Caps.NEXT) != true) say(if (peer == null) tr(R.string.nenhum_aparelho_pareado_ainda) else tr(R.string.esta_numa_versao_antiga_atualize_o, peer.displayName))
                     else scope.launch {
                         measuring = true
                         val pings = graph.measureSpeed(peer, rounds = 0)?.pings
-                        if (pings == null) say("${peer.displayName} não respondeu. Veja se está ligado e na mesma rede.")
+                        if (pings == null) say(tr(R.string.nao_respondeu_veja_se_esta_ligado, peer.displayName))
                         else measured = measured + pings.map { NextLatencySample(System.currentTimeMillis(), it.toInt()) }
                         measuring = false
                     }
@@ -258,7 +259,7 @@ fun NextHubScreen(onBack: () -> Unit) {
                 apps = null
                 val answer = peer?.takeIf { it.has(Caps.NEXT) }?.let { graph.askFor(it, Message.Feature("app-list")) }
                 apps = answer?.text?.lines().orEmpty().filter { '|' in it }.map { NextKioskApp(it.substringBefore('|'), it.substringAfter('|')) }
-                if (answer == null) say("Não consegui a lista de apps. Os dois aparelhos precisam da mesma versão do Synand.")
+                if (answer == null) say(tr(R.string.nao_consegui_a_lista_de_apps))
             }
             KioskScreen(
                 peer?.displayName.orEmpty(), apps, active,
@@ -282,18 +283,18 @@ fun NextHubScreen(onBack: () -> Unit) {
         }
         HubPage.VOICE -> VoicePage(peer, menu)
         HubPage.MENU -> NextPage(stringResource(R.string.next_title), stringResource(R.string.next_subtitle), onBack) {
-            if (peers.size > 1) NextDropdown("Aparelho", peer?.displayName.orEmpty(), peers.map { it.displayName }, { name -> chosen = peers.first { it.displayName == name }.fingerprint })
+            if (peers.size > 1) NextDropdown(tr(R.string.aparelho_2), peer?.displayName.orEmpty(), peers.map { it.displayName }, { name -> chosen = peers.first { it.displayName == name }.fingerprint })
             val rows = listOf(
-                HubEntry(HubPage.DIAGNOSTICS, R.drawable.ic_check, "Diagnóstico", "O que pode derrubar a conexão, com o ajuste certo de cada um"),
-                HubEntry(HubPage.GROUPS, R.drawable.ic_home, "Grupos e perfis", "Como a sessão abre em cada lugar"),
-                HubEntry(HubPage.AUTOMATION, R.drawable.ic_clock, "Automação e tarefas", "Por Wi-Fi, horário, bateria ou carregador"),
-                HubEntry(HubPage.DRAWER, R.drawable.ic_file, "Gaveta da casa", "Arquivos à mão e backup de fotos"),
-                HubEntry(HubPage.VOICE, R.drawable.ic_volume, "Comandos de voz", "Fale aqui e acontece lá"),
-                HubEntry(HubPage.READING, R.drawable.ic_zoom, "Modo leitura", "Letra, espaço e cores do texto"),
-                HubEntry(HubPage.BATTERIES, R.drawable.ic_battery, "Baterias", "Todos os aparelhos lado a lado"),
-                HubEntry(HubPage.SPEED, R.drawable.ic_swap, "Velocidade da rede", "Quanto passa entre os aparelhos"),
-                HubEntry(HubPage.LATENCY, R.drawable.ic_chart, "Atraso da conexão", "Nas sessões e agora"),
-                HubEntry(HubPage.KIOSK, R.drawable.ic_lock, "Prender em um app", "Para emprestar o aparelho"),
+                HubEntry(HubPage.DIAGNOSTICS, R.drawable.ic_check, tr(R.string.diagnostico), tr(R.string.o_que_pode_derrubar_a_conexao)),
+                HubEntry(HubPage.GROUPS, R.drawable.ic_home, tr(R.string.grupos_e_perfis), tr(R.string.como_a_sessao_abre_em_cada)),
+                HubEntry(HubPage.AUTOMATION, R.drawable.ic_clock, tr(R.string.automacao_e_tarefas), tr(R.string.por_wi_fi_horario_bateria_ou)),
+                HubEntry(HubPage.DRAWER, R.drawable.ic_file, tr(R.string.gaveta_da_casa), tr(R.string.arquivos_a_mao_e_backup_de)),
+                HubEntry(HubPage.VOICE, R.drawable.ic_volume, tr(R.string.comandos_de_voz), tr(R.string.fale_aqui_e_acontece_la)),
+                HubEntry(HubPage.READING, R.drawable.ic_zoom, tr(R.string.next_reading), tr(R.string.letra_espaco_e_cores_do_texto)),
+                HubEntry(HubPage.BATTERIES, R.drawable.ic_battery, tr(R.string.baterias), tr(R.string.todos_os_aparelhos_lado_a_lado)),
+                HubEntry(HubPage.SPEED, R.drawable.ic_swap, tr(R.string.velocidade_da_rede), tr(R.string.quanto_passa_entre_os_aparelhos)),
+                HubEntry(HubPage.LATENCY, R.drawable.ic_chart, tr(R.string.atraso_da_conexao), tr(R.string.nas_sessoes_e_agora)),
+                HubEntry(HubPage.KIOSK, R.drawable.ic_lock, tr(R.string.prender_em_um_app), tr(R.string.para_emprestar_o_aparelho)),
             )
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 rows.forEachIndexed { index, row ->
@@ -341,7 +342,7 @@ private fun DrawerPage(peers: List<Peer>, say: (String) -> Unit, onBack: () -> U
                 .map { NextDrawerFile(it.id.toString(), it.name, it.size, it.modifiedMs, graph.deviceName(), fileKind(it.mime)) }
         } else {
             val answer = graph.askFor(remote, Message.Feature("drawer-list"))
-            if (answer == null) say("${remote.displayName} não respondeu. Veja se está ligado e na mesma rede.")
+            if (answer == null) say(tr(R.string.nao_respondeu_veja_se_esta_ligado, remote.displayName))
             answer?.text?.lines().orEmpty().mapNotNull { line ->
                 // O nome pode ter "|": id na frente, tamanho e tipo no fim.
                 val parts = line.split('|')
@@ -363,17 +364,17 @@ private fun DrawerPage(peers: List<Peer>, say: (String) -> Unit, onBack: () -> U
         backUp()
     }
     val askPhotos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) enable() else say("O backup precisa ver suas fotos. Sem a permissão, ele fica desligado.")
+        if (granted) enable() else say(tr(R.string.o_backup_precisa_ver_suas_fotos))
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             val saved = withContext(Dispatchers.IO) { graph.nextNet.drawer.add(uri) }
-            say(if (saved != null) "Guardado na gaveta." else "Não deu para guardar. Veja se a gaveta está cheia.")
+            say(if (saved != null) tr(R.string.guardado_na_gaveta) else tr(R.string.nao_deu_para_guardar_veja_se))
             refresh++
         }
     }
     HomeDrawerScreen(
-        owners = listOf("Este aparelho") + others.map { it.displayName }, owner = owner, onOwner = { owner = it },
+        owners = listOf(tr(R.string.este_aparelho)) + others.map { it.displayName }, owner = owner, onOwner = { owner = it },
         files = files, quotaBytes = HomeDrawer.MAX_DRAWER_BYTES,
         backupOn = backupOn, backupDevices = others.map { it.displayName }, backupDevice = target?.displayName, backupRunning = backingUp,
         onBackup = { on ->
@@ -393,15 +394,15 @@ private fun DrawerPage(peers: List<Peer>, say: (String) -> Unit, onBack: () -> U
         onUpload = { pick.launch("*/*") },
         onDownload = { file ->
             if (remote != null) scope.launch {
-                say("Baixando ${file.name}…")
-                say(if (download(graph, remote, file)) "${file.name} está na gaveta deste aparelho, em Downloads." else "Não deu para baixar ${file.name}.")
+                say(tr(R.string.baixando, file.name))
+                say(if (download(graph, remote, file)) tr(R.string.esta_na_gaveta_deste_aparelho_em, file.name) else tr(R.string.nao_deu_para_baixar, file.name))
             }
         },
         onShare = { file ->
             scope.launch {
                 val item = withContext(Dispatchers.IO) { graph.nextNet.drawer.list() }.firstOrNull { it.id.toString() == file.id } ?: return@launch
                 val share = Intent(Intent.ACTION_SEND).setType(item.mime).putExtra(Intent.EXTRA_STREAM, item.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity(Intent.createChooser(share, "Compartilhar"))
+                context.startActivity(Intent.createChooser(share, tr(R.string.compartilhar)))
             }
         },
         onDelete = { file ->
@@ -484,32 +485,32 @@ private suspend fun remoteVoice(context: Context, peer: Peer?, command: VoiceCom
     val graph = context.graph
     fun task(id: Long, value: Long = 0, text: String = "") = Message.Feature("task", id, value, text)
     val feature = when (command.action) {
-        VoiceAction.UNKNOWN -> return "Não entendi. Tente de outro jeito."
+        VoiceAction.UNKNOWN -> return tr(R.string.nao_entendi_tente_de_outro_jeito)
         VoiceAction.BACKUP -> return NextBackup.run(context)
         VoiceAction.CONNECT -> {
-            if (peer == null) return "Nenhum aparelho pareado ainda."
+            if (peer == null) return tr(R.string.nenhum_aparelho_pareado_ainda)
             NextScheduler.runAction(context, NextAction.CONNECT, peer.displayName, peer.displayName)
-            return "Conectando em ${peer.displayName}."
+            return tr(R.string.conectando_em, peer.displayName)
         }
         VoiceAction.BATTERY -> {
-            if (peer == null || !graph.probe(peer)) return "Não consegui falar com o outro aparelho."
+            if (peer == null || !graph.probe(peer)) return tr(R.string.nao_consegui_falar_com_o_outro)
             val level = graph.peers.health.value[peer.fingerprint]?.battery ?: peer.battery
-            return if (level >= 0) "${peer.displayName}: $level%." else "O outro aparelho não informa a bateria."
+            return if (level >= 0) "${peer.displayName}: $level%." else tr(R.string.o_outro_aparelho_nao_informa_a)
         }
         VoiceAction.HELP -> Message.Feature("help", 1, 60, graph.deviceName())
-        VoiceAction.ALARM -> Message.Feature("alarm", 1, System.currentTimeMillis() + 5_000, "Alarme do Synand")
+        VoiceAction.ALARM -> Message.Feature("alarm", 1, System.currentTimeMillis() + 5_000, tr(R.string.alarme_do_synand))
         VoiceAction.LOCK -> NextScheduler.featureFor(NextAction.LOCK, "")
         VoiceAction.MUTE -> NextScheduler.featureFor(NextAction.MUTE, "")
         VoiceAction.UNMUTE -> NextScheduler.featureFor(NextAction.UNMUTE, "")
         VoiceAction.VIBRATE -> NextScheduler.featureFor(NextAction.WAKE, "")
         VoiceAction.END_SESSION -> NextScheduler.featureFor(NextAction.DISCONNECT, "")
-        VoiceAction.OPEN_APP -> if (command.argument.isBlank()) return "Diga também o nome do app." else task(NextHost.TASK_OPEN_APP, 0, command.argument)
+        VoiceAction.OPEN_APP -> if (command.argument.isBlank()) return tr(R.string.diga_tambem_o_nome_do_app) else task(NextHost.TASK_OPEN_APP, 0, command.argument)
         VoiceAction.TORCH_ON -> task(NextHost.TASK_TORCH, 1)
         VoiceAction.TORCH_OFF -> task(NextHost.TASK_TORCH, 0)
         VoiceAction.VOLUME_UP -> task(NextHost.TASK_VOLUME_UP)
         VoiceAction.VOLUME_DOWN -> task(NextHost.TASK_VOLUME_DOWN)
-        else -> return "Este comando só vale com a sessão aberta."
-    } ?: return "Este comando só vale com a sessão aberta."
+        else -> return tr(R.string.este_comando_so_vale_com_a)
+    } ?: return tr(R.string.este_comando_so_vale_com_a)
     return graph.request(peer, feature)
 }
 
@@ -522,26 +523,26 @@ private fun QuickActions(peer: Peer, peers: List<Peer>, say: (String) -> Unit, s
     val pickCode = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             val value = withContext(Dispatchers.IO) { decodeBarcode(context, uri) }
-            if (value == null) say("Nenhum código legível nessa foto.") else send(Message.Feature("barcode", 0, 0, value))
+            if (value == null) say(tr(R.string.nenhum_codigo_legivel_nessa_foto)) else send(Message.Feature("barcode", 0, 0, value))
         }
     }
     ContentCard {
         Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-            Text("Pedir a ${peer.displayName}", style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.pedir_a, peer.displayName), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 @Composable
                 fun ask(label: String, onClick: () -> Unit) = FilledTonalButton(onClick) { Text(label) }
-                ask("Pedir ajuda") { send(Message.Feature("help", 1, 60, graph.deviceName())) }
-                ask("Onde está?") { send(Message.Feature("location-report")) }
-                ask("QR do Wi-Fi") { wifi = true }
-                ask("Mandar código de barras") { pickCode.launch("image/*") }
-                ask("Aparelhos da rede de lá") { send(Message.Feature("smart-home")) }
-                ask("Acesso fora de casa") { send(Message.Feature("vpn-info")) }
-                ask("Abrir economia de bateria") { send(Message.Feature("battery-saver-sync", 1)) }
-                ask("Ligar a TV por infravermelho") { send(Message.Feature("ir", 0, 0, "samsung-tv:power")) }
-                ask("Mostrar no monitor ligado lá") { send(Message.Feature("second-screen", 1, 0, "Synand")) }
-                ask("Procurar versão nova às 3 h") { send(Message.Feature("update-check", 2)) }
-                if (peers.size > 1) ask("Procurar versão nova em todos") {
+                ask(tr(R.string.next_help_button)) { send(Message.Feature("help", 1, 60, graph.deviceName())) }
+                ask(tr(R.string.onde_esta)) { send(Message.Feature("location-report")) }
+                ask(tr(R.string.qr_do_wi_fi)) { wifi = true }
+                ask(tr(R.string.mandar_codigo_de_barras)) { pickCode.launch("image/*") }
+                ask(tr(R.string.aparelhos_da_rede_de_la)) { send(Message.Feature("smart-home")) }
+                ask(tr(R.string.acesso_fora_de_casa)) { send(Message.Feature("vpn-info")) }
+                ask(tr(R.string.abrir_economia_de_bateria)) { send(Message.Feature("battery-saver-sync", 1)) }
+                ask(tr(R.string.ligar_a_tv_por_infravermelho)) { send(Message.Feature("ir", 0, 0, "samsung-tv:power")) }
+                ask(tr(R.string.mostrar_no_monitor_ligado_la)) { send(Message.Feature("second-screen", 1, 0, "Synand")) }
+                ask(tr(R.string.procurar_versao_nova_as_3_h)) { send(Message.Feature("update-check", 2)) }
+                if (peers.size > 1) ask(tr(R.string.procurar_versao_nova_em_todos)) {
                     scope.launch { peers.filter { it.has(Caps.NEXT) }.forEach { say("${it.displayName}: ${graph.request(it, Message.Feature("update-check", 1))}") } }
                 }
             }
@@ -558,14 +559,14 @@ private fun WifiDialog(onClose: () -> Unit, onSend: (String, String) -> Unit) {
     var password by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("QR do Wi-Fi") },
+        title = { Text(tr(R.string.qr_do_wi_fi)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("O código aparece na tela do outro aparelho, para uma visita apontar a câmera. O Android não conta a senha da rede, então escreva-a aqui.")
-                OutlinedTextField(ssid, { ssid = it.take(32) }, label = { Text("Nome da rede") }, singleLine = true)
+                Text(tr(R.string.o_codigo_aparece_na_tela_do))
+                OutlinedTextField(ssid, { ssid = it.take(32) }, label = { Text(tr(R.string.nome_da_rede)) }, singleLine = true)
                 OutlinedTextField(
-                    password, { password = it.take(63) }, label = { Text("Senha") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), supportingText = { Text("Deixe vazia só se a rede for aberta.") },
+                    password, { password = it.take(63) }, label = { Text(tr(R.string.senha)) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), supportingText = { Text(tr(R.string.deixe_vazia_so_se_a_rede)) },
                 )
             }
         },
@@ -573,9 +574,9 @@ private fun WifiDialog(onClose: () -> Unit, onSend: (String, String) -> Unit) {
             TextButton({
                 onSend(ssid.trim(), password)
                 onClose()
-            }, enabled = ssid.isNotBlank() && (password.isEmpty() || password.length >= 8)) { Text("Mostrar lá") }
+            }, enabled = ssid.isNotBlank() && (password.isEmpty() || password.length >= 8)) { Text(tr(R.string.mostrar_la)) }
         },
-        dismissButton = { TextButton(onClose) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClose) { Text(tr(R.string.cancelar)) } },
     )
 }
 
@@ -587,14 +588,14 @@ fun WifiQrOverlay() {
     val picture: Bitmap = payload?.let { remember(it) { NextHost.qrBitmap(it) } } ?: return
     AlertDialog(
         onDismissRequest = { shown.value = null },
-        title = { Text("Entrar no Wi-Fi") },
+        title = { Text(tr(R.string.entrar_no_wi_fi)) },
         text = {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                Image(picture.asImageBitmap(), "QR Code do Wi-Fi", Modifier.size(260.dp))
-                Text("Aponte a câmera do celular que vai entrar na rede.")
+                Image(picture.asImageBitmap(), tr(R.string.qr_code_do_wi_fi), Modifier.size(260.dp))
+                Text(tr(R.string.aponte_a_camera_do_celular_que))
             }
         },
-        confirmButton = { TextButton({ shown.value = null }) { Text("Fechar") } },
+        confirmButton = { TextButton({ shown.value = null }) { Text(tr(R.string.fechar)) } },
     )
 }
 
@@ -614,28 +615,28 @@ private fun HubSwitches(peer: Peer?, send: (Message.Feature) -> Unit) {
         }
         val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             set(granted)
-            if (!granted) graph.inbox.events.tryEmit("Sem a permissão, isto fica desligado.")
+            if (!granted) graph.inbox.events.tryEmit(tr(R.string.sem_a_permissao_isto_fica_desligado))
         }
         NextToggleRow(title, help, on, { if (it && permission != null && !hasPermission(context, permission)) ask.launch(permission) else set(it) })
     }
     ContentCard {
         Column(Modifier.padding(vertical = 8.dp)) {
-            Text("Neste aparelho", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.neste_aparelho), Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
             var clipboard by remember { mutableStateOf(graph.nextNet.clipboard.enabled) }
-            NextToggleRow("Copiar aqui, colar lá", "Com o Synand na tela, o texto copiado vai para os seus aparelhos que também ligaram isto. Senhas e códigos ficam de fora.", clipboard, {
+            NextToggleRow(tr(R.string.copiar_aqui_colar_la), tr(R.string.com_o_synand_na_tela_o), clipboard, {
                 clipboard = it
                 graph.nextNet.clipboard.setEnabled(it)
             })
-            Switch("low_latency", "Resposta antes da nitidez", "Sessões com imagem menor e mais leve. Um perfil de grupo tem preferência.")
-            Switch("voice_listen_opt_in", "Permitir legendas e voz", "Outro aparelho seu pode ouvir o que se fala perto deste, para escrever legendas, e mandar comandos de voz.", Manifest.permission.RECORD_AUDIO)
-            Switch("intercom_opt_in", "Permitir interfone", "Outro aparelho seu pode falar pelo alto-falante deste.")
-            Switch("a11y_cam_opt_in", "Permitir gestos do rosto", "Outro aparelho seu pode ligar os gestos pela câmera frontal deste, com o Synand na tela.", Manifest.permission.CAMERA)
-            Switch("location_opt_in", "Permitir “Onde está?”", "Outro aparelho seu pode pedir o lugar deste. Usa a localização só na hora do pedido.", Manifest.permission.ACCESS_FINE_LOCATION)
-            Switch("home_discovery_opt_in", "Mostrar a rede daqui", "Outro aparelho seu pode ver as TVs e impressoras desta rede.")
+            Switch("low_latency", tr(R.string.resposta_antes_da_nitidez), tr(R.string.sessoes_com_imagem_menor_e_mais))
+            Switch("voice_listen_opt_in", tr(R.string.permitir_legendas_e_voz), tr(R.string.outro_aparelho_seu_pode_ouvir_o), Manifest.permission.RECORD_AUDIO)
+            Switch("intercom_opt_in", tr(R.string.permitir_interfone), tr(R.string.outro_aparelho_seu_pode_falar_pelo))
+            Switch("a11y_cam_opt_in", tr(R.string.permitir_gestos_do_rosto), tr(R.string.outro_aparelho_seu_pode_ligar_os), Manifest.permission.CAMERA)
+            Switch("location_opt_in", tr(R.string.permitir_onde_esta), tr(R.string.outro_aparelho_seu_pode_pedir_o), Manifest.permission.ACCESS_FINE_LOCATION)
+            Switch("home_discovery_opt_in", tr(R.string.mostrar_a_rede_daqui), tr(R.string.outro_aparelho_seu_pode_ver_as))
             if (peer != null) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ send(Message.Feature("brightness-ambient", 1)) }) { Text("Brilho pela luz em ${peer.displayName}") }
-                    TextButton({ send(Message.Feature("brightness-ambient", 0)) }) { Text("Parar") }
+                    TextButton({ send(Message.Feature("brightness-ambient", 1)) }) { Text(tr(R.string.brilho_pela_luz_em, peer.displayName)) }
+                    TextButton({ send(Message.Feature("brightness-ambient", 0)) }) { Text(tr(R.string.parar)) }
                 }
             }
         }
@@ -647,7 +648,7 @@ private fun CompatibilityCard(peers: List<Peer>) {
     val context = LocalContext.current
     ContentCard {
         Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-            Text("Compatibilidade", style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.compatibilidade), style = MaterialTheme.typography.titleMedium)
             peers.forEach { peer ->
                 val report = compatibility(appVersion(context), Caps.ALL, DeviceInfo(peer.name, peer.isTablet, peer.kind, peer.appVersion, peer.capabilities))
                 val missing = report.missing.mapNotNull(::capName)
@@ -655,12 +656,12 @@ private fun CompatibilityCard(peers: List<Peer>) {
                     Text("${peer.displayName} ${peer.appVersion}", style = MaterialTheme.typography.titleSmall)
                     Text(
                         when (report.level) {
-                            CompatLevel.FULL -> "Tudo funciona."
-                            CompatLevel.BASIC -> "Versão antiga: só espelhar e controlar."
+                            CompatLevel.FULL -> tr(R.string.tudo_funciona)
+                            CompatLevel.BASIC -> tr(R.string.versao_antiga_so_espelhar_e_controlar)
                             CompatLevel.PARTIAL -> when {
-                                missing.isNotEmpty() -> "Falta lá: ${missing.joinToString(", ")}."
-                                report.newerHere == true -> "Funciona, mas lá está uma versão mais antiga. Atualize para ter tudo."
-                                else -> "Funciona, mas a versão mais nova está lá. Atualize este aparelho."
+                                missing.isNotEmpty() -> tr(R.string.falta_la, missing.joinToString(", "))
+                                report.newerHere == true -> tr(R.string.funciona_mas_la_esta_uma_versao)
+                                else -> tr(R.string.funciona_mas_a_versao_mais_nova)
                             }
                         },
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -672,38 +673,38 @@ private fun CompatibilityCard(peers: List<Peer>) {
 }
 
 private fun capName(cap: Int): String? = when (cap) {
-    Caps.STATUS -> "estado do aparelho"
-    Caps.AUDIO -> "som"
-    Caps.FILES -> "arquivos"
-    Caps.CLIPBOARD -> "copiar e colar"
-    Caps.KEYBOARD -> "teclado"
-    Caps.POINTER -> "apontador"
-    Caps.GUEST -> "convidados"
-    Caps.TV_REMOTE -> "controle de TV"
-    Caps.INVERT -> "inverter papéis"
-    Caps.QUICK -> "ações rápidas"
-    Caps.MEDIA -> "mídia"
-    Caps.NOTIFICATIONS -> "notificações"
-    Caps.CURSOR -> "cursor"
-    Caps.HELP -> "ajuda guiada"
-    Caps.SPEAKER -> "caixa de som"
-    Caps.INVITE -> "convites"
-    Caps.HANDOVER -> "passar a sessão"
-    Caps.SINGLE_APP -> "um app só"
-    Caps.CAMERA -> "câmera"
-    Caps.REMOTE_ONLY -> "só comandos"
-    Caps.PRINT -> "impressão"
-    Caps.SCAN -> "escanear"
-    Caps.FOCUS -> "Não Perturbe"
-    Caps.LOOK -> "papel de parede"
-    Caps.NEXT -> "casa e continuidade"
+    Caps.STATUS -> tr(R.string.estado_do_aparelho)
+    Caps.AUDIO -> tr(R.string.som)
+    Caps.FILES -> tr(R.string.arquivos)
+    Caps.CLIPBOARD -> tr(R.string.copiar_e_colar)
+    Caps.KEYBOARD -> tr(R.string.teclado)
+    Caps.POINTER -> tr(R.string.apontador)
+    Caps.GUEST -> tr(R.string.convidados)
+    Caps.TV_REMOTE -> tr(R.string.controle_de_tv)
+    Caps.INVERT -> tr(R.string.inverter_papeis)
+    Caps.QUICK -> tr(R.string.acoes_rapidas)
+    Caps.MEDIA -> tr(R.string.midia)
+    Caps.NOTIFICATIONS -> tr(R.string.notificacoes)
+    Caps.CURSOR -> tr(R.string.cursor)
+    Caps.HELP -> tr(R.string.ajuda_guiada)
+    Caps.SPEAKER -> tr(R.string.caixa_de_som)
+    Caps.INVITE -> tr(R.string.convites)
+    Caps.HANDOVER -> tr(R.string.passar_a_sessao)
+    Caps.SINGLE_APP -> tr(R.string.um_app_so)
+    Caps.CAMERA -> tr(R.string.camera)
+    Caps.REMOTE_ONLY -> tr(R.string.so_comandos)
+    Caps.PRINT -> tr(R.string.impressao)
+    Caps.SCAN -> tr(R.string.escanear)
+    Caps.FOCUS -> tr(R.string.nao_perturbe)
+    Caps.LOOK -> tr(R.string.papel_de_parede)
+    Caps.NEXT -> tr(R.string.casa_e_continuidade)
     else -> null
 }
 
 private fun kindName(peer: Peer) = when (peer.kind) {
     synand.core.DeviceKind.TV -> "TV"
-    synand.core.DeviceKind.TABLET -> "Tablet"
-    else -> "Celular"
+    synand.core.DeviceKind.TABLET -> tr(R.string.tablet)
+    else -> tr(R.string.celular)
 }
 
 private fun diagnosticChecks(context: Context, peers: List<Peer>, latency: Map<String, Long>): List<NextDiagnosticCheck> {
@@ -712,17 +713,17 @@ private fun diagnosticChecks(context: Context, peers: List<Peer>, latency: Map<S
     val unrestricted = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
     val network = context.graph.nextNet.let { NextScheduler.onWifi(context) }
     return buildList {
-        add(check("acessibilidade", "Toques à distância", ControlService.current.value != null, "Ligados.", "Desligados: ninguém controla este aparelho.", "Abrir acessibilidade", NextCheckStatus.PROBLEM))
-        add(check("notificacoes", "Notificações", hasPermission(context, Manifest.permission.POST_NOTIFICATIONS), "Permitidas.", "Bloqueadas: um pedido de conexão pode passar despercebido.", "Permitir"))
-        add(check("rede", "Wi-Fi", network, "Conectado.", "Fora do Wi-Fi, os aparelhos só se acham pelo cabo ou pela conexão direta.", "Abrir o Wi-Fi"))
-        add(check("bateria", "Economia de bateria", unrestricted, "O Android deixa o Synand rodar.", "O Android pode suspender o Synand e derrubar a sessão. " + makerHint(), "Abrir ajuste"))
-        add(check("pareados", "Aparelhos pareados", peers.isNotEmpty(), peers.joinToString(", ") { it.displayName } + ".", "Nenhum ainda. Pareie pela tela inicial.", null).let { if (peers.isEmpty()) it.copy(status = NextCheckStatus.UNKNOWN) else it })
+        add(check("acessibilidade", tr(R.string.toques_a_distancia), ControlService.current.value != null, tr(R.string.ligados), tr(R.string.desligados_ninguem_controla_este_aparelho), tr(R.string.abrir_acessibilidade), NextCheckStatus.PROBLEM))
+        add(check("notificacoes", tr(R.string.notificacoes_2), hasPermission(context, Manifest.permission.POST_NOTIFICATIONS), tr(R.string.permitidas), tr(R.string.bloqueadas_um_pedido_de_conexao_pode), tr(R.string.permitir)))
+        add(check("rede", tr(R.string.wi_fi_2), network, tr(R.string.conectado), tr(R.string.fora_do_wi_fi_os_aparelhos), tr(R.string.abrir_o_wi_fi)))
+        add(check("bateria", tr(R.string.economia_de_bateria), unrestricted, tr(R.string.o_android_deixa_o_synand_rodar), tr(R.string.o_android_pode_suspender_o_synand) + makerHint(), tr(R.string.abrir_ajuste)))
+        add(check("pareados", tr(R.string.aparelhos_pareados), peers.isNotEmpty(), peers.joinToString(", ") { it.displayName } + ".", tr(R.string.nenhum_ainda_pareie_pela_tela_inicial), null).let { if (peers.isEmpty()) it.copy(status = NextCheckStatus.UNKNOWN) else it })
         peers.forEach { peer ->
             val ms = latency[peer.fingerprint]
             add(
                 NextDiagnosticCheck(
                     "latencia-${peer.fingerprint}", peer.displayName,
-                    if (ms == null) "Não respondeu. Veja se está ligado, na mesma rede e com o Synand aberto uma vez depois de reiniciar." else "Respondeu em $ms ms.",
+                    if (ms == null) tr(R.string.nao_respondeu_veja_se_esta_ligado_2) else tr(R.string.respondeu_em_ms, ms),
                     when {
                         ms == null -> NextCheckStatus.UNKNOWN
                         ms <= 400 -> NextCheckStatus.OK
@@ -736,12 +737,12 @@ private fun diagnosticChecks(context: Context, peers: List<Peer>, latency: Map<S
 
 /** Cada fabricante esconde esse ajuste num lugar. */
 private fun makerHint(): String = when (Build.MANUFACTURER.lowercase()) {
-    "samsung" -> "No Samsung: Bateria > Limites de uso em segundo plano > Apps que nunca são suspensos."
-    "xiaomi", "redmi", "poco" -> "No Xiaomi: Informações do app > Economia de bateria > Sem restrições, e ligue o Início automático."
-    "motorola" -> "No Motorola: Informações do app > Bateria > Sem restrições."
-    "huawei", "honor" -> "No Huawei: Bateria > Inicialização de apps > gerencie o Synand manualmente."
-    "oppo", "realme", "oneplus" -> "Neste aparelho: Informações do app > Uso da bateria > permitir atividade em segundo plano."
-    "vivo" -> "No vivo: Bateria > Consumo em segundo plano > permitir o Synand."
+    "samsung" -> tr(R.string.no_samsung_bateria_limites_de_uso)
+    "xiaomi", "redmi", "poco" -> tr(R.string.no_xiaomi_informacoes_do_app_economia)
+    "motorola" -> tr(R.string.no_motorola_informacoes_do_app_bateria)
+    "huawei", "honor" -> tr(R.string.no_huawei_bateria_inicializacao_de_apps)
+    "oppo", "realme", "oneplus" -> tr(R.string.neste_aparelho_informacoes_do_app_uso)
+    "vivo" -> tr(R.string.no_vivo_bateria_consumo_em_segundo)
     else -> ""
 }
 

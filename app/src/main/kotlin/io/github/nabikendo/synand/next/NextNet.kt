@@ -1,14 +1,11 @@
 package io.github.nabikendo.synand.next
 
-import android.app.Activity
-import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -21,12 +18,6 @@ import android.graphics.pdf.PdfDocument
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
-import android.nfc.NdefMessage
-import android.nfc.NdefRecord
-import android.nfc.NfcAdapter
-import android.nfc.Tag
-import android.nfc.tech.Ndef
-import android.nfc.tech.NdefFormatable
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -37,13 +28,13 @@ import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.host.launchIntent
+import io.github.nabikendo.synand.tr
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -51,7 +42,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import synand.core.ClipboardDecision
 import synand.core.Endpoint
 import synand.core.Message
-import synand.core.PairingCode
 import synand.core.clipboardDecision
 import synand.core.clipboardHash
 import synand.core.safeFileName
@@ -66,7 +56,7 @@ import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /**
- * Rede e troca entre aparelhos da versão nova: NFC (113), velocidade (22), VPN/Tailscale
+ * Rede e troca entre aparelhos da versão nova: velocidade (22), VPN/Tailscale
  * (8), multi-espectador (33), gaveta da casa (90), scanner em lote (82), área de
  * transferência automática (79) e copiar imagem (164).
  *
@@ -82,8 +72,6 @@ import kotlin.math.roundToInt
  * - "clip-image" data=PNG/JPEG para colar na área de transferência daqui (idem: só com
  *   o opt-in local ligado, senão o remoto sobrescreveria a área de transferência).
  *
- * Permissões novas para o coordenador declarar: NFC (113) e
- * `<uses-feature android:name="android.hardware.nfc" android:required="false"/>`.
  * O resto usa o que já existe (INTERNET, ACCESS_NETWORK_STATE, FileProvider
  * `${applicationId}.fileprovider` com cache/drag e cache/scan já no manifesto).
  */
@@ -95,7 +83,6 @@ class NextNet(
     private val context = context.applicationContext
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val nfc = NfcSession(context)
     val speed = SpeedMeter()
     val drawer = HomeDrawer(context)
     val scanner = BatchScanner(context)
@@ -112,7 +99,7 @@ class NextNet(
                 // Endereço da VPN só sai com o opt-in local de descoberta da casa.
                 if (!NextPrefs.getBoolean(context, "home_discovery_opt_in", false)) {
                     reply(Message.Feature("vpn-result", 0, 0,
-                        "Desligado aqui: ligue Descoberta da casa em Casa e continuidade neste aparelho."))
+                        tr(R.string.desligado_aqui_ligue_descoberta_da_casa)))
                 } else {
                     val info = VpnInfo.detect(context)
                     reply(Message.Feature("vpn-result", if (info.active) 1 else 0, 1, info.describe()))
@@ -132,8 +119,8 @@ class NextNet(
                 reply(
                     Message.Feature(
                         "drawer-result", if (saved != null) 1 else 0, if (saved != null) 1 else 0,
-                        saved?.let { "Guardado na gaveta: ${it.name}" }
-                            ?: "Não deu para guardar (gaveta cheia ou arquivo grande vai pelo envio de arquivos normal).",
+                        saved?.let { tr(R.string.guardado_na_gaveta_2, it.name) }
+                            ?: tr(R.string.nao_deu_para_guardar_gaveta_cheia),
                     ),
                 )
             }
@@ -142,14 +129,14 @@ class NextNet(
                 reply(
                     Message.Feature(
                         "drawer-result", feature.a, if (ok) 1 else 0,
-                        if (ok) "Guardado na gaveta." else "A gaveta daqui está cheia.",
+                        if (ok) tr(R.string.guardado_na_gaveta) else tr(R.string.a_gaveta_daqui_esta_cheia),
                     ),
                 )
             }
             "drawer-get" -> io.launch {
                 val part = drawer.read(feature.a, feature.b)
                 reply(
-                    if (part == null) Message.Feature("drawer-file-result", 0, 0, "Este arquivo não está mais na gaveta.")
+                    if (part == null) Message.Feature("drawer-file-result", 0, 0, tr(R.string.este_arquivo_nao_esta_mais_na))
                     else Message.Feature("drawer-file-result", part.second, 1, "", part.first),
                 )
             }
@@ -158,7 +145,7 @@ class NextNet(
                 reply(
                     Message.Feature(
                         "drawer-result", feature.a, if (removed) 1 else 0,
-                        if (removed) "Removido da gaveta." else "Não deu para remover (só apago o que o Synand guardou).",
+                        if (removed) tr(R.string.removido_da_gaveta) else tr(R.string.nao_deu_para_remover_so_apago),
                     ),
                 )
             }
@@ -166,7 +153,7 @@ class NextNet(
                 when (feature.a) {
                     0L -> {
                         scanner.clear()
-                        reply(Message.Feature("scan-result", 0, 1, "Páginas descartadas."))
+                        reply(Message.Feature("scan-result", 0, 1, tr(R.string.paginas_descartadas)))
                     }
                     2L -> {
                         val pdf = runCatching { scanner.toPdf(feature.text.ifBlank { "digitalizacao.pdf" }) }
@@ -175,7 +162,7 @@ class NextNet(
                                 "scan-result", scanner.pageCount.toLong(),
                                 if (pdf.isSuccess) 1 else 0,
                                 pdf.getOrNull()?.absolutePath
-                                    ?: "Não deu para fechar o PDF: ${pdf.exceptionOrNull()?.message}",
+                                    ?: tr(R.string.nao_deu_para_fechar_o_pdf, pdf.exceptionOrNull()?.message),
                             ),
                         )
                     }
@@ -184,7 +171,7 @@ class NextNet(
                         reply(
                             Message.Feature(
                                 "scan-result", scanner.pageCount.toLong(), if (ok) 1 else 0,
-                                if (ok) "Página ${scanner.pageCount} recebida." else "Página ilegível, grande demais ou lote cheio.",
+                                if (ok) tr(R.string.pagina_recebida, scanner.pageCount) else tr(R.string.pagina_ilegivel_grande_demais_ou_lote),
                             ),
                         )
                     }
@@ -197,7 +184,7 @@ class NextNet(
                     reply(
                         Message.Feature(
                             "clip-auto-result", feature.a, 0,
-                            "Não liguei: a sincronização automática só liga no interruptor deste aparelho.",
+                            tr(R.string.nao_liguei_a_sincronizacao_automatica_so),
                         ),
                     )
                 } else {
@@ -205,7 +192,7 @@ class NextNet(
                     reply(
                         Message.Feature(
                             "clip-auto-result", feature.a, 1,
-                            "Sincronização automática desligada neste aparelho.",
+                            tr(R.string.sincronizacao_automatica_desligada_neste_apa),
                         ),
                     )
                 }
@@ -215,7 +202,7 @@ class NextNet(
                 reply(
                     Message.Feature(
                         "clip-text-result", 0, if (applied) 1 else 0,
-                        if (applied) "Texto copiado aqui." else "Ignorado (desligado, vazio ou repetido).",
+                        if (applied) tr(R.string.texto_copiado_aqui) else tr(R.string.ignorado_desligado_vazio_ou_repetido),
                     ),
                 )
             }
@@ -225,7 +212,7 @@ class NextNet(
                     reply(
                         Message.Feature(
                             "clip-image-result", 0, 0,
-                            "Ignorado: ligue a sincronização automática neste aparelho para receber imagem.",
+                            tr(R.string.ignorado_ligue_a_sincronizacao_automatica_ne),
                         ),
                     )
                 } else io.launch {
@@ -233,7 +220,7 @@ class NextNet(
                     reply(
                         Message.Feature(
                             "clip-image-result", 0, if (ok) 1 else 0,
-                            if (ok) "Imagem na área de transferência." else "Imagem ilegível ou grande demais.",
+                            if (ok) tr(R.string.imagem_na_area_de_transferencia) else tr(R.string.imagem_ilegivel_ou_grande_demais),
                         ),
                     )
                 }
@@ -241,172 +228,6 @@ class NextNet(
             else -> return false
         }
         return true
-    }
-}
-
-// ---------------------------------------------------------------------- 113: NFC
-
-/**
- * Sessão por NFC: encostar os aparelhos troca o mesmo conteúdo do QR Code de pareamento
- * (nome, endereços, porta, impressão digital e senha de uso único), sem procurar na lista.
- *
- * Limites honestos: o Android Beam morreu (removido no Android 14); o caminho atual é
- * leitura em primeiro plano (reader mode / foreground dispatch) de um aparelho e, no
- * outro, uma etiqueta NDEF — que pode ser uma tag física gravada aqui ou o modo de
- * emulação de cartão (HCE), que exige um serviço declarado no manifesto e não está
- * nesta frente. Na prática: um aparelho mostra "encoste aqui" com reader mode e o
- * outro encosta com a tag gravada, ou os dois leem a mesma tag da casa. A senha de uso
- * único continua valendo: encostar não pareia sem a confirmação de sempre.
- *
- * Manifesto (coordenador): permissão NFC, uses-feature nfc required=false e, para abrir
- * o app ao encostar numa tag, um intent-filter NDEF_DISCOVERED com o MIME abaixo.
- */
-class NfcSession(private val context: Context) {
-    private val adapter: NfcAdapter? get() = NfcAdapter.getDefaultAdapter(context)
-
-    val available: Boolean get() = adapter != null
-    val enabled: Boolean get() = adapter?.isEnabled == true
-
-    /** Mensagem NDEF com o pareamento: registro MIME próprio + registro do app. */
-    fun ndefMessage(code: PairingCode): NdefMessage = NdefMessage(
-        arrayOf(
-            NdefRecord.createMime(MIME_TYPE, code.toUri().toByteArray(Charsets.UTF_8)),
-            NdefRecord.createApplicationRecord(context.packageName),
-        ),
-    )
-
-    /** Lê o pareamento de uma intent NDEF_DISCOVERED/TAG_DISCOVERED, se houver. */
-    fun parseIntent(intent: Intent): PairingCode? {
-        @Suppress("DEPRECATION")
-        val messages = intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
-            ?: return null
-        return messages.filterIsInstance<NdefMessage>().firstNotNullOfOrNull { parseMessage(it) }
-    }
-
-    fun parseMessage(message: NdefMessage): PairingCode? =
-        message.records.firstNotNullOfOrNull { record ->
-            val text = runCatching { String(record.payload, Charsets.UTF_8) }.getOrNull()
-            text?.let { PairingCode.parse(it.trim()) }
-        }
-
-    /**
-     * Liga a leitura enquanto a tela estiver na frente. A leitura da tag roda em thread
-     * de fundo; [onCode] e [onTag] chegam na thread principal (quem for gravar com
-     * [writeTag] a partir de [onTag] precisa sair da principal de novo).
-     * Chamar em onResume e [stopReading] em onPause.
-     */
-    fun startReading(
-        activity: Activity,
-        onCode: (PairingCode) -> Unit,
-        onTag: (Tag) -> Unit = {},
-    ): Boolean {
-        val nfc = adapter ?: return false
-        if (!nfc.isEnabled) return false
-        val flags = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
-            NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V or
-            NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
-        nfc.enableReaderMode(activity, { tag ->
-            // Ler a tag é I/O (connect/leitura NDEF): fora da thread principal.
-            // Só os avisos voltam para a tela.
-            thread(name = "synand-nfc", isDaemon = true) {
-                val code = readTag(tag)
-                Handler(Looper.getMainLooper()).post {
-                    onTag(tag)
-                    code?.let(onCode)
-                }
-            }
-        }, flags, null)
-        return true
-    }
-
-    fun stopReading(activity: Activity) {
-        runCatching { adapter?.disableReaderMode(activity) }
-    }
-
-    /** Alternativa clássica ao reader mode, para quem já tem a tela de pareamento. */
-    fun enableForegroundDispatch(activity: Activity): Boolean {
-        val nfc = adapter ?: return false
-        val pending = PendingIntent.getActivity(
-            activity, 0,
-            Intent(activity, activity.javaClass)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_MUTABLE,
-        )
-        val filters = arrayOf(
-            IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
-                runCatching { addDataType(MIME_TYPE) }
-            },
-            IntentFilter(NfcAdapter.ACTION_TAG_DISCOVERED),
-        )
-        runCatching { nfc.enableForegroundDispatch(activity, pending, filters, null) }
-        return true
-    }
-
-    fun disableForegroundDispatch(activity: Activity) {
-        runCatching { adapter?.disableForegroundDispatch(activity) }
-    }
-
-    /** Lê o pareamento de uma tag já encostada. Chamar fora da thread principal. */
-    fun readTag(tag: Tag): PairingCode? {
-        val ndef = Ndef.get(tag) ?: return null
-        return runCatching {
-            ndef.connect()
-            try {
-                ndef.ndefMessage?.let { parseMessage(it) }
-            } finally {
-                runCatching { ndef.close() }
-            }
-        }.getOrNull()
-    }
-
-    /**
-     * Grava o pareamento numa tag física (a "tag da casa" na geladeira, por exemplo).
-     * Devolve o erro em pt-BR, ou null se gravou. Fora da thread principal.
-     */
-    fun writeTag(tag: Tag, code: PairingCode): String? {
-        val message = ndefMessage(code)
-        val size = message.toByteArray().size
-        val ndef = Ndef.get(tag)
-        if (ndef != null) {
-            return runCatching {
-                ndef.connect()
-                try {
-                    when {
-                        !ndef.isWritable -> "Esta tag é só de leitura."
-                        ndef.maxSize < size -> "Tag pequena demais ($size bytes necessários)."
-                        else -> {
-                            ndef.writeNdefMessage(message)
-                            null
-                        }
-                    }
-                } finally {
-                    runCatching { ndef.close() }
-                }
-            }.getOrElse { "Não deu para gravar: ${it.message}" }
-        }
-        val formatable = NdefFormatable.get(tag)
-            ?: return "Esta tag não aceita NDEF."
-        return runCatching {
-            formatable.connect()
-            try {
-                formatable.format(message)
-                null
-            } finally {
-                runCatching { formatable.close() }
-            }
-        }.getOrElse { "Não deu para formatar a tag: ${it.message}" }
-    }
-
-    /** Abre os ajustes de NFC quando ele está desligado. */
-    fun openSettings(): Boolean = runCatching {
-        context.startActivity(
-            Intent("android.settings.NFC_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        true
-    }.getOrDefault(false)
-
-    companion object {
-        const val MIME_TYPE = "application/vnd.synand.pair"
     }
 }
 
@@ -429,7 +250,7 @@ class SpeedMeter {
         val pings: List<Long> = listOf(latencyMs),
     ) {
         fun describe(): String =
-            "Latência ${latencyMs} ms · vazão ida e volta ${"%.1f".format(roundTripMbps)} Mb/s"
+            tr(R.string.speed_result, latencyMs, "%.1f".format(roundTripMbps))
     }
 
     private val waiting = ConcurrentHashMap<Long, CompletableDeferred<Message.Feature>>()
@@ -454,7 +275,7 @@ class SpeedMeter {
                 reply(
                     Message.Feature(
                         "speed", PHASE_BULK_RESULT, bulkBytes,
-                        "Recebi ${bulkBytes / 1024} KiB em ${elapsedMs} ms (${"%.1f".format(mbps)} Mb/s).",
+                        tr(R.string.speed_bulk, bulkBytes / 1024, elapsedMs, "%.1f".format(mbps)),
                     ),
                 )
                 bulkBytes = 0
@@ -542,11 +363,10 @@ class VpnInfo private constructor(
     val looksLikeTailscale: Boolean get() = tailscaleAddress != null
 
     fun describe(): String = when {
-        !active -> "Nenhuma VPN ligada neste aparelho."
+        !active -> tr(R.string.nenhuma_vpn_ligada_neste_aparelho)
         looksLikeTailscale ->
-            "Tailscale ligado neste aparelho: $tailscaleAddress. " +
-                "Do outro aparelho, conecte manualmente por esse endereço."
-        else -> "VPN ligada (${interfaceName ?: "túnel"}): ${addresses.joinToString(", ")}."
+            tr(R.string.tailscale_ligado_neste_aparelho_do_outro, tailscaleAddress)
+        else -> tr(R.string.vpn_ligada, interfaceName ?: tr(R.string.tunel), addresses.joinToString(", "))
     }
 
     companion object {
@@ -609,10 +429,8 @@ class VpnInfo private constructor(
             return runCatching { context.startActivity(intent); true }.getOrDefault(false)
         }
 
-        const val GUIDANCE: String =
-            "Para usar de fora de casa: instale o Tailscale nos dois aparelhos, entre com a " +
-                "mesma conta, ligue o túnel nos dois e conecte pelo endereço 100.x que " +
-                "aparece aqui. O Synand não liga a VPN por você — o Android não permite."
+        val GUIDANCE: String get() =
+            tr(R.string.para_usar_de_fora_de_casa)
     }
 }
 
@@ -920,12 +738,12 @@ class BatchScanner(context: Context) {
     /** Fecha o lote num PDF e devolve o arquivo (em cache/scan, compartilhável). */
     fun toPdf(name: String, blackAndWhite: Boolean = false): File {
         val current = synchronized(pages) { pages.toList() }
-        require(current.isNotEmpty()) { "Nenhuma página para juntar." }
+        require(current.isNotEmpty()) { tr(R.string.nenhuma_pagina_para_juntar) }
         val scanFolder = File(context.cacheDir, "scan").apply { mkdirs() }
         val document = PdfDocument()
         try {
             current.forEachIndexed { index, file ->
-                val picture = BitmapFactory.decodeFile(file.path) ?: error("Página ilegível")
+                val picture = BitmapFactory.decodeFile(file.path) ?: error(tr(R.string.pagina_ilegivel))
                 val upright = picture.height >= picture.width
                 val width = if (upright) A4_SHORT else A4_LONG
                 val height = if (upright) A4_LONG else A4_SHORT
@@ -1120,7 +938,8 @@ class AutoClipboard(
 
     companion object {
         private const val KEY_ENABLED = "next_clip_auto"
-        const val MAX_TEXT = 100_000
+        /** O teto de texto de um pedido no protocolo; texto maior não é cortado, só não vai sozinho. */
+        const val MAX_TEXT = 8_000
     }
 }
 
@@ -1134,7 +953,7 @@ class AutoClipboard(
  */
 object ImageClipboard {
     /** Cola a imagem aqui. Devolve false se não deu para gravar/compartilhar. */
-    fun copyBitmap(context: Context, bitmap: Bitmap, label: String = "Imagem do Synand"): Boolean {
+    fun copyBitmap(context: Context, bitmap: Bitmap, label: String = tr(R.string.imagem_do_synand)): Boolean {
         val folder = File(context.cacheDir, "drag").apply { mkdirs() }
         // Mantém só as últimas imagens: a área de transferência aponta para o arquivo.
         folder.listFiles()

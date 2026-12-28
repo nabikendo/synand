@@ -17,6 +17,7 @@ import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.MainActivity
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import io.github.nabikendo.synand.viewer.ViewerMode
@@ -121,13 +122,13 @@ object NextScheduler {
         }
         val peer = peerNamed(context, deviceName)
         when {
-            peer == null -> notify(context, title, "$deviceName não está pareado. A tarefa não rodou.")
+            peer == null -> notify(context, title, tr(R.string.nao_esta_pareado_a_tarefa_nao, deviceName))
             action == NextAction.CONNECT -> connect(context, peer, title)
-            !peer.has(Caps.NEXT) -> notify(context, title, "$deviceName está numa versão antiga. A tarefa não rodou.")
+            !peer.has(Caps.NEXT) -> notify(context, title, tr(R.string.esta_numa_versao_antiga_a_tarefa, deviceName))
             else -> {
                 val answer = context.graph.askFor(peer, featureFor(action, title) ?: return)
                 if (answer == null) {
-                    notify(context, title, "Não consegui falar com $deviceName.")
+                    notify(context, title, tr(R.string.nao_consegui_falar_com, deviceName))
                 } else if (answer.b == 0L) {
                     notify(context, title, answer.text)
                 }
@@ -142,20 +143,20 @@ object NextScheduler {
         if (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
             context.startActivity(intent)
         } else {
-            notify(context, title, "Toque para conectar em ${peer.displayName}.", intent)
+            notify(context, title, tr(R.string.toque_para_conectar_em, peer.displayName), intent)
         }
     }
 
     private fun notify(context: Context, title: String, text: String, open: Intent = Intent(context, MainActivity::class.java)) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Tarefas do Synand", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.tarefas_do_synand), NotificationManager.IMPORTANCE_DEFAULT))
         val id = 9202 + (title.hashCode() and 0x3FF)
         val pending = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(
             id,
             Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_clock)
-                .setContentTitle(title.ifBlank { "Tarefa agendada" })
+                .setContentTitle(title.ifBlank { tr(R.string.tarefa_agendada) })
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(pending)

@@ -5,7 +5,9 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -51,11 +53,11 @@ object NextBackup {
     private class Photo(val id: Long, val name: String, val size: Long, val uri: Uri)
 
     suspend fun run(context: Context): String {
-        if (!isOn(context)) return "O backup de fotos está desligado neste aparelho."
-        if (!hasPermission(context, PERMISSION)) return "Falta a permissão de fotos. Ligue o backup de novo na gaveta da casa."
-        val peer = target(context) ?: return "O aparelho do backup não está mais pareado. Escolha outro na gaveta da casa."
-        if (!peer.has(Caps.NEXT)) return "${peer.displayName} está numa versão antiga e não recebe o backup."
-        if (!running.tryLock()) return "O backup já está rodando."
+        if (!isOn(context)) return tr(R.string.o_backup_de_fotos_esta_desligado)
+        if (!hasPermission(context, PERMISSION)) return tr(R.string.falta_a_permissao_de_fotos_ligue)
+        val peer = target(context) ?: return tr(R.string.o_aparelho_do_backup_nao_esta)
+        if (!peer.has(Caps.NEXT)) return tr(R.string.esta_numa_versao_antiga_e_nao, peer.displayName)
+        if (!running.tryLock()) return tr(R.string.o_backup_ja_esta_rodando)
         return try {
             withContext(Dispatchers.IO) { send(context, peer) }
         } finally {
@@ -67,7 +69,7 @@ object NextBackup {
         val key = "photo_sent_${peer.fingerprint}"
         val sent = NextPrefs.getStringSet(context, key).toMutableSet()
         val pending = photos(context).filter { it.id.toString() !in sent }
-        if (pending.isEmpty()) return "Nenhuma foto nova para mandar."
+        if (pending.isEmpty()) return tr(R.string.nenhuma_foto_nova_para_mandar)
         var done = 0
         var large = 0
         var problem: String? = null
@@ -85,9 +87,9 @@ object NextBackup {
         if (problem == null) NextPrefs.putLong(context, LAST, System.currentTimeMillis())
         val left = pending.size - done - large
         return buildString {
-            append("$done fotos guardadas em ${peer.displayName}.")
-            if (left > 0) append(" Faltam $left.")
-            if (large > 0) append(" $large são grandes demais.")
+            append(tr(R.string.fotos_guardadas_em, done, peer.displayName))
+            if (left > 0) append(tr(R.string.faltam, left))
+            if (large > 0) append(tr(R.string.sao_grandes_demais, large))
             problem?.let { append(" $it") }
         }
     }
@@ -108,9 +110,9 @@ object NextBackup {
                 }
                 val answer = graph.askFor(peer, feature, 30_000)
                     ?: return@use if (total > 1 && index == 0L) {
-                        "${peer.displayName} não respondeu; fotos grandes pedem a mesma versão do Synand nos dois."
+                        tr(R.string.nao_respondeu_fotos_grandes_pedem_a, peer.displayName)
                     } else {
-                        "A conexão com ${peer.displayName} caiu."
+                        tr(R.string.a_conexao_com_caiu, peer.displayName)
                     }
                 if (answer.b == 0L) return@use answer.text
             }

@@ -105,6 +105,7 @@ import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.net.Cable
 import io.github.nabikendo.synand.net.Discovery
 import io.github.nabikendo.synand.statusMessage
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.viewer.SideBySideActivity
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import io.github.nabikendo.synand.viewer.ViewerMode
@@ -795,7 +796,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                 BigNumbers(
                     listOfNotNull(
                         if (peer.battery >= 0) batteryNumber(peer.battery, peer.charging) else null,
-                        delay?.let { BigNumber(it.toString(), " ms", stringResource(R.string.number_delay)) },
+                        delay?.let { BigNumber(it.toString(), tr(R.string.ms), stringResource(R.string.number_delay)) },
                     ),
                 )
                 if (peer.battery >= 0) BatteryBar(peer.battery, peer.charging)

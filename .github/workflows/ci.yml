@@ -27,6 +27,8 @@ jobs:
         with:
           # Sem isto, PRs baixam tudo de novo a cada rodada e esbarram no limite do Maven Central.
           cache-read-only: false
+      - name: Textos nos dois idiomas
+        run: python3 .github/scripts/check-texts.py
       - run: ./gradlew :core:test :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v5
         with:

@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.nabikendo.synand.R
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.DeviceBackdrop
 import io.github.nabikendo.synand.ui.DevicePicture
 import synand.core.DeviceKind
@@ -68,8 +69,8 @@ fun NextOnboarding(onShowCode: () -> Unit, onScan: () -> Unit, onDone: () -> Uni
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${current + 1} de 3", Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                    if (current < 2) TextButton({ finish() }) { Text("Pular") }
+                    Text(tr(R.string.de_3, current + 1), Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    if (current < 2) TextButton({ finish() }) { Text(tr(R.string.pular)) }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
                     Box(Modifier.fillMaxWidth().height(220.dp), Alignment.Center) {
@@ -88,28 +89,28 @@ fun NextOnboarding(onShowCode: () -> Unit, onScan: () -> Unit, onDone: () -> Uni
                     }
                     Text(
                         when (current) {
-                            0 -> "Use um aparelho pelo outro"
-                            1 -> "Fica tudo em casa"
-                            else -> "Junte o primeiro par"
+                            0 -> tr(R.string.use_um_aparelho_pelo_outro)
+                            1 -> tr(R.string.fica_tudo_em_casa)
+                            else -> tr(R.string.junte_o_primeiro_par)
                         },
                         Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
                     )
                     Text(
                         when (current) {
-                            0 -> "Veja a tela do celular no tablet, toque nela, mande arquivos e continue de onde parou."
-                            1 -> "Os aparelhos falam direto um com o outro, com criptografia. Não há conta nem servidor, e o outro lado sempre vê quando a tela está sendo vista."
-                            else -> "Instale o Synand nos dois, no mesmo Wi-Fi. Um mostra o código, o outro lê. É só uma vez."
+                            0 -> tr(R.string.veja_a_tela_do_celular_no)
+                            1 -> tr(R.string.os_aparelhos_falam_direto_um_com)
+                            else -> tr(R.string.instale_o_synand_nos_dois_no)
                         },
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                     if (current < 2) {
-                        NextMainButton("Continuar", { page++ }, Modifier.fillMaxWidth())
+                        NextMainButton(tr(R.string.continuar), { page++ }, Modifier.fillMaxWidth())
                     } else {
-                        NextMainButton("Mostrar meu código", { finish(onShowCode) }, Modifier.fillMaxWidth())
-                        NextMainButton("Ler o código do outro", { finish(onScan) }, Modifier.fillMaxWidth())
-                        TextButton({ finish() }) { Text("Fazer isso depois") }
+                        NextMainButton(tr(R.string.mostrar_meu_codigo), { finish(onShowCode) }, Modifier.fillMaxWidth())
+                        NextMainButton(tr(R.string.ler_o_codigo_do_outro), { finish(onScan) }, Modifier.fillMaxWidth())
+                        TextButton({ finish() }) { Text(tr(R.string.fazer_isso_depois)) }
                     }
                     Spacer(Modifier.height(4.dp))
                 }

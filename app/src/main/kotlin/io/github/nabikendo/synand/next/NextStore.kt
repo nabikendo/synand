@@ -3,7 +3,9 @@ package io.github.nabikendo.synand.next
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.tr
 import synand.core.Peer
 import synand.core.SessionProfile
 
@@ -41,7 +43,7 @@ fun hasPermission(context: Context, permission: String) =
 // Grupos e perfis (4)
 
 fun loadGroups(c: Context): List<NextDeviceGroup> {
-    val default = row("casa", "Casa") + "\n" + row("trabalho", "Trabalho")
+    val default = row("casa", tr(R.string.casa)) + "\n" + row("trabalho", tr(R.string.trabalho))
     return rows(c, "groups", default).map { NextDeviceGroup(it[0], it[1]) }
 }
 
@@ -72,22 +74,22 @@ fun profileFor(c: Context, fingerprint: String): SessionProfile? {
 
 val SessionProfile.title: String
     get() = when (id) {
-        "nitida" -> "Nítida"
-        "cinema" -> "Cinema"
-        "jogo" -> "Jogo"
-        "leitura" -> "Leitura"
-        "economia" -> "Economia"
-        else -> "Privado"
+        "nitida" -> tr(R.string.nitida)
+        "cinema" -> tr(R.string.cinema)
+        "jogo" -> tr(R.string.jogo)
+        "leitura" -> tr(R.string.leitura)
+        "economia" -> tr(R.string.economia)
+        else -> tr(R.string.privado)
     }
 
 val SessionProfile.help: String
     get() = when (id) {
-        "nitida" -> "A melhor imagem que a rede aguentar."
-        "cinema" -> "Som ligado e 30 quadros por segundo, como um filme."
-        "jogo" -> "Som ligado e até 120 quadros por segundo, com menos detalhe."
-        "leitura" -> "Texto nítido com poucos quadros, para gastar menos."
-        "economia" -> "Imagem menor e econômica, para bateria ou rede fraca."
-        else -> "A tela do outro aparelho fica apagada durante a sessão."
+        "nitida" -> tr(R.string.a_melhor_imagem_que_a_rede)
+        "cinema" -> tr(R.string.som_ligado_e_30_quadros_por)
+        "jogo" -> tr(R.string.som_ligado_e_ate_120_quadros)
+        "leitura" -> tr(R.string.texto_nitido_com_poucos_quadros_para)
+        "economia" -> tr(R.string.imagem_menor_e_economica_para_bateria)
+        else -> tr(R.string.a_tela_do_outro_aparelho_fica)
     }
 
 // Regras e tarefas (9 e 42)

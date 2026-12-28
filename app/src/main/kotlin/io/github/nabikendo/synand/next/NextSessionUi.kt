@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.clearGlass
 import io.github.nabikendo.synand.viewer.ScreenReading
 import io.github.nabikendo.synand.viewer.SessionTools
@@ -122,7 +123,7 @@ fun CinemaOverlay(state: ViewerState, model: ViewerModel, tools: SessionTools) {
     Box(
         Modifier.fillMaxSize().clickable(
             remember { MutableInteractionSource() }, indication = null,
-            onClickLabel = if (controls) "Esconder os controles" else "Mostrar os controles",
+            onClickLabel = if (controls) tr(R.string.esconder_os_controles) else tr(R.string.mostrar_os_controles),
         ) { controls = !controls },
     ) {
         AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
@@ -138,33 +139,33 @@ fun CinemaOverlay(state: ViewerState, model: ViewerModel, tools: SessionTools) {
                     )
                     OverVideo(
                         if (tools.cinemaFill) R.drawable.ic_collapse else R.drawable.ic_zoom,
-                        if (tools.cinemaFill) "Mostrar a imagem inteira" else "Preencher a tela",
+                        if (tools.cinemaFill) tr(R.string.mostrar_a_imagem_inteira) else tr(R.string.preencher_a_tela),
                     ) {
                         tools.cinemaFill = !tools.cinemaFill
                         touchedAt++
                     }
-                    OverVideo(R.drawable.ic_close, "Sair do modo cinema") { tools.cinema = false }
+                    OverVideo(R.drawable.ic_close, tr(R.string.sair_do_modo_cinema)) { tools.cinema = false }
                 }
                 if (media != null) {
                     Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-                        OverVideo(R.drawable.ic_rewind, "Voltar um pouco") { model.media(MediaAction.REWIND); touchedAt++ }
+                        OverVideo(R.drawable.ic_rewind, tr(R.string.voltar_um_pouco)) { model.media(MediaAction.REWIND); touchedAt++ }
                         OverVideo(
                             if (media.playing) R.drawable.ic_pause else R.drawable.ic_play,
-                            if (media.playing) "Pausar" else "Continuar",
+                            if (media.playing) tr(R.string.pausar) else tr(R.string.continuar),
                             Modifier.size(76.dp), active = true,
                         ) { model.media(MediaAction.PLAY_PAUSE); touchedAt++ }
-                        OverVideo(R.drawable.ic_forward, "Avançar um pouco") { model.media(MediaAction.FORWARD); touchedAt++ }
+                        OverVideo(R.drawable.ic_forward, tr(R.string.avancar_um_pouco)) { model.media(MediaAction.FORWARD); touchedAt++ }
                     }
                 }
                 Row(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
                     if (state.canTouch && state.remoteBrightness >= 0) {
-                        Level(R.drawable.ic_brightness_low, "Brilho", state.remoteBrightness, Modifier.weight(1f)) {
+                        Level(R.drawable.ic_brightness_low, tr(R.string.brilho), state.remoteBrightness, Modifier.weight(1f)) {
                             model.setRemoteBrightness(it)
                             touchedAt++
                         }
                     }
                     if (state.canTouch && state.remoteVolume >= 0) {
-                        Level(R.drawable.ic_volume, "Volume", state.remoteVolume, Modifier.weight(1f)) {
+                        Level(R.drawable.ic_volume, tr(R.string.volume_2), state.remoteVolume, Modifier.weight(1f)) {
                             model.setRemoteVolume(it)
                             touchedAt++
                         }
@@ -204,7 +205,7 @@ fun BoxScope.TalkButton(model: ViewerModel, tools: SessionTools) {
             model.sendFeature(Message.Feature("intercom", 1))
             if (!intercom.startRecording { chunk -> model.sendFeature(Message.Feature("intercom", 4, 0, "", chunk)) }) {
                 talking = false
-                context.graph.inbox.events.tryEmit("Não consegui abrir o microfone deste aparelho.")
+                context.graph.inbox.events.tryEmit(tr(R.string.nao_consegui_abrir_o_microfone_deste))
             }
         } else {
             intercom.stopRecording()
@@ -226,7 +227,7 @@ fun BoxScope.TalkButton(model: ViewerModel, tools: SessionTools) {
                 }
                 .semantics {
                     role = Role.Button
-                    contentDescription = if (talking) "Falando" else "Segure para falar"
+                    contentDescription = if (talking) tr(R.string.falando) else tr(R.string.segure_para_falar)
                     onClick {
                         talk(!talking)
                         true
@@ -234,7 +235,7 @@ fun BoxScope.TalkButton(model: ViewerModel, tools: SessionTools) {
                 },
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.ic_volume), null, tint = Color.White) }
-        OverVideo(R.drawable.ic_close, "Fechar o interfone", Modifier.size(48.dp)) { tools.talking = false }
+        OverVideo(R.drawable.ic_close, tr(R.string.fechar_o_interfone), Modifier.size(48.dp)) { tools.talking = false }
     }
 }
 
@@ -250,12 +251,12 @@ fun BoxScope.MacroChip(state: ViewerState, model: ViewerModel, tools: SessionToo
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             Text(
-                if (recording != null) "Gravando a macro: $recording ações" else "Repetindo $playing",
+                if (recording != null) tr(R.string.gravando_a_macro_acoes, recording) else tr(R.string.repetindo, playing),
                 style = MaterialTheme.typography.labelLarge,
             )
             TextButton({
                 if (recording != null) tools.macroDraft = model.finishMacro() else model.stopReplay()
-            }) { Text(if (recording != null) "Concluir" else "Parar") }
+            }) { Text(if (recording != null) tr(R.string.concluir) else tr(R.string.parar)) }
         }
     }
 }
@@ -267,15 +268,15 @@ fun MacroNameDialog(steps: List<MacroStep>, onClose: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(if (steps.isEmpty()) "Nada foi gravado" else "Dê um nome à macro") },
+        title = { Text(if (steps.isEmpty()) tr(R.string.nada_foi_gravado) else tr(R.string.de_um_nome_a_macro)) },
         text = {
             if (steps.isEmpty()) {
-                Text("Toque, role ou escreva no outro aparelho enquanto a macro grava.")
+                Text(tr(R.string.toque_role_ou_escreva_no_outro))
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
+                    OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.nome)) }, singleLine = true)
                     Text(
-                        "Fica só neste aparelho, junto com os textos digitados. Um nome repetido troca a macro antiga.",
+                        tr(R.string.fica_so_neste_aparelho_junto_com),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -285,9 +286,9 @@ fun MacroNameDialog(steps: List<MacroStep>, onClose: () -> Unit) {
             TextButton({
                 if (steps.isNotEmpty()) MacroStore(context).upsert(Macro(name.trim(), steps))
                 onClose()
-            }, enabled = steps.isEmpty() || name.isNotBlank()) { Text(if (steps.isEmpty()) "Fechar" else "Salvar") }
+            }, enabled = steps.isEmpty() || name.isNotBlank()) { Text(if (steps.isEmpty()) tr(R.string.fechar) else tr(R.string.salvar)) }
         },
-        dismissButton = if (steps.isEmpty()) null else ({ TextButton(onClose) { Text("Descartar") } }),
+        dismissButton = if (steps.isEmpty()) null else ({ TextButton(onClose) { Text(tr(R.string.descartar)) } }),
     )
 }
 
@@ -300,28 +301,28 @@ fun MacrosDialog(model: ViewerModel, onClose: () -> Unit) {
     var times by rememberSaveable { mutableIntStateOf(1) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Macros") },
+        title = { Text(tr(R.string.next_macros)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                Text("Grave seus toques, gestos e textos e repita com o mesmo ritmo. Comece sempre da mesma tela.")
+                Text(tr(R.string.grave_seus_toques_gestos_e_textos))
                 if (macros.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (times == 1) "Repetir uma vez" else "Repetir $times vezes", Modifier.weight(1f))
-                        IconButton({ times-- }, enabled = times > 1) { Icon(painterResource(R.drawable.ic_minus), "Menos vezes") }
-                        IconButton({ times++ }, enabled = times < 20) { Icon(painterResource(R.drawable.ic_add), "Mais vezes") }
+                        Text(if (times == 1) tr(R.string.repetir_uma_vez) else tr(R.string.repetir_vezes, times), Modifier.weight(1f))
+                        IconButton({ times-- }, enabled = times > 1) { Icon(painterResource(R.drawable.ic_minus), tr(R.string.menos_vezes)) }
+                        IconButton({ times++ }, enabled = times < 20) { Icon(painterResource(R.drawable.ic_add), tr(R.string.mais_vezes)) }
                     }
                 }
                 macros.forEach { macro ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(macro.name, style = MaterialTheme.typography.titleMedium)
-                            Text("Dura ${(macro.totalDelayMs + 999) / 1000} s", style = MaterialTheme.typography.bodySmall)
+                            Text(tr(R.string.dura_s, (macro.totalDelayMs + 999) / 1000), style = MaterialTheme.typography.bodySmall)
                         }
                         IconButton({
                             model.replay(macro, times)
                             onClose()
-                        }) { Icon(painterResource(R.drawable.ic_play), "Repetir ${macro.name}") }
-                        IconButton({ macros = store.remove(macro.name) }) { Icon(painterResource(R.drawable.ic_close), "Apagar ${macro.name}") }
+                        }) { Icon(painterResource(R.drawable.ic_play), tr(R.string.repetir, macro.name)) }
+                        IconButton({ macros = store.remove(macro.name) }) { Icon(painterResource(R.drawable.ic_close), tr(R.string.apagar, macro.name)) }
                     }
                 }
             }
@@ -330,9 +331,9 @@ fun MacrosDialog(model: ViewerModel, onClose: () -> Unit) {
             TextButton({
                 model.startMacro()
                 onClose()
-            }) { Text("Gravar nova") }
+            }) { Text(tr(R.string.gravar_nova)) }
         },
-        dismissButton = { TextButton(onClose) { Text("Fechar") } },
+        dismissButton = { TextButton(onClose) { Text(tr(R.string.fechar)) } },
     )
 }
 
@@ -341,13 +342,13 @@ fun MacrosDialog(model: ViewerModel, onClose: () -> Unit) {
 fun TimerDialog(model: ViewerModel, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Encerrar daqui a pouco") },
+        title = { Text(tr(R.string.next_timer)) },
         text = {
             Column {
-                Text("No fim do tempo, a tela do outro aparelho bloqueia e a sessão termina.", Modifier.padding(bottom = 8.dp))
+                Text(tr(R.string.no_fim_do_tempo_a_tela), Modifier.padding(bottom = 8.dp))
                 listOf(10L, 30L, 60L, 120L).forEach { minutes ->
                     Text(
-                        "$minutes minutos",
+                        tr(R.string.minutos, minutes),
                         Modifier.fillMaxWidth().clickable(role = Role.Button) {
                             model.sendFeature(Message.Feature("timer-end", 1, minutes))
                             onClose()
@@ -357,12 +358,12 @@ fun TimerDialog(model: ViewerModel, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClose) { Text("Fechar") } },
+        confirmButton = { TextButton(onClose) { Text(tr(R.string.fechar)) } },
         dismissButton = {
             TextButton({
                 model.sendFeature(Message.Feature("timer-end", 0))
                 onClose()
-            }) { Text("Cancelar o tempo") }
+            }) { Text(tr(R.string.cancelar_o_tempo)) }
         },
     )
 }
@@ -387,21 +388,20 @@ fun VoiceDialog(model: ViewerModel, onClose: () -> Unit) {
     DisposableEffect(Unit) { onDispose { voice.stopListening() } }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (listening) "Pode falar" else "Comando de voz") },
+        title = { Text(if (listening) tr(R.string.pode_falar) else tr(R.string.next_voice)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (listening) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (heard.isNotBlank()) Text("“$heard”", style = MaterialTheme.typography.titleMedium)
                 (answer ?: problem)?.let { Text(it) }
                 Text(
-                    "Por exemplo: voltar, início, abrir YouTube, aumentar o volume, pausar. " +
-                        "Seus comandos ficam em Casa e continuidade.",
+                    tr(R.string.por_exemplo_voltar_inicio_abrir_youtube),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         },
-        confirmButton = { TextButton(::listen, enabled = !listening) { Text("Falar de novo") } },
-        dismissButton = { TextButton(onClose) { Text("Fechar") } },
+        confirmButton = { TextButton(::listen, enabled = !listening) { Text(tr(R.string.falar_de_novo)) } },
+        dismissButton = { TextButton(onClose) { Text(tr(R.string.fechar)) } },
     )
 }
 
@@ -453,10 +453,10 @@ fun ReaderScreen(state: ViewerState, model: ViewerModel, capture: () -> Bitmap?,
     Surface(Modifier.fillMaxSize(), color = paper, contentColor = ink) {
         Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClose) { Icon(painterResource(R.drawable.ic_close), "Sair da leitura", tint = ink) }
+                IconButton(onClose) { Icon(painterResource(R.drawable.ic_close), tr(R.string.sair_da_leitura), tint = ink) }
                 Spacer(Modifier.weight(1f))
-                IconButton({ page++ }) { Icon(painterResource(R.drawable.ic_scan), "Ler a tela de novo", tint = ink) }
-                IconButton({ adjusting = !adjusting }) { Icon(painterResource(R.drawable.ic_settings), "Ajustar a leitura", tint = ink) }
+                IconButton({ page++ }) { Icon(painterResource(R.drawable.ic_scan), tr(R.string.ler_a_tela_de_novo), tint = ink) }
+                IconButton({ adjusting = !adjusting }) { Icon(painterResource(R.drawable.ic_settings), tr(R.string.ajustar_a_leitura), tint = ink) }
             }
             if (adjusting) {
                 Surface(shape = MaterialTheme.shapes.extraLarge) {
@@ -472,7 +472,7 @@ fun ReaderScreen(state: ViewerState, model: ViewerModel, capture: () -> Bitmap?,
                 val found = reading
                 when {
                     found == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    found.getOrNull()?.text.isNullOrBlank() -> Text("Não encontrei texto nesta tela.", style = MaterialTheme.typography.titleMedium)
+                    found.getOrNull()?.text.isNullOrBlank() -> Text(tr(R.string.nao_encontrei_texto_nesta_tela), style = MaterialTheme.typography.titleMedium)
                     else -> SelectionContainer {
                         val style = MaterialTheme.typography.bodyLarge
                         Text(
@@ -484,8 +484,8 @@ fun ReaderScreen(state: ViewerState, model: ViewerModel, capture: () -> Bitmap?,
             }
             if (state.canTouch) {
                 Row(Modifier.navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(16.dp)) {
-                    TextButton({ turn(forward = false) }, enabled = reading != null) { Text("Trecho anterior", color = ink) }
-                    TextButton({ turn(forward = true) }, enabled = reading != null) { Text("Próximo trecho", color = ink) }
+                    TextButton({ turn(forward = false) }, enabled = reading != null) { Text(tr(R.string.trecho_anterior), color = ink) }
+                    TextButton({ turn(forward = true) }, enabled = reading != null) { Text(tr(R.string.proximo_trecho), color = ink) }
                 }
             }
         }

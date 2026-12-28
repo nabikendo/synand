@@ -32,12 +32,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.ControlService
 import io.github.nabikendo.synand.host.installedApps
 import io.github.nabikendo.synand.host.launchIntent
 import io.github.nabikendo.synand.host.setMusicVolume
 import io.github.nabikendo.synand.host.isAppVisible
+import io.github.nabikendo.synand.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -136,7 +138,7 @@ class NextVoice(context: Context) {
                     reply(
                         Message.Feature(
                             "voice-result", feature.a, 0,
-                            "\"Permitir legendas e voz\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
+                            tr(R.string.permitir_legendas_e_voz_esta_desligado),
                         ),
                     )
                 } else {
@@ -150,11 +152,11 @@ class NextVoice(context: Context) {
                         Message.Feature(
                             "voice-result", feature.a, if (ok) 1 else 0,
                             when {
-                                feature.a != 1L -> "Parei de ouvir."
-                                ok -> "Ouvindo o que se fala perto deste aparelho."
+                                feature.a != 1L -> tr(R.string.parei_de_ouvir)
+                                ok -> tr(R.string.ouvindo_o_que_se_fala_perto)
                                 !VoiceCommands.available(context) ->
-                                    "Este aparelho não tem reconhecimento de voz instalado."
-                                else -> "Sem permissão de microfone neste aparelho."
+                                    tr(R.string.este_aparelho_nao_tem_reconhecimento_de)
+                                else -> tr(R.string.sem_permissao_de_microfone_neste_aparelho)
                             },
                         ),
                     )
@@ -166,7 +168,7 @@ class NextVoice(context: Context) {
                     reply(
                         Message.Feature(
                             "voice-result", 0, 0,
-                            "\"Permitir legendas e voz\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
+                            tr(R.string.permitir_legendas_e_voz_esta_desligado),
                         ),
                     )
                 } else {
@@ -187,18 +189,18 @@ class NextVoice(context: Context) {
                     Message.Feature(
                         "tts-result", feature.a, if (result == SpeakResult.SPOKEN) 1 else 0,
                         when (result) {
-                            SpeakResult.SPOKEN -> "Falando aqui."
+                            SpeakResult.SPOKEN -> tr(R.string.falando_aqui)
                             SpeakResult.RATE_LIMITED ->
-                                "Muitas falas seguidas; espere um instante e tente de novo."
+                                tr(R.string.muitas_falas_seguidas_espere_um_instante)
                             SpeakResult.UNAVAILABLE ->
-                                "A voz do Android ainda não está pronta aqui."
+                                tr(R.string.a_voz_do_android_ainda_nao)
                         },
                     ),
                 )
             }
             "caption" -> main.post {
                 showCaption(feature.text)
-                reply(Message.Feature("caption-result", 0, 1, "Legenda mostrada."))
+                reply(Message.Feature("caption-result", 0, 1, tr(R.string.legenda_mostrada)))
             }
             "translate-speak" -> main.post {
                 val (language, phrase) = Phrasebook.splitPrefix(feature.text)
@@ -210,12 +212,12 @@ class NextVoice(context: Context) {
                         "tts-result", 0, if (result == SpeakResult.SPOKEN) 1 else 0,
                         when {
                             result == SpeakResult.RATE_LIMITED ->
-                                "Muitas falas seguidas; espere um instante e tente de novo."
+                                tr(R.string.muitas_falas_seguidas_espere_um_instante)
                             result == SpeakResult.UNAVAILABLE ->
-                                "A voz do Android ainda não está pronta aqui."
+                                tr(R.string.a_voz_do_android_ainda_nao)
                             translated == phrase && language != "pt" ->
-                                "Frase fora do caderno de frases; falei como veio. Tradução livre pede a biblioteca de tradução."
-                            else -> "Falando: $translated"
+                                tr(R.string.frase_fora_do_caderno_de_frases)
+                            else -> tr(R.string.falando_2, translated)
                         },
                     ),
                 )
@@ -227,7 +229,7 @@ class NextVoice(context: Context) {
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, 0,
-                                "\"Permitir interfone\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
+                                tr(R.string.permitir_interfone_esta_desligado_neste_apar),
                             ),
                         )
                     } else {
@@ -235,8 +237,8 @@ class NextVoice(context: Context) {
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, if (ok) 1 else 0,
-                                if (ok) "Alto-falante aberto."
-                                else "Não consegui abrir o alto-falante aqui.",
+                                if (ok) tr(R.string.alto_falante_aberto)
+                                else tr(R.string.nao_consegui_abrir_o_alto_falante),
                             ),
                         )
                     }
@@ -244,20 +246,20 @@ class NextVoice(context: Context) {
                 Intercom.PHASE_CLOSE -> {
                     intercom.stopPlayer()
                     intercom.stopRecording()
-                    reply(Message.Feature("intercom-result", feature.a, 1, "Interfone fechado."))
+                    reply(Message.Feature("intercom-result", feature.a, 1, tr(R.string.interfone_fechado)))
                 }
                 Intercom.PHASE_TALK_REQUEST -> {
                     if (!optIn(KEY_INTERCOM_OPT_IN)) {
                         reply(
                             Message.Feature(
                                 "intercom-result", feature.a, 0,
-                                "\"Permitir interfone\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
+                                tr(R.string.permitir_interfone_esta_desligado_neste_apar),
                             ),
                         )
                     } else {
                         main.post {
-                            context.graph.inbox.events.tryEmit("Querem falar com você pelo interfone.")
-                            reply(Message.Feature("intercom-result", feature.a, 1, "Pedido mostrado aqui."))
+                            context.graph.inbox.events.tryEmit(tr(R.string.querem_falar_com_voce_pelo_interfone))
+                            reply(Message.Feature("intercom-result", feature.a, 1, tr(R.string.pedido_mostrado_aqui)))
                         }
                     }
                 }
@@ -280,7 +282,7 @@ class NextVoice(context: Context) {
                     reply(
                         Message.Feature(
                             "a11y-result", feature.a, 0,
-                            "\"Permitir gestos do rosto\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.",
+                            tr(R.string.permitir_gestos_do_rosto_esta_desligado),
                         ),
                     )
                 } else {
@@ -289,9 +291,9 @@ class NextVoice(context: Context) {
                         Message.Feature(
                             "a11y-result", feature.a, if (ok) 1 else 0,
                             when {
-                                feature.a != 1L -> "Acessibilidade por câmera desligada."
-                                ok -> "Câmera de acessibilidade ligada."
-                                else -> "Sem permissão de câmera neste aparelho."
+                                feature.a != 1L -> tr(R.string.acessibilidade_por_camera_desligada)
+                                ok -> tr(R.string.camera_de_acessibilidade_ligada)
+                                else -> tr(R.string.sem_permissao_de_camera_neste_aparelho)
                             },
                         ),
                     )
@@ -361,10 +363,10 @@ class NextVoice(context: Context) {
             VoiceAction.RECENTS -> press(control, RemoteButton.RECENTS)
             VoiceAction.NOTIFICATIONS -> press(control, RemoteButton.NOTIFICATIONS)
             VoiceAction.LOCK -> if (control == null) {
-                "Acessibilidade do Synand desligada neste aparelho."
+                tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
             } else {
                 control.lock()
-                "Tela bloqueada."
+                tr(R.string.tela_bloqueada)
             }
             VoiceAction.OPEN_APP -> openAppByName(command.argument)
             VoiceAction.TORCH_ON -> torch(true)
@@ -373,7 +375,7 @@ class NextVoice(context: Context) {
             VoiceAction.VOLUME_DOWN -> volumeBy(-15)
             VoiceAction.MUTE -> {
                 setMusicVolume(context, 0)
-                "Som desligado."
+                tr(R.string.som_desligado)
             }
             VoiceAction.MEDIA_PLAY_PAUSE -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             VoiceAction.MEDIA_NEXT -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -382,28 +384,28 @@ class NextVoice(context: Context) {
             VoiceAction.SCROLL_UP -> scroll(control, down = false)
             VoiceAction.TAP_CENTER -> tapCenter(control)
             VoiceAction.HELP -> {
-                context.graph.nextHost.handle(Message.Feature("help", 1, 60, "Comando de voz")) {}
-                "Tocando o pedido de ajuda."
+                context.graph.nextHost.handle(Message.Feature("help", 1, 60, tr(R.string.next_voice))) {}
+                tr(R.string.tocando_o_pedido_de_ajuda)
             }
-            VoiceAction.END_SESSION -> if (context.graph.endSessions()) "Sessão encerrada." else "Nenhuma sessão aberta aqui."
+            VoiceAction.END_SESSION -> if (context.graph.endSessions()) tr(R.string.sessao_encerrada) else tr(R.string.nenhuma_sessao_aberta_aqui)
             VoiceAction.UNMUTE -> {
                 setMusicVolume(context, 50)
-                "Volume em 50%."
+                tr(R.string.volume_em_50)
             }
             VoiceAction.CONNECT, VoiceAction.VIBRATE, VoiceAction.ALARM, VoiceAction.BACKUP, VoiceAction.BATTERY ->
-                "Este comando só funciona no aparelho em que você fala."
-            VoiceAction.UNKNOWN -> "Não entendi: \"${command.raw}\""
+                tr(R.string.este_comando_so_funciona_no_aparelho)
+            VoiceAction.UNKNOWN -> tr(R.string.nao_entendi, command.raw)
         }
     }
 
     private fun press(control: ControlService?, button: RemoteButton): String {
-        if (control == null) return "Acessibilidade do Synand desligada neste aparelho."
+        if (control == null) return tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
         control.press(button)
-        return "Feito."
+        return tr(R.string.feito)
     }
 
     private fun openAppByName(name: String): String {
-        if (name.isBlank()) return "Abrir qual app?"
+        if (name.isBlank()) return tr(R.string.abrir_qual_app)
         val wanted = VoiceCommands.normalize(name)
         // installedApps lê do disco; a lista é curta e o comando é raro, mas mesmo
         // assim roda fora da principal e abre quando achar.
@@ -421,7 +423,7 @@ class NextVoice(context: Context) {
                 }
             }
         }
-        return "Procurando $name…"
+        return tr(R.string.procurando, name)
     }
 
     private fun torch(on: Boolean): String {
@@ -431,11 +433,11 @@ class NextVoice(context: Context) {
                 cameras.getCameraCharacteristics(id)
                     .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
             }
-        }.getOrNull() ?: return "Este aparelho não tem lanterna."
+        }.getOrNull() ?: return tr(R.string.este_aparelho_nao_tem_lanterna)
         return runCatching {
             cameras.setTorchMode(flashId, on)
-            if (on) "Lanterna ligada." else "Lanterna desligada."
-        }.getOrElse { "A lanterna está ocupada pela câmera." }
+            if (on) tr(R.string.lanterna_ligada) else tr(R.string.lanterna_desligada)
+        }.getOrElse { tr(R.string.a_lanterna_esta_ocupada_pela_camera) }
     }
 
     private fun volumeBy(deltaPercent: Int): String {
@@ -444,18 +446,18 @@ class NextVoice(context: Context) {
         val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
         val target = (now + deltaPercent).coerceIn(0, 100)
         setMusicVolume(context, target)
-        return "Volume em $target%."
+        return tr(R.string.volume_em, target)
     }
 
     private fun mediaKey(keyCode: Int): String {
         val audio = context.getSystemService(AudioManager::class.java)
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-        return "Feito."
+        return tr(R.string.feito)
     }
 
     private fun scroll(control: ControlService?, down: Boolean): String {
-        if (control == null) return "Acessibilidade do Synand desligada neste aparelho."
+        if (control == null) return tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
         // Toque arrastado pelo meio da tela, nas coordenadas proporcionais do protocolo.
         val fromY = if (down) 45_000 else 20_000
         val toY = if (down) 20_000 else 45_000
@@ -464,15 +466,15 @@ class NextVoice(context: Context) {
         control.touch(Message.Touch(synand.core.TouchAction.MOVE, 0, 32_768, (fromY + toY) / 2, now + 120))
         control.touch(Message.Touch(synand.core.TouchAction.MOVE, 0, 32_768, toY, now + 240))
         control.touch(Message.Touch(synand.core.TouchAction.UP, 0, 32_768, toY, now + 260))
-        return if (down) "Rolando para baixo." else "Rolando para cima."
+        return if (down) tr(R.string.rolando_para_baixo) else tr(R.string.rolando_para_cima)
     }
 
     private fun tapCenter(control: ControlService?): String {
-        if (control == null) return "Acessibilidade do Synand desligada neste aparelho."
+        if (control == null) return tr(R.string.acessibilidade_do_synand_desligada_neste_apa)
         val now = android.os.SystemClock.uptimeMillis()
         control.touch(Message.Touch(synand.core.TouchAction.DOWN, 0, 32_768, 32_768, now))
         control.touch(Message.Touch(synand.core.TouchAction.UP, 0, 32_768, 32_768, now + 90))
-        return "Toque no centro."
+        return tr(R.string.toque_no_centro)
     }
 
     private companion object {
@@ -495,33 +497,33 @@ enum class VoiceAction(val oldLabel: String? = null) {
     TORCH_ON, TORCH_OFF, VOLUME_UP, VOLUME_DOWN, MUTE("Silenciar"),
     MEDIA_PLAY_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS,
     SCROLL_DOWN, SCROLL_UP, TAP_CENTER, HELP("Pedir ajuda"), END_SESSION("Desconectar"), UNKNOWN,
-    CONNECT("Conectar"), UNMUTE("Tirar do silencioso"), VIBRATE("Acordar a tela"), ALARM("Tocar alarme"),
-    BACKUP("Começar o backup de fotos"), BATTERY("Mostrar a bateria");
+    CONNECT(tr(R.string.conectar)), UNMUTE("Tirar do silencioso"), VIBRATE("Acordar a tela"), ALARM("Tocar alarme"),
+    BACKUP(tr(R.string.comecar_o_backup_de_fotos)), BATTERY("Mostrar a bateria");
 
     val label: String?
         get() = when (this) {
-            BACK -> "Voltar"
-            HOME -> "Ir para o início"
-            RECENTS -> "Mostrar os apps recentes"
-            NOTIFICATIONS -> "Mostrar as notificações"
-            LOCK -> "Bloquear a tela"
-            OPEN_APP -> "Abrir um app"
-            TORCH_ON -> "Ligar a lanterna"
-            TORCH_OFF -> "Desligar a lanterna"
-            VOLUME_UP -> "Aumentar o volume"
-            VOLUME_DOWN -> "Diminuir o volume"
-            MUTE -> "Silenciar"
-            UNMUTE -> "Tirar do silencioso"
-            MEDIA_PLAY_PAUSE -> "Tocar ou pausar"
-            MEDIA_NEXT -> "Próxima música"
-            MEDIA_PREVIOUS -> "Música anterior"
-            HELP -> "Pedir ajuda"
-            END_SESSION -> "Encerrar a sessão"
-            CONNECT -> "Conectar"
-            VIBRATE -> "Vibrar o aparelho"
-            ALARM -> "Tocar alarme"
-            BACKUP -> "Começar o backup de fotos"
-            BATTERY -> "Mostrar a bateria"
+            BACK -> tr(R.string.voltar)
+            HOME -> tr(R.string.ir_para_o_inicio)
+            RECENTS -> tr(R.string.mostrar_os_apps_recentes)
+            NOTIFICATIONS -> tr(R.string.mostrar_as_notificacoes)
+            LOCK -> tr(R.string.bloquear_a_tela)
+            OPEN_APP -> tr(R.string.abrir_um_app)
+            TORCH_ON -> tr(R.string.ligar_a_lanterna)
+            TORCH_OFF -> tr(R.string.desligar_a_lanterna)
+            VOLUME_UP -> tr(R.string.aumentar_o_volume)
+            VOLUME_DOWN -> tr(R.string.diminuir_o_volume)
+            MUTE -> tr(R.string.silenciar)
+            UNMUTE -> tr(R.string.tirar_do_silencioso)
+            MEDIA_PLAY_PAUSE -> tr(R.string.tocar_ou_pausar)
+            MEDIA_NEXT -> tr(R.string.proxima_musica)
+            MEDIA_PREVIOUS -> tr(R.string.musica_anterior)
+            HELP -> tr(R.string.next_help_button)
+            END_SESSION -> tr(R.string.encerrar_a_sessao)
+            CONNECT -> tr(R.string.conectar)
+            VIBRATE -> tr(R.string.vibrar_o_aparelho)
+            ALARM -> tr(R.string.tocar_alarme)
+            BACKUP -> tr(R.string.comecar_o_backup_de_fotos)
+            BATTERY -> tr(R.string.mostrar_a_bateria)
             SCROLL_DOWN, SCROLL_UP, TAP_CENTER, UNKNOWN -> null
         }
 }
@@ -562,11 +564,11 @@ class VoiceCommands(context: Context) {
         problemState.value = null
         heardState.value = ""
         if (!available(context)) {
-            problemState.value = "Este aparelho não tem reconhecimento de voz instalado."
+            problemState.value = tr(R.string.este_aparelho_nao_tem_reconhecimento_de)
             return false
         }
         if (!hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
-            problemState.value = "Sem permissão de microfone neste aparelho."
+            problemState.value = tr(R.string.sem_permissao_de_microfone_neste_aparelho)
             return false
         }
         stopListening()
@@ -605,13 +607,13 @@ class VoiceCommands(context: Context) {
                 listeningState.value = false
                 Log.w(TAG, "Reconhecimento de voz falhou: $error")
                 problemState.value = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Não ouvi nada. Tente de novo."
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> tr(R.string.nao_ouvi_nada_tente_de_novo)
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
-                        "O reconhecimento de voz deste aparelho precisa de internet."
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Sem permissão de microfone neste aparelho."
+                        tr(R.string.o_reconhecimento_de_voz_deste_aparelho)
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr(R.string.sem_permissao_de_microfone_neste_aparelho)
                     SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                        "O reconhecimento de voz deste aparelho não tem este idioma."
-                    else -> "O reconhecimento de voz falhou (erro $error)."
+                        tr(R.string.o_reconhecimento_de_voz_deste_aparelho_2)
+                    else -> tr(R.string.o_reconhecimento_de_voz_falhou_erro, error)
                 }
             }
 
@@ -789,7 +791,7 @@ object Phrasebook {
         "ola" to ("Hello" to "Hola"),
         "bom dia" to ("Good morning" to "Buenos días"),
         "boa tarde" to ("Good afternoon" to "Buenas tardes"),
-        "boa noite" to ("Good evening" to "Buenas noches"),
+        tr(R.string.boa_noite) to ("Good evening" to "Buenas noches"),
         "obrigado" to ("Thank you" to "Gracias"),
         "obrigada" to ("Thank you" to "Gracias"),
         "por favor" to ("Please" to "Por favor"),

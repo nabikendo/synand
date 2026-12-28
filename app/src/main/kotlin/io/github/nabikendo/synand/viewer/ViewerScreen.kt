@@ -107,6 +107,7 @@ import io.github.nabikendo.synand.next.MacroNameDialog
 import io.github.nabikendo.synand.next.TalkButton
 import io.github.nabikendo.synand.next.hasPermission
 import io.github.nabikendo.synand.next.title
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.BigNumbers
 import io.github.nabikendo.synand.ui.batteryNumbers
 import io.github.nabikendo.synand.ui.bytesNumber
@@ -983,9 +984,9 @@ private fun MorePanel(
 /** O perfil do grupo pode ser trocado só nesta sessão. */
 @Composable
 private fun ProfileChoice(state: ViewerState, model: ViewerModel) {
-    Text("Perfil da sessão", Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp), style = MaterialTheme.typography.labelLarge)
+    Text(tr(R.string.perfil_da_sessao), Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp), style = MaterialTheme.typography.labelLarge)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
-        FilterChip(state.profile == null, { model.setProfile(null) }, { Text("Geral") })
+        FilterChip(state.profile == null, { model.setProfile(null) }, { Text(tr(R.string.geral)) })
         SessionProfile.BUILTINS.forEach { profile ->
             FilterChip(state.profile?.id == profile.id, { model.setProfile(profile) }, { Text(profile.title) })
         }

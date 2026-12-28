@@ -10,6 +10,8 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
+import io.github.nabikendo.synand.R
+import io.github.nabikendo.synand.tr
 import java.io.File
 import java.util.UUID
 
@@ -40,7 +42,7 @@ class ScannedPages(context: Context) {
         val document = PdfDocument()
         try {
             pages.forEachIndexed { index, file ->
-                val picture = BitmapFactory.decodeFile(file.path) ?: error("Página ilegível")
+                val picture = BitmapFactory.decodeFile(file.path) ?: error(tr(R.string.pagina_ilegivel))
                 val upright = picture.height >= picture.width
                 val width = if (upright) A4_SHORT else A4_LONG
                 val height = if (upright) A4_LONG else A4_SHORT

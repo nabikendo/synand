@@ -77,9 +77,10 @@ class PeerStore(private val context: Context) {
         store(state.value.map { if (it.fingerprint == fingerprint) change(it) else it })
     }
 
+    /** Espera chegar ao disco: se o app fechasse antes, o aparelho removido voltaria a ser confiável. */
     @Synchronized
     fun remove(fingerprint: String) {
-        store(state.value.filter { it.fingerprint != fingerprint })
+        store(state.value.filter { it.fingerprint != fingerprint }, now = true)
         photoFile(fingerprint).delete()
         lastImageFile(fingerprint).delete()
     }
@@ -96,7 +97,7 @@ class PeerStore(private val context: Context) {
     /** Última imagem vista na sessão com o aparelho. */
     fun lastImageFile(fingerprint: String) = File(context.filesDir, "peer-last-${fingerprint.hashCode()}.jpg")
 
-    private fun store(peers: List<Peer>) {
+    private fun store(peers: List<Peer>, now: Boolean = false) {
         val json = JSONArray(peers.map {
             JSONObject()
                 .put("fingerprint", it.fingerprint).put("name", it.name).put("host", it.host).put("port", it.port)
@@ -104,7 +105,7 @@ class PeerStore(private val context: Context) {
                 .put("caps", it.capabilities).put("battery", it.battery).put("charging", it.charging)
                 .put("nickname", it.nickname).put("favorite", it.favorite).put("lastSeen", it.lastSeenMs)
         })
-        prefs.edit { putString("peers", json.toString()) }
+        prefs.edit(commit = now) { putString("peers", json.toString()) }
         state.value = peers
     }
 

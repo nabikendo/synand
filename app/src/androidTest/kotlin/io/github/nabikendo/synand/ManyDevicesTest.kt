@@ -11,6 +11,7 @@ import io.github.nabikendo.synand.viewer.ViewerMode
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -34,6 +35,7 @@ import synand.core.Route
 import synand.core.SessionAction
 import synand.core.SessionReport
 import synand.core.TrustPolicy
+import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -265,6 +267,17 @@ class ManyDevicesTest {
         }
         graph.accessLog.clear()
         assertTrue(graph.accessLog.reports.value.isEmpty())
+    }
+
+    @Test
+    fun aparelhoRemovidoSaiDoDiscoNaHora() {
+        val id = Identity.generate().fingerprint
+        val file = File(Device.context.dataDir, "shared_prefs/peers.xml")
+        graph.peers.save(Peer(id, "Celular", "192.168.1.20", 5000))
+        Device.waitFor("aparelho guardado") { Unit.takeIf { file.exists() && id in file.readText() } }
+        graph.peers.remove(id)
+        // Sem esperar: se o app fechasse agora, é este arquivo que ele leria ao voltar.
+        assertFalse("o aparelho removido continua guardado", id in file.readText())
     }
 
     @Test

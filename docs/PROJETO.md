@@ -14,7 +14,7 @@
 | Digitação | Teclado de quem controla ou o da imagem |
 | Tela do aparelho espelhado | Brilho normal ou reduzido, à escolha |
 | Jogos | Simples, com o toque da Acessibilidade |
-| S Pen | Toque comum nos apps; pressão só nos desenhos do próprio Synand (0.4.0) |
+| S Pen | Toque comum nos apps; pressão só nos desenhos do próprio Synand |
 | Depuração | O app não usa depuração, nem sem fio, por enquanto |
 | Extras | Copiar e colar, enviar arquivos, foto e gravação da tela |
 | Aparência | Expressivo (Material 3 Expressive) ou Vidro (barras translúcidas), à escolha |
@@ -30,10 +30,11 @@
    três dedos, qualidade automática, bateria e “fazer tocar”, diagnóstico de Wi-Fi, registro de acessos, aviso de versão
    desencontrada e convidado temporário só ver.
 4. **Correções** (0.3.1): som, gravação, arquivos, fazer tocar, qualidade automática, D-pad na TV, trava do app e convidado.
+5. **Uso diário** (0.4.0): notificações, mídia, volume, brilho e apps do outro aparelho, cursor com rastro, leitura de texto,
+   links e QR, anotação com caneta, barra personalizável, saúde no cartão, aviso de aparelho novo, troca de chaves e Android 13.
 
 Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
 
-- **0.4.0**, uso diário: 2, 3, 6, 13, 16, 19 (sem pressão nos outros apps), 20, 44, 45, 46, 49 e Android 13. O visual atual continua.
 - **0.5.0**, vários aparelhos: 5, 10, 11, 15, 21, 27, 31, 32, 36, 47, 53.
 - **0.6.0**, além do espelho: 1, 26 (só dentro do Synand), 30, 35, 37, 39, 40, 41.
 - **Sem data:** 25, mostrando só conteúdo do Synand. Estender a tela com outros apps exigiria depuração.
@@ -54,6 +55,14 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
   Synand no destino; sem isso, o texto não entra.
 - **Convidado:** senha temporária de 15 minutos no QR, só ver, sem parear e sem salvar o aparelho. Revogar ou expirar encerra também a sessão
   em andamento.
+- **Notificações e mídia:** um serviço de acesso às notificações, que a pessoa libera nas configurações do Android. As
+  notificações só saem com a opção ligada, numa sessão confirmada e nunca para convidado. As permanentes, os resumos de grupo e as
+  secretas ficam de fora. Sem o acesso, os botões de mídia ainda funcionam como teclas.
+- **Volume e brilho à distância:** o volume muda de verdade; o brilho vale só até o fim da sessão, sem mexer na configuração.
+- **Leitura da tela:** ML Kit com o modelo dentro do app e ZXing para QR. O transporte de estatísticas do ML Kit é removido no
+  manifesto. Só abre `http` e `https`, com o endereço inteiro à vista.
+- **Troca de chaves:** cria outra identidade e esquece todos os pares. A chave nova não é apresentada pela antiga, porque isso não
+  protegeria se a antiga tivesse vazado.
 - **TV sem Android:** descoberta SSDP/UPnP (o nome vem de um pedido HTTP feito só à própria TV) e Wake-on-LAN quando há MAC conhecido ou informado. Sem controle nem espelho:
   essas TVs não executam o app.
 
@@ -98,6 +107,9 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
   imagem transmitida, e desligar o painel encerraria a captura.
 - Travar a orientação usa uma camada invisível sobre a tela; alguns apps ignoram e giram mesmo assim.
 - A gravação grava a tela de quem controla (com a imagem remota), não o vídeo puro do outro aparelho.
+- Legenda e faixa de áudio só aparecem nos controles de mídia quando o player as oferece ao Android; muitos não oferecem.
+- O Android pode esconder o conteúdo de notificações com códigos de verificação.
+- O cursor e o ponteiro desenhados no aparelho controlado também aparecem na imagem transmitida.
 - Bloquear o aparelho espelhado encerra a captura.
 - Um toque de verdade na tela espelhada interrompe o gesto feito à distância.
 - O app usa API alvo 36. Ao passar para a 37, será preciso pedir a permissão `ACCESS_LOCAL_NETWORK`.

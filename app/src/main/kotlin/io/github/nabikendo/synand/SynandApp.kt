@@ -5,6 +5,7 @@ import android.content.Context
 import android.provider.Settings
 import android.os.Build
 import io.github.nabikendo.synand.host.HostController
+import io.github.nabikendo.synand.host.Notifications
 import io.github.nabikendo.synand.net.Discovery
 import io.github.nabikendo.synand.net.PeerStore
 import io.github.nabikendo.synand.net.wifiSocket
@@ -38,7 +39,7 @@ class SynandApp : Application() {
         super.onCreate()
         graph = Graph(this)
         graph.server.start()
-        graph.discovery.announce(graph.server.port)
+        graph.discovery.announce(graph.server.port, graph.identity.fingerprint)
         MainScope().launch {
             graph.peers.all.collect {
                 publishShortcuts(this@SynandApp, it)
@@ -54,7 +55,11 @@ val Context.graph: Graph get() = (applicationContext as SynandApp).graph
 class Graph(private val app: Application) {
     fun appContext(): Application = app
 
-    val identity = loadIdentity(File(app.noBackupFilesDir, "identity"))
+    private val identityFile = File(app.noBackupFilesDir, "identity")
+
+    @Volatile
+    var identity = loadIdentity(identityFile)
+        private set
     val peers = PeerStore(app)
     val preferences = Preferences(app)
     val lock = AppLock(app, preferences)
@@ -69,7 +74,7 @@ class Graph(private val app: Application) {
     val activeLink = MutableStateFlow<Link?>(null)
     val justPaired = MutableSharedFlow<Peer>(extraBufferCapacity = 1)
     val host = HostController(app)
-    val discovery = Discovery(app, identity.fingerprint)
+    val discovery = Discovery(app)
 
     /** Verdadeiro enquanto este aparelho está vendo a tela do outro. */
     val viewing = MutableStateFlow(false)
@@ -80,12 +85,20 @@ class Graph(private val app: Application) {
         override fun redeemGuestToken(token: ByteArray) = guestTokens.redeem(token)
         override fun onAccepted(peer: Peer, justPaired: Boolean) {
             if (justPaired) peers.save(peer) else peers.refresh(peer)
-            if (justPaired) this@Graph.justPaired.tryEmit(peer)
+            if (justPaired) {
+                this@Graph.justPaired.tryEmit(peer)
+                Notifications.showNewDevice(app, peer)
+            }
         }
     }
 
-    val server = openServer()
-    val client = LinkClient(identity, ::self) { wifiSocket(app) }
+    @Volatile
+    var server = openServer()
+        private set
+
+    @Volatile
+    var client = openClient()
+        private set
 
     fun deviceName(): String =
         cleanName(Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
@@ -128,6 +141,7 @@ class Graph(private val app: Application) {
             answer.await()
         }
         val latency = System.currentTimeMillis() - started
+        status?.let { peers.setHealth(peer.fingerprint, it) }
         peers.setLatency(peer.fingerprint, latency)
         peers.refresh(
             link.peer.copy(
@@ -168,6 +182,28 @@ class Graph(private val app: Application) {
         host.stopPeer(fingerprint)
     }
 
+    /**
+     * Cria uma identidade nova para este aparelho. Quem tinha a chave antiga não entra mais, e ninguém reconhece este
+     * aparelho até parear de novo: aceitar a chave nova por confiança na antiga não serviria se a antiga vazou.
+     */
+    suspend fun changeKeys() {
+        val fresh = withContext(Dispatchers.IO) { Identity.generate().also { saveIdentity(identityFile, it) } }
+        host.stop()
+        activeLink.value?.close()
+        pairingTokens.revoke()
+        guestTokens.revoke()
+        // A porta fecha antes de esquecer os pares: nada novo entra com a chave antiga.
+        withContext(Dispatchers.IO) { server.close() }
+        identity = fresh
+        peers.all.value.forEach { peers.remove(it.fingerprint) }
+        server = withContext(Dispatchers.IO) { openServer() }
+        client = openClient()
+        server.start()
+        discovery.announce(server.port, fresh.fingerprint)
+    }
+
+    private fun openClient() = LinkClient(identity, ::self) { wifiSocket(app) }
+
     /** Faz o outro aparelho tocar. Devolve false se ele não respondeu. */
     suspend fun ring(peer: Peer): Boolean {
         val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
@@ -200,12 +236,14 @@ class Graph(private val app: Application) {
 
         fun loadIdentity(file: File): Identity {
             if (file.exists()) return Identity.decode(file.readBytes())
-            val identity = Identity.generate()
+            return Identity.generate().also { saveIdentity(file, it) }
+        }
+
+        fun saveIdentity(file: File, identity: Identity) {
             // Grava em outro arquivo e renomeia, para nunca restar uma identidade pela metade.
             val temporary = File(file.path + ".tmp")
             temporary.writeBytes(identity.encode())
             check(temporary.renameTo(file)) { "Não foi possível salvar a identidade" }
-            return identity
         }
     }
 }

@@ -7,8 +7,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.media.projection.MediaProjectionConfig
-import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -34,6 +32,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.host.wholeScreenRequest
 import io.github.nabikendo.synand.ui.LockGate
 import io.github.nabikendo.synand.ui.SynandTheme
 import synand.core.Endpoint
@@ -54,6 +53,11 @@ class ViewerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.hasExtra(EXTRA_OPEN_NOTIFICATION)) {
+            // Aviso de uma sessão que já acabou: não há mais onde abrir.
+            finish()
+            return
+        }
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -103,6 +107,12 @@ class ViewerActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val key = intent.getStringExtra(EXTRA_OPEN_NOTIFICATION) ?: return
+        if (!graph.lock.locked.value) model.openNotification(key)
+    }
+
     private fun connect() {
         val bounds = windowManager.maximumWindowMetrics.bounds
         val last = model.state.value
@@ -147,7 +157,8 @@ class ViewerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MUTE -> model.tvKey(TvKey.MUTE)
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> model.tvKey(TvKey.PLAY_PAUSE)
             KeyEvent.KEYCODE_MENU -> model.tvKey(TvKey.MENU)
-            KeyEvent.KEYCODE_BACK -> model.press(RemoteButton.BACK)
+            // Passa pelo mesmo caminho do gesto: fecha o que estiver aberto por cima antes de voltar no outro aparelho.
+            KeyEvent.KEYCODE_BACK -> onBackPressedDispatcher.onBackPressed()
             KeyEvent.KEYCODE_HOME -> model.press(RemoteButton.HOME)
             else -> return super.onKeyDown(keyCode, event)
         }
@@ -200,8 +211,7 @@ class ViewerActivity : ComponentActivity() {
             RecordingService.stop()
             return
         }
-        val manager = getSystemService(MediaProjectionManager::class.java)
-        recordConsent.launch(manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()))
+        recordConsent.launch(wholeScreenRequest(this))
     }
 
     override fun onDestroy() {
@@ -217,6 +227,13 @@ class ViewerActivity : ComponentActivity() {
         private const val EXTRA_GUEST_PORT = "guestPort"
         private const val EXTRA_GUEST_TOKEN = "guestToken"
         private const val EXTRA_GUEST_NAME = "guestName"
+        private const val EXTRA_OPEN_NOTIFICATION = "openNotification"
+
+        /** Volta para a sessão em andamento e abre no outro aparelho a notificação tocada aqui. */
+        fun openNotificationIntent(context: Context, key: String): Intent =
+            Intent(context, ViewerActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_OPEN_NOTIFICATION, key)
 
         fun intent(
             context: Context,

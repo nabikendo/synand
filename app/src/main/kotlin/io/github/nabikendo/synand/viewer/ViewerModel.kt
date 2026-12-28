@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.host.Notifications
 import io.github.nabikendo.synand.host.ViewerAudio
 import io.github.nabikendo.synand.statusMessage
 import kotlinx.coroutines.Dispatchers
@@ -21,13 +22,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import synand.core.AccessEntry
 import synand.core.AdaptiveQuality
+import synand.core.AppEntry
+import synand.core.Caps
 import synand.core.DeniedException
 import synand.core.DenyReason
 import synand.core.DeviceKind
 import synand.core.EndReason
 import synand.core.Endpoint
+import synand.core.FULL_PRESSURE
 import synand.core.Link
+import synand.core.MediaAction
 import synand.core.Message
+import synand.core.NotificationSharing
 import synand.core.OrientationMode
 import synand.core.Peer
 import synand.core.PointerAction
@@ -73,7 +79,16 @@ data class ViewerState(
     val recording: Boolean = false,
     val orientationLocked: Boolean = false,
     val guest: Boolean = false,
+    /** Recursos que o outro aparelho anunciou; ver Caps. */
+    val capabilities: Int = 0,
+    /** Volume e brilho do outro aparelho em porcentagem; -1 quando não dá para mudar. */
+    val remoteVolume: Int = -1,
+    val remoteBrightness: Int = -1,
+    val apps: List<AppEntry>? = null,
+    val media: Message.MediaState? = null,
+    val notifications: NotificationSharing? = null,
 ) {
+    fun offers(capability: Int) = capabilities and capability != 0
     val canTouch get() = controlEnabled && !watchOnly && !guest
 }
 
@@ -98,6 +113,10 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var link: Link? = null
     private var attempt = 0
+
+    private companion object {
+        const val POINTER_COLOR = 0xFFFF3B30.toInt()
+    }
 
     fun connect(
         fingerprint: String,
@@ -156,6 +175,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     graph.peers.refresh(opened.peer.copy(lastSeenMs = System.currentTimeMillis()))
                 }
                 link = opened
+                status.update { it.copy(capabilities = opened.peer.capabilities) }
                 graph.activeLink.value = opened
                 opened.statusProvider = { statusMessage(getApplication()) }
                 opened.start(Listener(opened))
@@ -218,6 +238,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
     fun touch(event: MotionEvent, width: Int, height: Int) {
         val link = link ?: return
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
+            cursor(event.x / width, event.y / height)
+        }
         fun send(action: TouchAction, index: Int) = link.send(
             Message.Touch(
                 action,
@@ -246,6 +269,62 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 System.currentTimeMillis(),
             ),
         )
+    }
+
+    /** Mostra na tela do outro aparelho onde está o cursor, se a pessoa quiser. */
+    fun cursor(x: Float, y: Float) {
+        if (!graph.preferences.cursorThere.value || !status.value.canTouch || !status.value.offers(Caps.CURSOR)) return
+        link?.send(Message.Cursor((x.coerceIn(0f, 1f) * 65535).toInt(), (y.coerceIn(0f, 1f) * 65535).toInt(), visible = true))
+    }
+
+    fun setCursorThere(on: Boolean) {
+        graph.preferences.setCursorThere(on)
+        if (!on) link?.send(Message.Cursor(0, 0, visible = false))
+    }
+
+    fun setRemoteVolume(percent: Int) {
+        if (!status.value.canTouch || percent == status.value.remoteVolume) return
+        link?.send(Message.SetVolume(percent))
+        status.update { it.copy(remoteVolume = percent) }
+    }
+
+    fun setRemoteBrightness(percent: Int) {
+        if (!status.value.canTouch || percent == status.value.remoteBrightness) return
+        link?.send(Message.SetBrightness(percent))
+        // O outro lado só guarda um ajuste de brilho por vez.
+        status.update { it.copy(remoteBrightness = percent, dimmed = false, blackout = false) }
+    }
+
+    fun askApps() {
+        if (status.value.canTouch) link?.send(Message.AppListRequest)
+    }
+
+    fun openApp(packageName: String) {
+        if (status.value.canTouch) link?.send(Message.OpenApp(packageName))
+    }
+
+    fun watchMedia(on: Boolean) {
+        link?.send(Message.MediaWatch(on))
+        if (!on) status.update { it.copy(media = null) }
+    }
+
+    fun media(action: MediaAction, positionMs: Long = 0, extra: String = "") {
+        if (status.value.canTouch) link?.send(Message.MediaCommand(action, positionMs, extra))
+    }
+
+    /** Pede ou dispensa as notificações do outro aparelho. */
+    fun setPeerNotifications(on: Boolean) {
+        graph.preferences.setPeerNotifications(on)
+        link?.send(Message.NotificationWatch(on))
+        if (!on) {
+            status.update { it.copy(notifications = null) }
+            Notifications.cancelAllPeer(getApplication())
+        }
+    }
+
+    /** A pessoa tocou aqui numa notificação de lá. */
+    fun openNotification(key: String) {
+        if (status.value.canTouch) link?.send(Message.NotificationOpen(key))
     }
 
     fun press(button: RemoteButton) {
@@ -288,12 +367,13 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         link?.send(Message.TextInput(action, ""))
     }
 
-    fun pointer(action: PointerAction, x: Float, y: Float) {
+    fun pointer(action: PointerAction, x: Float, y: Float, pressure: Float = 1f) {
         link?.send(
             Message.Pointer(
                 action,
                 (x.coerceIn(0f, 1f) * 65535).toInt(), (y.coerceIn(0f, 1f) * 65535).toInt(),
-                0xFFFF3B30.toInt(),
+                POINTER_COLOR,
+                (pressure.coerceIn(0f, 1f) * FULL_PRESSURE).toInt(),
             ),
         )
     }
@@ -353,6 +433,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         audio.release()
         graph.viewing.value = false
         if (graph.activeLink.value === link) graph.activeLink.value = null
+        Notifications.cancelAllPeer(getApplication())
     }
 
     private fun end(ending: Ending) {
@@ -360,6 +441,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending), recording = false) }
         graph.viewing.value = false
         if (graph.activeLink.value === link) graph.activeLink.value = null
+        Notifications.cancelAllPeer(getApplication())
         if (wasShowing && sessionStartedMs > 0) {
             graph.accessLog.add(
                 AccessEntry(status.value.peerName, sessionStartedMs, System.currentTimeMillis(), hosting = false, guest = status.value.guest),
@@ -389,6 +471,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                     if (!status.value.guest) {
+                        graph.peers.setHealth(fingerprint, message)
                         graph.peers.update(fingerprint) { peer ->
                             peer.copy(
                                 battery = message.battery, charging = message.charging,
@@ -421,6 +504,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     if (first) {
                         if (status.value.soundOn) source.send(Message.SetAudio(true))
                         if (status.value.blackout) source.send(Message.DimLevel(0f))
+                        if (graph.preferences.peerNotifications.value && status.value.offers(Caps.NOTIFICATIONS) && !status.value.guest) {
+                            source.send(Message.NotificationWatch(true))
+                        }
                     }
                 }
                 is Message.VideoFrame -> {
@@ -435,6 +521,12 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                         soundProblem = message.reason.takeIf { reason -> reason.isNotEmpty() },
                     )
                 }
+                is Message.Levels -> status.update { it.copy(remoteVolume = message.volume, remoteBrightness = message.brightness) }
+                is Message.AppList -> status.update { it.copy(apps = message.apps) }
+                is Message.MediaState -> status.update { it.copy(media = message) }
+                is Message.NotificationAccess -> status.update { it.copy(notifications = message.state) }
+                is Message.NotificationPosted -> showNotification(message)
+                is Message.NotificationRemoved -> Notifications.cancelPeer(getApplication(), message.key)
                 is Message.InvertAccepted -> {
                     // O outro lado vai conectar de volta; esta tela fecha e espera como hospedeiro.
                     Handler(Looper.getMainLooper()).post { disconnect() }
@@ -450,6 +542,14 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 )
                 else -> Unit
             }
+        }
+
+        private fun showNotification(message: Message.NotificationPosted) {
+            // Pode chegar uma atrasada, depois de desligar aqui ou de a sessão acabar.
+            if (!graph.preferences.peerNotifications.value || status.value.phase !is ViewerPhase.Showing) return
+            val app = getApplication<Application>()
+            val shown = Notifications.showPeer(app, status.value.peerName, message, ViewerActivity.openNotificationIntent(app, message.key))
+            if (!shown) graph.inbox.events.tryEmit("${message.app}: ${message.title} ${message.text}".trim().take(200))
         }
 
         override fun onClosed() {

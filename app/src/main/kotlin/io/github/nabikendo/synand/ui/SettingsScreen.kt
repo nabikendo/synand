@@ -1,7 +1,11 @@
 package io.github.nabikendo.synand.ui
 
 import android.Manifest
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,6 +65,8 @@ import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.host.NotificationRelay
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -220,6 +226,12 @@ private fun PrivacySection() {
     val clipboard by graph.preferences.clipboardSync.collectAsStateWithLifecycle()
     val sound by graph.preferences.soundOn.collectAsStateWithLifecycle()
     val blackout by graph.preferences.privacyBlackout.collectAsStateWithLifecycle()
+    val shareNotifications by graph.preferences.shareNotifications.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    // A pessoa libera o acesso fora do app: confere de novo a cada volta.
+    val notificationAccess = remember(lifecycle) { NotificationRelay.hasAccess(context) }
+    var changingKeys by remember { mutableStateOf(false) }
     val entries by graph.accessLog.entries.collectAsStateWithLifecycle()
     var micGranted by remember {
         mutableStateOf(
@@ -244,6 +256,28 @@ private fun PrivacySection() {
                 ToggleRow(R.drawable.ic_watch, R.string.blackout_setting, R.string.blackout_setting_help, blackout) {
                     graph.preferences.setPrivacyBlackout(it)
                 }
+                ToggleRow(R.drawable.ic_bell, R.string.share_notifications, R.string.share_notifications_help, shareNotifications) {
+                    graph.preferences.setShareNotifications(it)
+                }
+                HorizontalDivider()
+                Text(stringResource(R.string.notification_access), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(
+                    stringResource(R.string.notification_access_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (notificationAccess) Text(stringResource(R.string.done), style = MaterialTheme.typography.bodyMedium)
+                FilledTonalButton({ openNotificationAccess(context) }, ButtonDefaults.shapes()) {
+                    Text(stringResource(if (notificationAccess) R.string.notification_access_change else R.string.allow))
+                }
+                HorizontalDivider()
+                Text(stringResource(R.string.change_keys), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(
+                    stringResource(R.string.change_keys_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton({ changingKeys = true }, ButtonDefaults.shapes()) { Text(stringResource(R.string.change_keys_action)) }
                 HorizontalDivider()
                 Text(stringResource(R.string.keyboard_section), style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
@@ -291,6 +325,24 @@ private fun PrivacySection() {
                 )
             }
         }
+        val keysChanged = stringResource(R.string.change_keys_done)
+        if (changingKeys) {
+            AlertDialog(
+                onDismissRequest = { changingKeys = false },
+                title = { Text(stringResource(R.string.change_keys_title)) },
+                text = { Text(stringResource(R.string.change_keys_body)) },
+                confirmButton = {
+                    TextButton({
+                        changingKeys = false
+                        scope.launch {
+                            graph.changeKeys()
+                            graph.inbox.events.tryEmit(keysChanged)
+                        }
+                    }) { Text(stringResource(R.string.change_keys_action)) }
+                },
+                dismissButton = { TextButton({ changingKeys = false }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
         if (entries.isNotEmpty()) {
             SectionTitle(R.string.access_log)
             ContentCard {
@@ -322,6 +374,25 @@ private fun PrivacySection() {
             }
         }
     }
+}
+
+/** Direto na opção do Synand; TVs e alguns aparelhos só têm a lista geral, ou nenhuma das duas. */
+private fun openNotificationAccess(context: android.content.Context) {
+    val direct = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        .putExtra(
+            android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+            NotificationRelay.component(context).flattenToString(),
+        )
+    val list = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    for (intent in listOf(direct, list)) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: android.content.ActivityNotFoundException) {
+            // Tenta a próxima.
+        }
+    }
+    context.graph.inbox.events.tryEmit(context.getString(R.string.notification_access_missing))
 }
 
 @Composable

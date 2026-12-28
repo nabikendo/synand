@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import synand.core.Message
+import synand.core.Peer
 
 object Notifications {
     const val MIRROR_ID = 1
@@ -82,6 +84,78 @@ object Notifications {
             .setContentTitle(context.getString(R.string.recording_now))
             .setOngoing(true)
             .build()
+    }
+
+    private const val NEW_DEVICE_ID = 7
+    private const val PEER_ID = 8
+    private const val SECURITY_CHANNEL = "security"
+    private const val PEER_CHANNEL = "peer"
+
+    /** Um aparelho acabou de ser pareado aqui: se não foi a pessoa, dá para tirar na hora. */
+    fun showNewDevice(context: Context, peer: Peer) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(SECURITY_CHANNEL, context.getString(R.string.channel_security), NotificationManager.IMPORTANCE_HIGH),
+        )
+        val code = peer.fingerprint.hashCode()
+        val remove = PendingIntent.getBroadcast(
+            context, code, PairingAlertReceiver.intent(context, peer.fingerprint), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val open = PendingIntent.getActivity(
+            context, 2, Intent(context, io.github.nabikendo.synand.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = context.getString(R.string.new_device_text)
+        manager.notify(
+            peer.fingerprint, NEW_DEVICE_ID,
+            Notification.Builder(context, SECURITY_CHANNEL)
+                .setSmallIcon(R.drawable.ic_key)
+                .setContentTitle(context.getString(R.string.new_device_title, peer.name))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .addAction(Notification.Action.Builder(null, context.getString(R.string.new_device_remove), remove).build())
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    fun cancelNewDevice(context: Context, fingerprint: String) =
+        context.getSystemService(NotificationManager::class.java).cancel(fingerprint, NEW_DEVICE_ID)
+
+    /** Notificação do aparelho controlado, mostrada aqui. Devolve false se este aparelho não deixa o app notificar. */
+    fun showPeer(context: Context, peerName: String, message: Message.NotificationPosted, open: Intent): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return false
+        manager.createNotificationChannel(
+            NotificationChannel(PEER_CHANNEL, context.getString(R.string.channel_peer), NotificationManager.IMPORTANCE_HIGH),
+        )
+        val tap = PendingIntent.getActivity(
+            context, message.key.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        manager.notify(
+            message.key, PEER_ID,
+            Notification.Builder(context, PEER_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notifications)
+                .setSubText(context.getString(R.string.peer_notification_source, message.app, peerName))
+                .setContentTitle(message.title.ifBlank { message.app })
+                .setContentText(message.text)
+                .setStyle(Notification.BigTextStyle().bigText(message.text))
+                .setContentIntent(tap)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .build(),
+        )
+        return true
+    }
+
+    fun cancelPeer(context: Context, key: String) =
+        context.getSystemService(NotificationManager::class.java).cancel(key, PEER_ID)
+
+    /** Fim da sessão: as notificações do outro aparelho não abrem mais nada. */
+    fun cancelAllPeer(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.id == PEER_ID }.forEach { manager.cancel(it.tag, PEER_ID) }
     }
 
     fun cancelRecording(context: Context) =

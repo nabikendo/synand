@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import synand.core.DeviceKind
+import synand.core.Message
 import synand.core.Peer
 import java.io.File
 
@@ -19,6 +21,10 @@ class PeerStore(private val context: Context) {
     /** Latência conhecida por aparelho, em milissegundos. Só em memória. */
     private val latencyState = MutableStateFlow<Map<String, Long>>(emptyMap())
     val latency: StateFlow<Map<String, Long>> = latencyState
+
+    /** Espaço, memória e temperatura informados por último. Só em memória: envelhecem rápido. */
+    private val healthState = MutableStateFlow<Map<String, Message.Status>>(emptyMap())
+    val health: StateFlow<Map<String, Message.Status>> = healthState
 
     fun find(fingerprint: String): Peer? = state.value.find { it.fingerprint == fingerprint }
 
@@ -71,6 +77,8 @@ class PeerStore(private val context: Context) {
         photoFile(fingerprint).delete()
         lastImageFile(fingerprint).delete()
     }
+
+    fun setHealth(fingerprint: String, status: Message.Status) = healthState.update { it + (fingerprint to status) }
 
     fun setLatency(fingerprint: String, ms: Long) {
         latencyState.value = latencyState.value + (fingerprint to ms)

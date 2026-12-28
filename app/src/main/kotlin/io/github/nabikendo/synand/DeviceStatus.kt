@@ -62,6 +62,8 @@ fun statusMessage(context: Context): Message.Status {
         ramFreeMb = memory.availMem / (1024 * 1024),
         wifiDbm = wifiDbm,
         uptimeMin = SystemClock.elapsedRealtime() / 60_000,
+        // Zero exato é o que aparelhos sem sensor (TV, emulador) costumam informar.
+        temperatureTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)?.takeIf { it != 0 },
     )
 }
 

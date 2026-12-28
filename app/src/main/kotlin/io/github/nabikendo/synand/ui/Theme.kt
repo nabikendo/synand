@@ -2,6 +2,7 @@ package io.github.nabikendo.synand.ui
 
 import android.app.UiModeManager
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -69,8 +70,13 @@ private fun isEmulator(): Boolean =
         ) ||
         Build.HARDWARE in setOf("goldfish", "ranchu")
 
+/** O ajuste de contraste só existe do Android 14 em diante. */
 @Composable
-private fun rememberHighContrast(): Boolean {
+private fun rememberHighContrast(): Boolean = if (Build.VERSION.SDK_INT >= 34) rememberSystemContrast() >= 0.5f else false
+
+@RequiresApi(34)
+@Composable
+private fun rememberSystemContrast(): Float {
     val context = LocalContext.current
     val modes = remember { context.getSystemService(UiModeManager::class.java) }
     var contrast by remember { mutableFloatStateOf(modes.contrast) }
@@ -79,5 +85,5 @@ private fun rememberHighContrast(): Boolean {
         modes.addContrastChangeListener(context.mainExecutor, listener)
         onDispose { modes.removeContrastChangeListener(listener) }
     }
-    return contrast >= 0.5f
+    return contrast
 }

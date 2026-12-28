@@ -106,6 +106,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import synand.core.DetectedTv
 import synand.core.DeviceKind
+import synand.core.Message
 import synand.core.Peer
 import synand.core.formatBytes
 import synand.core.versionMismatch
@@ -312,12 +313,7 @@ private fun StatsPanel() {
                     )
                     LinearProgressIndicator(progress = { own.battery / 100f }, modifier = Modifier.fillMaxWidth())
                 }
-                if (own.storageFreeMb > 0) {
-                    StatLine(R.drawable.ic_file, stringResource(R.string.storage_free, formatBytes(own.storageFreeMb * 1024 * 1024)))
-                }
-                if (own.ramFreeMb > 0) {
-                    StatLine(R.drawable.ic_mirror, stringResource(R.string.ram_free, formatBytes(own.ramFreeMb * 1024 * 1024)))
-                }
+                HealthLines(own)
             }
         }
         ContentCard {
@@ -381,6 +377,22 @@ private fun StatsPanel() {
                 }
             }
         }
+    }
+}
+
+/** Espaço, memória e temperatura. O que o aparelho não informou não aparece. */
+@Composable
+private fun HealthLines(status: Message.Status) {
+    if (status.storageFreeMb > 0) {
+        StatLine(R.drawable.ic_file, stringResource(R.string.storage_free, formatBytes(status.storageFreeMb * 1024 * 1024)))
+    }
+    if (status.ramFreeMb > 0) {
+        StatLine(R.drawable.ic_mirror, stringResource(R.string.ram_free, formatBytes(status.ramFreeMb * 1024 * 1024)))
+    }
+    status.temperatureTenths?.let { tenths ->
+        // Acima disso o Android começa a reduzir brilho e desempenho.
+        val hot = tenths >= 430
+        StatLine(R.drawable.ic_temperature, stringResource(if (hot) R.string.temperature_hot else R.string.temperature, tenths / 10))
     }
 }
 
@@ -562,6 +574,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
         }
     }
 
+    val health by graph.peers.health.collectAsStateWithLifecycle()
     val mismatch = versionMismatch(appVersion(context), peer.appVersion, peer.capabilities)
     ContentCard(
         modifier
@@ -714,6 +727,9 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
                     color = if (peer.battery <= 15 && !peer.charging) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
+        }
+        health[peer.fingerprint]?.let { status ->
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) { HealthLines(status) }
         }
         if (mismatch) {
             Surface(

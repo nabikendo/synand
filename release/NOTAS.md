@@ -1,35 +1,40 @@
-Synand 0.3.1
+Synand 0.4.0
 
-Versão de correções. Vários recursos da 0.3.0 não funcionavam ou falhavam em silêncio. Atualize os **dois** aparelhos.
+Recursos para o dia a dia. Atualize os **dois** aparelhos: quase todos os recursos novos da sessão exigem a 0.4.0 em ambos.
 
-## Corrigido
+## Novo na sessão
 
-- **Qualidade automática**: a imagem ficava borrada quando a tela do outro aparelho estava quase parada. Agora só cai quando há atraso de verdade.
-- **Som do outro aparelho**: chegava, mas não tocava.
-- **Gravar sessão**: não gravava. Agora salva em Filmes/Synand e avisa se der errado.
-- **Enviar arquivo**: arquivos maiores podiam travar ou aparecer como enviados sem chegar inteiros. O app só diz que enviou depois da confirmação do outro lado e desiste se a conexão cair. Nomes longos mantêm a extensão.
-- **Fazer tocar**: o pedido nunca saía deste aparelho.
-- **Copiar e colar**: texto muito longo derrubava a conexão. Agora vai até o limite de 64 KB.
-- **TV**: no modo controle remoto, as setas e o OK movem o foco na Android TV. TVs detectadas na rede mostram o nome.
-- **Widget e botão rápido** abrem o último aparelho que você usou, e não o último que apareceu na rede.
-- O aviso de bateria fraca aparece uma vez, os botões da tela inicial não cortam mais o nome e textos trocados em Configurações foram acertados.
+- **Volume, brilho e apps**: mude o volume e o brilho do outro aparelho e abra um app dele pela lista. O brilho volta ao normal no fim da sessão.
+- **Controles de mídia**: veja o que está tocando, pause, avance, volte e pule para qualquer ponto. Legenda e faixa de áudio aparecem quando o player oferece.
+- **Notificações de lá aqui**: durante a sessão, o que chega no outro aparelho aparece neste, e um toque abre lá. Vem desligado e pede sua autorização no aparelho que envia.
+- **Ler texto, links e QR**: copie o texto da tela remota ou abra aqui um link ou QR Code que esteja nela. Funciona sem internet.
+- **Anotar na imagem**: risque sobre uma foto da tela remota e salve. Com a S Pen, a pressão muda a grossura do traço, também no ponteiro.
+- **Meu cursor lá**: mostra no outro aparelho, com rastro, onde você está tocando.
+- **Barra personalizável**: escolha até 8 botões e a ordem deles.
 
-## Segurança e privacidade
+## Segurança
 
-- **Convidado** não alcança mais o texto copiado, e revogar ou expirar o código encerra a sessão dele.
-- **Trava com digital** vale também para o widget, os atalhos e o botão rápido, e fecha de novo depois de 30 segundos fora do app.
-- Desparear um aparelho encerra o que ele estiver fazendo aqui.
-- "Apagar a tela dele" agora se chama **Escurecer ao máximo**: a tela vai para o brilho mínimo, e quem estiver perto ainda pode enxergar.
+- **Aviso de aparelho novo**: quando alguém pareia com este aparelho, uma notificação avisa e permite remover na hora.
+- **Trocar chaves** (Configurações): se um aparelho pareado foi perdido, ninguém pareado antes entra mais. É preciso parear de novo.
+
+## Também mudou
+
+- Funciona no **Android 13** ou mais novo.
+- O cartão mostra espaço livre, memória e temperatura do outro aparelho.
+- O ponteiro acerta o lugar com zoom e em telas com recorte, e o desenho some sozinho aqui também.
+- No Android 15 e anteriores, o botão voltar fecha o painel aberto antes de voltar no outro aparelho.
+- O app ficou maior por causa do leitor de texto, que vem dentro dele.
 
 ## Instalar
 
-Requer Android 14 ou mais novo. A 0.4.0 terá suporte ao **Android 13 ou superior**.
+Requer Android 13 ou mais novo.
 
 - No Brasil, o Android só instala apps de desenvolvedores não registrados depois de ativar o [fluxo avançado](https://developer.android.com/developer-verification/guides/faq?hl=en), que tem uma espera única de 24 horas.
 - Em aparelhos Samsung, desligue o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).
 
 ## Limites desta versão
 
-- Testada num emulador com Android 17, ainda não em aparelhos reais. O controle remoto e a detecção de TVs não foram testados numa TV.
-- O teclado de quem controla exige ativar e escolher o teclado Synand no aparelho controlado.
+- Ainda não testada em aparelhos reais nem com uma S Pen de verdade.
+- Nos outros apps, a caneta funciona como toque comum, sem pressão.
+- O cursor e o ponteiro desenhados lá também aparecem na imagem que você vê.
 - TV sem Android: só detecção e Wake-on-LAN, sem controle nem espelho.

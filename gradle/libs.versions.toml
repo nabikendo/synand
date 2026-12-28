@@ -8,6 +8,7 @@ camera = "1.7.0"
 core = "1.20.0"
 coroutines = "1.11.0"
 zxing = "3.6.0"
+mlkitText = "16.0.1"
 bouncycastle = "1.87"
 junit = "4.13.2"
 androidxTestRunner = "1.7.0"
@@ -25,6 +26,7 @@ camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cam
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camera" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camera" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
 junit = { module = "junit:junit", version.ref = "junit" }

@@ -251,7 +251,7 @@ class ContinuityTest {
     @Test
     fun encostarEntregaOCodigoSoComATelaAberta() {
         assertEquals(null, NfcPairing.read(NfcPairing::answer))
-        val code = PairingCode("Celular de teste", List(12) { "192.168.100.$it" }, 4_000, graph.identity.fingerprint, ByteArray(32) { it.toByte() })
+        val code = PairingCode("Celular de teste", List(12) { "192.168.100.$it" }, 4_000, graph.identity.fingerprint, ByteArray(16) { it.toByte() })
         try {
             NfcPairing.shown = code.toUri()
             assertEquals(code.toUri(), NfcPairing.read(NfcPairing::answer)?.toUri())

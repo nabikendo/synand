@@ -354,10 +354,12 @@ class MirrorTest {
         Device.screenshot("cinema-video-4-livre")
         tapPicture()
         Device.waitFor("controles do cinema") { Unit.takeIf { Device.isShowing("Sair do modo cinema") } }
+        Thread.sleep(800) // Os controles aparecem aos poucos.
         Device.screenshot("cinema-video-5-controles")
         assertTrue("o toque no cinema não pode ir para o outro aparelho", inbox.messages.none { it is Message.Touch })
         Device.shell("input keyevent KEYCODE_BACK")
         Device.waitFor("volta dos botões") { Unit.takeIf { Device.isShowing("Mais opções") } }
+        link.end(EndReason.FINISHED)
     }
 
     @Test

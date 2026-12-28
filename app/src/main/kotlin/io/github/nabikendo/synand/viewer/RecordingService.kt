@@ -92,11 +92,12 @@ class RecordingService : Service() {
             setOutputFile(file.fileDescriptor)
             prepare()
         }
+        // Antes de ligar a tela: um quadro que chega com o gravador parado pode se perder, e a gravação sai vazia.
+        recorder.start()
         display = projection.createVirtualDisplay(
             "Synand-gravacao", size.width, size.height, resources.configuration.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, recorder.surface, null, null,
         )
-        recorder.start()
     }
 
     /** Fecha o vídeo e o publica na galeria, ou apaga se não deu certo. */

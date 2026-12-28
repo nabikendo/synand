@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.MotionEvent
@@ -58,7 +59,30 @@ object Device {
     }
 
     fun <T : Any> waitFor(what: String, timeoutMs: Long = 15_000, probe: () -> T?): T =
-        poll(timeoutMs, probe) ?: throw AssertionError("Tempo esgotado esperando: $what")
+        poll(timeoutMs, probe) ?: throw AssertionError("Tempo esgotado esperando: $what. ${describeScreen()}")
+
+    /** O que estava na tela quando a espera falhou: sem isso, o erro não diz se a culpa é do app ou do teste. */
+    private fun describeScreen(): String = runCatching {
+        // Telas protegidas não deixam capturar.
+        automation.takeScreenshot()?.let { save("falha-${System.currentTimeMillis()}", it) }
+        val root = freshRoot() ?: return@runCatching "Nenhuma janela ativa."
+        val texts = mutableListOf<String>()
+        fun collect(node: AccessibilityNodeInfo) {
+            (node.text ?: node.contentDescription)?.let { texts += it.toString() }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(::collect)
+        }
+        collect(root)
+        "Na tela de ${root.packageName}: $texts"
+    }.getOrElse { "Sem leitura da tela: $it" }
+
+    /** Lê a tela de novo, sem a cópia guardada: ela pode ser de antes de o conteúdo aparecer e não se atualizar. */
+    private fun freshRoot(): AccessibilityNodeInfo? {
+        if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
+        return automation.rootInActiveWindow
+    }
+
+    private fun findOnScreen(label: String): AccessibilityNodeInfo? =
+        automation.rootInActiveWindow?.let { find(it, label) } ?: freshRoot()?.let { find(it, label) }
 
     private fun <T : Any> poll(timeoutMs: Long, probe: () -> T?): T? {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -74,7 +98,7 @@ object Device {
     /** Toca no controle com este texto ou descrição, como uma pessoa faria. */
     fun tap(label: String) {
         val bounds = waitFor("\"$label\" na tela") {
-            automation.rootInActiveWindow?.let { find(it, label) }?.let { node -> Rect().also(node::getBoundsInScreen) }
+            findOnScreen(label)?.let { node -> Rect().also(node::getBoundsInScreen) }
         }
         shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
         // Espera a animação assentar, para o próximo toque não cair num controle em movimento.
@@ -89,7 +113,7 @@ object Device {
         val screen = screenSize(context)
         var last: Rect? = null
         waitFor("\"$label\" ao alcance", timeoutMs = 30_000) {
-            val bounds = automation.rootInActiveWindow?.let { find(it, label) }?.let { node -> Rect().also(node::getBoundsInScreen) }
+            val bounds = findOnScreen(label)?.let { node -> Rect().also(node::getBoundsInScreen) }
             val reachable = bounds != null && !bounds.isEmpty && bounds.bottom < screen.height * 8 / 10
             if (reachable && bounds == last) return@waitFor bounds
             last = bounds
@@ -101,7 +125,7 @@ object Device {
         }
     }
 
-    fun isShowing(label: String) = automation.rootInActiveWindow?.let { find(it, label) } != null
+    fun isShowing(label: String) = findOnScreen(label) != null
 
     private fun find(node: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
         if (node.text?.toString() == label || node.contentDescription?.toString() == label) return node

@@ -11,8 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,17 +43,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import java.text.DateFormat
+import java.util.Date
 import synand.core.LinkQuality
 import synand.core.Route
 import synand.core.SessionReport
-import java.text.DateFormat
-import java.util.Date
 
 /** Como foi cada sessão aberta deste aparelho: atraso, dados e bateria. */
 @Composable
-fun HistoryScreen(onBack: () -> Unit) {
+fun HistoryScreen() {
     val reports by LocalContext.current.graph.accessLog.reports.collectAsStateWithLifecycle()
-    Page(stringResource(R.string.history), onBack = onBack) { padding ->
+    Page(stringResource(R.string.history), maxWidth = 1240.dp) { padding ->
         if (reports.isEmpty()) {
             Text(
                 stringResource(R.string.history_empty),
@@ -61,7 +62,10 @@ fun HistoryScreen(onBack: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             items(reports, key = { it.startedAtMs }) { report ->
                 ContentCard { ReportSummary(report, Modifier.padding(20.dp)) }
             }

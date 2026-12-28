@@ -22,18 +22,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
+import io.github.nabikendo.synand.AppStyle
 
 /**
  * Desenho do outro aparelho. A tela acende quando ele está ao alcance; quem usa a imagem também escreve o
@@ -92,7 +91,9 @@ fun DevicePicture(kind: synand.core.DeviceKind, lit: Boolean, modifier: Modifier
 fun DeviceBackdrop(lit: Boolean, content: @Composable BoxScope.() -> Unit) {
     val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
     val progress by animateFloatAsState(if (lit) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "forma")
-    val color = MaterialTheme.colorScheme.tertiaryContainer
+    // No Vidro só há uma cor por cartão, para o desenho não disputar com o conteúdo.
+    val colors = MaterialTheme.colorScheme
+    val color = if (LocalStyle.current == AppStyle.GLASS) colors.primaryContainer.copy(alpha = 0.6f) else colors.tertiaryContainer
     Box(
         Modifier.fillMaxSize().clipToBounds().drawBehind {
             val side = size.minDimension * 1.18f
@@ -104,23 +105,6 @@ fun DeviceBackdrop(lit: Boolean, content: @Composable BoxScope.() -> Unit) {
         content = content,
     )
 }
-
-/** Fundo do estilo Vidro: os dois aparelhos, enormes, com as cores do papel de parede. */
-fun DrawScope.drawGlassBackground(base: Color, first: Color, second: Color) {
-    drawRect(base)
-    val unit = size.maxDimension
-    rotate(-18f, pivot = Offset(size.width, 0f)) {
-        silhouette(Offset(size.width - unit * 0.42f, -unit * 0.06f), Size(unit * 0.62f, unit * 0.4f), first, second)
-    }
-    rotate(14f, pivot = Offset(0f, size.height)) {
-        silhouette(Offset(-unit * 0.04f, size.height - unit * 0.5f), Size(unit * 0.27f, unit * 0.54f), second, first)
-    }
-}
-
-private fun DrawScope.silhouette(topLeft: Offset, size: Size, from: Color, to: Color) = drawRoundRect(
-    Brush.linearGradient(listOf(from, to), topLeft, topLeft + Offset(size.width, size.height)),
-    topLeft, size, CornerRadius(size.minDimension * 0.16f),
-)
 
 /** Papel de parede em miniatura: um horizonte simples, que lê bem até em tamanho pequeno. */
 private fun DrawScope.drawWallpaper(sky: Color, near: Color, far: Color, alpha: Float) {

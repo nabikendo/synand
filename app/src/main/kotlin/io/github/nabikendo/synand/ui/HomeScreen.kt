@@ -1,22 +1,6 @@
 package io.github.nabikendo.synand.ui
 
 import android.Manifest
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ToggleButton
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import io.github.nabikendo.synand.net.Cable
-import io.github.nabikendo.synand.viewer.SideBySideActivity
-import synand.core.Caps
-import synand.core.InviteAnswer
-import synand.core.InviteMode
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -40,18 +24,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,18 +46,21 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -80,6 +68,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,43 +80,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.appVersion
-import io.github.nabikendo.synand.deviceKind
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.ControlService
 import io.github.nabikendo.synand.host.HostController
+import io.github.nabikendo.synand.net.Cable
 import io.github.nabikendo.synand.net.Discovery
 import io.github.nabikendo.synand.statusMessage
+import io.github.nabikendo.synand.viewer.SideBySideActivity
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import io.github.nabikendo.synand.viewer.ViewerMode
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import synand.core.Caps
 import synand.core.DetectedTv
 import synand.core.DeviceKind
+import synand.core.InviteAnswer
+import synand.core.InviteMode
 import synand.core.Message
 import synand.core.Peer
 import synand.core.formatBytes
 import synand.core.versionMismatch
-import java.io.File
-import java.text.DateFormat
-import java.util.Date
 
 private enum class DeviceFilter(val label: Int) {
     ALL(R.string.filter_all), ONLINE(R.string.filter_online), FAVORITES(R.string.filter_favorites), TVS(R.string.filter_tvs)
@@ -136,12 +131,8 @@ private enum class DeviceFilter(val label: Int) {
 @Composable
 fun HomeScreen(
     snackbar: SnackbarHostState,
-    onShowCode: () -> Unit,
-    onScan: () -> Unit,
-    onGuest: () -> Unit,
     onSettings: () -> Unit,
     onHistory: () -> Unit,
-    onProfile: () -> Unit,
     onNews: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -190,18 +181,8 @@ fun HomeScreen(
 
     Page(
         stringResource(R.string.connections),
-        subtitle = stringResource(R.string.connections_subtitle),
-        action = {
-            BarButton(R.drawable.ic_person, R.string.profile, onProfile)
-            BarButton(R.drawable.ic_settings, R.string.settings, onSettings)
-        },
-        bottomBar = {
-            ActionBar {
-                PairButton(R.drawable.ic_qr, R.string.show_code, onShowCode)
-                PairButton(R.drawable.ic_scan, R.string.scan_code, onScan)
-                PairButton(R.drawable.ic_key, R.string.guest_short, onGuest)
-            }
-        },
+        // Com a barra lateral aberta, Configurações já está nela.
+        action = { if (LocalNavPlacement.current != NavPlacement.SIDE) BarButton(R.drawable.ic_settings, R.string.settings, onSettings) },
         snackbar = snackbar,
         maxWidth = 1240.dp,
     ) { padding ->
@@ -209,7 +190,7 @@ fun HomeScreen(
             val wide = maxWidth >= 980.dp
             Row(Modifier.fillMaxSize()) {
                 LazyVerticalStaggeredGrid(
-                    StaggeredGridCells.Adaptive(330.dp),
+                    StaggeredGridCells.Adaptive(300.dp),
                     Modifier.weight(1f).fillMaxHeight(),
                     contentPadding = padding,
                     verticalItemSpacing = 16.dp,
@@ -287,7 +268,7 @@ fun HomeScreen(
                 }
                 if (wide) {
                     Column(
-                        Modifier.width(340.dp).fillMaxHeight()
+                        Modifier.width(300.dp).fillMaxHeight()
                             .verticalScroll(rememberScrollState())
                             .padding(top = padding.calculateTopPadding(), end = 16.dp, bottom = 24.dp),
                         Arrangement.spacedBy(16.dp),
@@ -372,11 +353,14 @@ private fun StatsPanel(onHistory: () -> Unit) {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.session_stats), style = MaterialTheme.typography.titleMediumEmphasized)
                 if (traffic.isEmpty()) {
-                    Text(
-                        stringResource(R.string.no_session_yet),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    // O tráfego só vale enquanto o app está aberto; o resumo da última sessão fica guardado.
+                    if (reports.isEmpty()) {
+                        Text(
+                            stringResource(R.string.no_session_yet),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 } else {
                     val peak = traffic.maxOf { it.bytesPerSecond }.coerceAtLeast(1)
                     val total = traffic.sumOf { it.bytesPerSecond }
@@ -684,7 +668,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
         // Cabeçalho com foto, última imagem ou desenho do aparelho sobre um fundo colorido.
         Box(
             Modifier.fillMaxWidth().height(190.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(if (LocalStyle.current == AppStyle.GLASS) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer),
         ) {
             val photo = remember(peer.fingerprint, photoTick) {
                 graph.peers.photoFile(peer.fingerprint).takeIf { it.exists() }
@@ -937,7 +921,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
 private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -> Unit, onTouchpad: () -> Unit) {
     val height = ButtonDefaults.MediumContainerHeight
     val touches = List(3) { remember { MutableInteractionSource() } }
-    val padding = PaddingValues(horizontal = 12.dp)
+    val padding = PaddingValues(horizontal = 8.dp)
     ButtonGroup(
         overflowIndicator = { menu ->
             IconButton({ menu.show() }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more_options)) }
@@ -947,7 +931,7 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
         customItem(
             {
                 Button(
-                    onControl, ButtonDefaults.shapesFor(height), Modifier.weight(1.4f).animateWidth(touches[0]).heightIn(min = height),
+                    onControl, ButtonDefaults.shapesFor(height), Modifier.weight(1.3f).animateWidth(touches[0]).heightIn(min = height),
                     colors = if (isVisible) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
                     contentPadding = padding, interactionSource = touches[0],
                 ) { LivelyLabel(R.string.control, touches[0], MaterialTheme.typography.titleMediumEmphasized) }
@@ -957,7 +941,7 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
         customItem(
             {
                 FilledTonalButton(
-                    onWatch, ButtonDefaults.shapesFor(height), Modifier.weight(1f).animateWidth(touches[1]).heightIn(min = height),
+                    onWatch, ButtonDefaults.shapesFor(height), Modifier.weight(0.95f).animateWidth(touches[1]).heightIn(min = height),
                     contentPadding = padding, interactionSource = touches[1],
                 ) { LivelyLabel(R.string.watch_only, touches[1]) }
             },
@@ -966,7 +950,7 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
         customItem(
             {
                 FilledTonalButton(
-                    onTouchpad, ButtonDefaults.shapesFor(height), Modifier.weight(1.1f).animateWidth(touches[2]).heightIn(min = height),
+                    onTouchpad, ButtonDefaults.shapesFor(height), Modifier.weight(1.3f).animateWidth(touches[2]).heightIn(min = height),
                     contentPadding = padding, interactionSource = touches[2],
                 ) { LivelyLabel(R.string.touchpad, touches[2]) }
             },
@@ -1031,23 +1015,6 @@ private fun PeerMenu(
             item(R.drawable.ic_photo, R.string.choose_photo, onPhoto)
             item(R.drawable.ic_close, R.string.remove_photo, onRemovePhoto)
             item(R.drawable.ic_close, R.string.unpair, onUnpair)
-        }
-    }
-}
-
-@Composable
-private fun RowScope.PairButton(icon: Int, label: Int, onClick: () -> Unit) {
-    TextButton(
-        onClick,
-        ButtonDefaults.shapes(),
-        Modifier.weight(1f),
-        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-    ) {
-        // Ícone em cima: lado a lado, os três nomes não cabem num celular.
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(icon), null, Modifier.size(22.dp))
-            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

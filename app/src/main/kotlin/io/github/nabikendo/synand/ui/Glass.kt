@@ -78,8 +78,8 @@ fun Modifier.glass(shadow: Dp = 18.dp): Modifier {
     var position by remember { mutableStateOf(Offset.Zero) }
     var lensSize by remember { mutableStateOf(Size.Zero) }
     val colors = MaterialTheme.colorScheme
-    // O mais transparente que mantém o texto acima de 4,5:1 com um botão ou a tela apagada do desenho atrás.
-    val fill = if (colors.isLight) colors.surfaceBright.copy(alpha = 0.52f) else colors.surfaceContainerHigh.copy(alpha = 0.64f)
+    // Fosco o bastante para o que passa atrás virar só cor, nunca forma: os nomes das abas ficam por cima.
+    val fill = if (colors.isLight) colors.surfaceBright.copy(alpha = 0.8f) else colors.surfaceContainerHigh.copy(alpha = 0.82f)
     val rim = rimBrush(if (colors.isLight) 1f else 0.5f)
     val shade = if (colors.isLight) 0.16f else 0.4f
     return this
@@ -90,11 +90,11 @@ fun Modifier.glass(shadow: Dp = 18.dp): Modifier {
                 lensSize = size
                 shader.setFloatUniform("size", size.width, size.height)
                 shader.setFloatUniform("depth", 16.dp.toPx())
-                shader.setFloatUniform("bend", 36.dp.toPx())
-                val blur = 7.dp.toPx()
+                shader.setFloatUniform("bend", 24.dp.toPx())
+                val blur = 22.dp.toPx()
                 val soft = RenderEffect.createChainEffect(
                     RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP),
-                    RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.4f) })),
+                    RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.2f) })),
                 )
                 lens.renderEffect = RenderEffect
                     .createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), soft)

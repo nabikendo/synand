@@ -65,6 +65,12 @@ class Preferences(context: Context) {
     /** Nome escolhido no perfil. Vazio: vale o nome que o aparelho tem no Android. */
     val deviceName: StateFlow<String> = deviceNameState
 
+    private val sidebarState = MutableStateFlow(prefs.getBoolean("sidebar", true))
+
+    /** Em telas largas, navegar pela barra lateral em vez das abas no topo. */
+    val sidebar: StateFlow<Boolean> = sidebarState
+
+    fun setSidebar(value: Boolean) = save(sidebarState, "sidebar", value, value)
     fun setDeviceName(value: String) = save(deviceNameState, "device_name", value, value)
     fun setEco(value: EcoMode) = save(ecoState, "eco", value.name, value)
     fun setShareNotifications(value: Boolean) = save(shareNotificationsState, "share_notifications", value, value)

@@ -34,6 +34,9 @@ versão e latência, com **Controlar**, **Só ver** e **Touchpad**. Dá para ren
 aparelho tocar e enviar arquivo pelo menu do cartão. Em tablet ou paisagem aparece um painel lateral com este aparelho,
 tráfego da última sessão e acessos recentes.
 
+O **Perfil**, ao lado das Configurações, mostra a bateria, os aparelhos pareados e o tempo em sessão deste aparelho, com o uso
+dos últimos sete dias. Ali também se troca o nome que os outros veem.
+
 Durante a sessão, o painel de opções traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),
 controle remoto para TV (D-pad, OK, volume), som do outro aparelho, teclado de quem controla, ponteiro de apresentação,
 escurecer a tela do controlado até o brilho mínimo, travar a orientação, captura da tela remota, gravação, janela flutuante (PiP),
@@ -91,8 +94,8 @@ em 15 minutos, sem parear), trava do app com digital (vale também para o widget
 - Para digitar no outro aparelho, ative o **teclado Synand** nele (Configurações do Synand explica). Ele só escreve o que
   chega do aparelho pareado.
 
-Quando sair versão nova, o próprio app avisa na tela inicial e atualiza por ali, depois de conferir a assinatura. Na
-primeira vez, o Android pede para autorizar o Synand a instalar apps. Atualize os dois aparelhos.
+Quando sair versão nova, o próprio app avisa na tela inicial. **Ver novidades** mostra o que muda, e só dali ele baixa e
+atualiza, depois de conferir a assinatura. Na primeira vez, o Android pede para autorizar o Synand a instalar apps. Atualize os dois aparelhos.
 
 ### Instalar num Samsung com Android 17
 

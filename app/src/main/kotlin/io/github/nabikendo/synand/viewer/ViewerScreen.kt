@@ -94,6 +94,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.ui.BigNumbers
+import io.github.nabikendo.synand.ui.batteryNumbers
+import io.github.nabikendo.synand.ui.bytesNumber
 import io.github.nabikendo.synand.ui.DevicePicture
 import io.github.nabikendo.synand.ui.LocalStyle
 import io.github.nabikendo.synand.ui.MainButton
@@ -114,7 +117,6 @@ import synand.core.TouchAction
 import synand.core.TouchpadCursor
 import synand.core.TvKey
 import synand.core.Zoom
-import synand.core.formatBytes
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -820,16 +822,10 @@ private fun MorePanel(
 /** Dados e bateria desta sessão até agora. */
 @Composable
 private fun UsageLine(state: ViewerState) {
-    val parts = buildList {
-        add(stringResource(R.string.usage_data, formatBytes(state.bytes)))
-        state.batteryUsed?.let { add(stringResource(R.string.usage_battery_here, it)) }
-        state.peerBatteryUsed?.let { add(stringResource(R.string.usage_battery_there, it)) }
-    }
-    Text(
-        parts.joinToString("\n"),
+    BigNumbers(
+        listOf(bytesNumber(state.bytes, stringResource(R.string.number_data))) + batteryNumbers(state.batteryUsed, state.peerBatteryUsed),
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        MaterialTheme.typography.titleLargeEmphasized,
     )
 }
 

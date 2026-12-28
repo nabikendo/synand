@@ -60,6 +60,12 @@ class Preferences(context: Context) {
     /** Quando pedir imagem mais leve para poupar bateria. */
     val eco: StateFlow<EcoMode> = ecoState
 
+    private val deviceNameState = MutableStateFlow(prefs.getString("device_name", null).orEmpty())
+
+    /** Nome escolhido no perfil. Vazio: vale o nome que o aparelho tem no Android. */
+    val deviceName: StateFlow<String> = deviceNameState
+
+    fun setDeviceName(value: String) = save(deviceNameState, "device_name", value, value)
     fun setEco(value: EcoMode) = save(ecoState, "eco", value.name, value)
     fun setShareNotifications(value: Boolean) = save(shareNotificationsState, "share_notifications", value, value)
     fun setPeerNotifications(value: Boolean) = save(peerNotificationsState, "peer_notifications", value, value)

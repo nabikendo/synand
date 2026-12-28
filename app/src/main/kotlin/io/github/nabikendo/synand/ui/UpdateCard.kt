@@ -21,51 +21,44 @@ import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.UpdateState
 import io.github.nabikendo.synand.graph
 
-/** Cartão de novidades na tela inicial. Só aparece quando há versão nova e o "Mais tarde" não está valendo. */
+/**
+ * Aviso de versão nova. Só aparece quando há uma e o "Mais tarde" não está valendo. Leva à tela de
+ * novidades: baixar é decisão de lá, depois de ver o que muda.
+ */
 @Composable
-fun UpdateCard(state: UpdateState, modifier: Modifier = Modifier) {
+fun UpdateCard(state: UpdateState, onNews: () -> Unit, modifier: Modifier = Modifier) {
     val offer = state.offer ?: return
-    val context = LocalContext.current
-    val updater = context.graph.updater
+    val updater = LocalContext.current.graph.updater
     ContentCard(modifier) {
         Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
             Text(
                 stringResource(R.string.update_available, offer.version),
                 style = MaterialTheme.typography.titleMediumEmphasized,
             )
-            val notes = offer.notes.lineSequence()
-                .map { it.trim().removePrefix("#").trim() }
-                .filter { it.isNotEmpty() && it != "Synand ${offer.version}" }
-                .take(6)
-                .joinToString("\n")
-            if (notes.isNotEmpty()) {
-                Text(notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             Text(
-                stringResource(R.string.update_explanation),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(R.string.update_card_help),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (state.downloading) {
-                LinearWavyProgressIndicator(
-                    progress = { state.progress ?: 0f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodySmall)
-            }
-            state.message?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
+            UpdateProgress(state)
             Row(Modifier.fillMaxWidth(), Arrangement.End, Alignment.CenterVertically) {
                 TextButton(updater::dismiss, enabled = !state.downloading) {
                     Text(stringResource(R.string.update_later))
                 }
-                Button(
-                    { updater.downloadAndInstall(context) },
-                    ButtonDefaults.shapes(),
-                    enabled = !state.downloading,
-                ) { Text(stringResource(R.string.update_now)) }
+                Button(onNews, ButtonDefaults.shapes()) { Text(stringResource(R.string.update_news)) }
             }
         }
+    }
+}
+
+/** Andamento do download e o que deu errado, no cartão e na tela de novidades. */
+@Composable
+fun UpdateProgress(state: UpdateState) {
+    if (state.downloading) {
+        LinearWavyProgressIndicator(progress = { state.progress ?: 0f }, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodySmall)
+    }
+    state.message?.let {
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
     }
 }

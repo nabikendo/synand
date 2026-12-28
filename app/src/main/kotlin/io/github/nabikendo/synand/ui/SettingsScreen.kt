@@ -70,7 +70,7 @@ import io.github.nabikendo.synand.host.NotificationRelay
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onNews: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val preferences = context.graph.preferences
     val style by preferences.style.collectAsStateWithLifecycle()
@@ -124,7 +124,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Column {
                 SectionTitle(R.string.update_title)
                 if (update.offer != null) {
-                    UpdateCard(update)
+                    UpdateCard(update, onNews)
                 } else {
                     ContentCard {
                         Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {

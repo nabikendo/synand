@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import synand.core.AccessEntry
 import synand.core.Caps
 import synand.core.DeviceInfo
 import synand.core.EcoMode
@@ -267,6 +268,37 @@ class ManyDevicesTest {
         }
         graph.accessLog.clear()
         assertTrue(graph.accessLog.reports.value.isEmpty())
+    }
+
+    @Test
+    fun perfilMostraUsoETrocaONome() {
+        val now = System.currentTimeMillis()
+        graph.accessLog.clear()
+        graph.accessLog.add(AccessEntry("Tablet da sala", now - 90 * 60_000, now, hosting = false))
+        graph.preferences.setDeviceName("Celular da Ana")
+        try {
+            assertEquals("Celular da Ana", graph.deviceName())
+            // O nome escolhido é o que o outro aparelho recebe.
+            assertEquals("Celular da Ana", connect(Identity.generate(), "Celular de teste").first.peer.name)
+            openApp()
+            Device.tap("Perfil")
+            Device.waitFor("perfil") { Unit.takeIf { Device.isShowing("Celular da Ana") && Device.isShowing("Sua semana") } }
+            Device.screenshot("perfil")
+            Device.tap("Trocar o nome deste aparelho")
+            Device.waitFor("janela do nome") { Unit.takeIf { Device.isShowing("Salvar") } }
+            Device.tap("Cancelar")
+            Device.tap("Mostrar código")
+            Device.waitFor("tela do código") {
+                Unit.takeIf { Device.isShowing(Device.context.getString(R.string.qr_code)) || Device.isShowing(Device.context.getString(R.string.direct_use)) }
+            }
+            Device.shell("input keyevent KEYCODE_BACK")
+            Device.waitFor("volta ao perfil") { Unit.takeIf { Device.isShowing("Sua semana") } }
+        } finally {
+            graph.preferences.setDeviceName("")
+            graph.accessLog.clear()
+        }
+        assertEquals(graph.androidName(), graph.deviceName())
+        assertEquals(0L, graph.accessLog.usage.value.totalMs)
     }
 
     @Test

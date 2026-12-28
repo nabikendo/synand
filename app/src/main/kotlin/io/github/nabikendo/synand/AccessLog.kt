@@ -10,6 +10,9 @@ import synand.core.AccessEntry
 import synand.core.Route
 import synand.core.SessionReport
 import synand.core.TrafficSample
+import synand.core.UsageLog
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Registro local de sessões e amostras de tráfego da última sessão, para o painel. */
 class AccessLog(context: Context) {
@@ -20,15 +23,23 @@ class AccessLog(context: Context) {
     private val trafficState = MutableStateFlow(loadTraffic())
     val traffic: StateFlow<List<TrafficSample>> = trafficState
 
+    private val usageState = MutableStateFlow(loadUsage())
+
+    /** Tempo em sessão, vendo ou sendo visto. Fica mesmo depois que as sessões antigas saem do registro. */
+    val usage: StateFlow<UsageLog> = usageState
+
     @Synchronized
     fun clear() {
+        usageState.value = UsageLog()
         entriesState.value = emptyList()
         reportsState.value = emptyList()
         trafficState.value = emptyList()
         prefs.edit { clear() }
     }
 
+    @Synchronized
     fun add(entry: AccessEntry) {
+        val usage = usageState.value.plus(entry.span, entriesState.value.map { it.span }, ZoneId.systemDefault())
         val next = (listOf(entry) + entriesState.value).take(MAX_ENTRIES)
         prefs.edit {
             putString(
@@ -38,8 +49,11 @@ class AccessLog(context: Context) {
                         .put("hosting", it.hosting).put("guest", it.guest)
                 }).toString(),
             )
+            putLong("usage_total", usage.totalMs)
+            putString("usage_days", JSONObject(usage.days.mapKeys { it.key.toString() }).toString())
         }
         entriesState.value = next
+        usageState.value = usage
     }
 
     @Synchronized
@@ -101,6 +115,19 @@ class AccessLog(context: Context) {
                 item.optBoolean("hosting"), item.optBoolean("guest"),
             )
         }
+    }
+
+    private val AccessEntry.span get() = startedAtMs..endedAtMs
+
+    private fun loadUsage(): UsageLog {
+        // Antes da 0.6.0 não havia soma: começa pelas sessões que ainda estão no registro.
+        val days = prefs.getString("usage_days", null)
+            ?: return UsageLog.of(entriesState.value.reversed().map { it.span }, ZoneId.systemDefault())
+        val json = JSONObject(days)
+        return UsageLog(
+            prefs.getLong("usage_total", 0),
+            json.keys().asSequence().associate { LocalDate.parse(it) to json.getLong(it) },
+        )
     }
 
     private fun loadTraffic(): List<TrafficSample> {

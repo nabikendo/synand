@@ -56,7 +56,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -200,6 +199,7 @@ fun MainButton(
     enabled: Boolean = true,
 ) {
     val height = ButtonDefaults.MediumContainerHeight
+    val touches = remember { MutableInteractionSource() }
     Button(
         onClick,
         ButtonDefaults.shapesFor(height),
@@ -207,5 +207,6 @@ fun MainButton(
         enabled = enabled,
         colors = colors,
         contentPadding = ButtonDefaults.contentPaddingFor(height),
-    ) { Text(stringResource(label), style = MaterialTheme.typography.titleMediumEmphasized, textAlign = TextAlign.Center) }
+        interactionSource = touches,
+    ) { LivelyLabel(label, touches, MaterialTheme.typography.titleMediumEmphasized, wrap = true) }
 }

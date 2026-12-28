@@ -45,7 +45,6 @@ import io.github.nabikendo.synand.graph
 import synand.core.LinkQuality
 import synand.core.Route
 import synand.core.SessionReport
-import synand.core.formatBytes
 import java.text.DateFormat
 import java.util.Date
 
@@ -86,20 +85,28 @@ fun ReportSummary(report: SessionReport, modifier: Modifier = Modifier) {
             report.quality?.let { QualityBadge(it) }
         }
         if (report.latency.size > 1) LatencyChart(report)
-        if (report.latency.isNotEmpty()) {
-            Text(
-                stringResource(R.string.history_latency, report.averageLatencyMs, report.worstLatencyMs),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        val usage = buildList {
-            add(stringResource(R.string.usage_data, formatBytes(report.bytes)))
-            report.batteryUsed?.let { add(stringResource(R.string.usage_battery_here, it)) }
-            report.peerBatteryUsed?.let { add(stringResource(R.string.usage_battery_there, it)) }
-        }
-        Text(usage.joinToString("\n"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BigNumbers(
+            latencyNumbers(report) + bytesNumber(report.bytes, stringResource(R.string.number_data)) +
+                batteryNumbers(report.batteryUsed, report.peerBatteryUsed),
+        )
     }
 }
+
+@Composable
+fun latencyNumbers(report: SessionReport) = if (report.latency.isEmpty()) {
+    emptyList()
+} else {
+    listOf(
+        BigNumber(report.averageLatencyMs.toString(), " ms", stringResource(R.string.number_delay_average)),
+        BigNumber(report.worstLatencyMs.toString(), " ms", stringResource(R.string.number_delay_worst)),
+    )
+}
+
+@Composable
+fun batteryNumbers(here: Int?, there: Int?) = listOfNotNull(
+    here?.let { BigNumber(it.toString(), "%", stringResource(R.string.number_battery_here)) },
+    there?.let { BigNumber(it.toString(), "%", stringResource(R.string.number_battery_there)) },
+)
 
 /** Ícone e palavra, para não depender da cor. */
 @Composable

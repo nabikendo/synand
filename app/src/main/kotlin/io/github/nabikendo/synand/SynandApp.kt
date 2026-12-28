@@ -144,7 +144,10 @@ class Graph(private val app: Application) {
     var client = openClient()
         private set
 
-    fun deviceName(): String =
+    /** Como este aparelho se apresenta aos outros. */
+    fun deviceName(): String = preferences.deviceName.value.ifEmpty { androidName() }.let(::cleanName)
+
+    fun androidName(): String =
         cleanName(Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
 
     /** Mesmo critério do Android para telas grandes. Dobráveis mudam de lado ao abrir. */

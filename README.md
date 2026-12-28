@@ -234,6 +234,8 @@ Sugestões levantadas para próximas versões, ainda não implementadas e sem pr
 
 **111.** Cabo USB-C como caminho principal: detectar os aparelhos ligados por cabo e usar ele, mais rápido e estável que o Wi-Fi
 
+**113.** Sessão por NFC: encostar um aparelho no outro pra conectar, sem procurar na lista
+
 **125.** Modo 120 Hz: em aparelhos com tela rápida, transmitir a 90/120 quadros pra rolagem ficar lisa de verdade
 
 **126.** Codificação por região: só reenviar as partes da tela que mudaram, economizando rede e bateria

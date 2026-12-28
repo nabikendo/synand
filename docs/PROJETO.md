@@ -147,5 +147,6 @@ então serviu só de referência: nenhum código ou imagem veio de lá.
 - A câmera remota não aparece como webcam em outros apps, e o Android a desliga se outro app a tomar.
 - O app não consegue ler o papel de parede atual nem trocar o tema do Android; o tema por horário vale só no Synand.
 - O protetor de tela é ligado pela pessoa nas configurações do Android, e nem todo celular oferece essa opção.
+  No escuro, versões novas do Android podem trocá-lo pelo relógio de pouca luz do próprio sistema.
 - Aproximar para conectar (NFC) não existe: o Android retirou o Beam, e muitos tablets nem têm NFC.
 - O app usa API alvo 36. Ao passar para a 37, será preciso pedir a permissão `ACCESS_LOCAL_NETWORK`.

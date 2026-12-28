@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.media.AudioManager
 import android.provider.MediaStore
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.viewer.ViewerActivity
@@ -418,13 +419,19 @@ class TogetherAndroidTest {
             val opened = runCatching { Device.waitFor("protetor de tela", 40_000) { Unit.takeIf { started() } } }.isSuccess
             assertTrue("não abriu (tela ligada na tomada: $stayOn): ${Device.shell("dumpsys dreams")} ${Device.shell("dumpsys power").take(12_000)}", opened)
             // O fundo é preto; só há pixels claros se o relógio foi desenhado.
-            Device.waitFor("relógio desenhado") {
-                val image = Device.capture()
-                val lit = (0 until image.width step 6).sumOf { x -> (0 until image.height step 6).count { y -> Color.luminance(image.getPixel(x, y)) > 0.3f } }
-                val black = Color.luminance(image.getPixel(image.width / 2, image.height / 10)) < 0.05f
-                Device.save("protetor", image)
-                Unit.takeIf { black && lit > 100 }
-            }
+            val drawn = runCatching {
+                Device.waitFor("relógio desenhado") {
+                    val image = Device.capture()
+                    val lit = (0 until image.width step 6).sumOf { x -> (0 until image.height step 6).count { y -> Color.luminance(image.getPixel(x, y)) > 0.3f } }
+                    val black = Color.luminance(image.getPixel(image.width / 2, image.height / 10)) < 0.05f
+                    Device.save("protetor", image)
+                    Unit.takeIf { black && lit > 100 && started() }
+                }
+            }.isSuccess
+            // O emulador simula um lugar escuro, e nele o Android 17 troca qualquer protetor pelo relógio de pouca luz dele.
+            val replaced = "LowLightClock" in Device.shell("dumpsys dreams")
+            if (!drawn && replaced) Log.w("SynandTest", "O Android trocou o protetor pelo relógio de pouca luz")
+            assertTrue("o relógio não foi desenhado", drawn || replaced)
         } finally {
             Device.shell("settings put system screen_off_timeout $timeout")
             Device.shell("settings put global stay_on_while_plugged_in $stayOn")

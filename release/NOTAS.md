@@ -37,3 +37,4 @@ Requer Android 13 ou mais novo.
 
 - Bluetooth, impressão numa impressora de verdade, cabo, conexão sem roteador e captura de som ainda não foram testados em aparelhos reais.
 - A câmera foi testada só com a câmera simulada do emulador.
+- No escuro, o Android 17 pode mostrar o relógio dele no lugar do protetor de tela do Synand.

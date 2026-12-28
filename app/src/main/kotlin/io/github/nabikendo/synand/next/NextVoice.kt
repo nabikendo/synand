@@ -47,7 +47,9 @@ import synand.core.Message
 import synand.core.RemoteButton
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
@@ -65,6 +67,13 @@ import kotlin.math.sqrt
  * - "intercom" a=1 abrir o alto-falante, a=2 fechar, a=3 pedir para falar,
  *   a=4 trecho de áudio PCM 16 kHz mono em data para tocar aqui (ver Intercom.PHASE_*).
  * - "a11y-cam" a=1 ligar a câmera de acessibilidade, a=0 desligar.
+ *
+ * Opt-ins locais (desligados por padrão, ligados na tela deste aparelho):
+ * "voice-listen" a=1 e "voice-cmd" só com `voice_listen_opt_in`; "a11y-cam"
+ * a=1 só com `a11y_cam_opt_in`; "intercom" (abrir, pedir para falar e trechos
+ * de áudio) só com `intercom_opt_in`, e trecho só toca com o interfone já
+ * aberto aqui — trecho sem abertura é descartado, nunca abre sozinho.
+ * Desligar (a=0, fechar) é sempre aceito.
  *
  * Permissões: RECORD_AUDIO e CAMERA já estão no manifesto. Para o reconhecedor de
  * voz aparecer no Android 11+, o coordenador precisa declarar no manifesto:
@@ -99,45 +108,82 @@ class NextVoice(
     /** Última legenda recebida ou falada, para a tela observar. */
     val caption: StateFlow<String> = captionState
 
+    // Anti-repetição das falas/legendas remotas; só thread principal.
+    private var lastTtsMs = -TTS_MIN_INTERVAL_MS
+    private var lastCaptionText = ""
+    private var lastCaptionMs = -TTS_MIN_INTERVAL_MS
+
+    private fun optIn(key: String): Boolean = NextPrefs.getBoolean(context, key, false)
+
     /** Devolve true se o kind era desta frente. Pode ser chamado de qualquer thread. */
     fun handle(feature: Message.Feature, reply: (Message) -> Unit): Boolean {
         when (feature.kind) {
             "voice-listen" -> main.post {
-                val ok = if (feature.a == 1L) voice.startListening() else {
+                if (feature.a == 1L && !optIn(KEY_VOICE_LISTEN_OPT_IN)) {
                     voice.stopListening()
-                    true
+                    reply(
+                        Message.Feature(
+                            "voice-result", feature.a, 0,
+                            "A opção \"Legendas ouvindo aqui\" está desligada neste aparelho. " +
+                                "Quem está com ele precisa ligá-la nas configurações do Synand " +
+                                "para o outro aparelho poder ouvir.",
+                        ),
+                    )
+                } else {
+                    val ok = if (feature.a == 1L) voice.startListening() else {
+                        voice.stopListening()
+                        true
+                    }
+                    reply(
+                        Message.Feature(
+                            "voice-result", feature.a, if (ok) 1 else 0,
+                            when {
+                                feature.a != 1L -> "Parei de ouvir."
+                                ok -> "Ouvindo… fale o comando."
+                                !VoiceCommands.available(context) ->
+                                    "Este aparelho não tem reconhecimento de voz instalado."
+                                else -> "Sem permissão de microfone neste aparelho."
+                            },
+                        ),
+                    )
                 }
-                reply(
-                    Message.Feature(
-                        "voice-result", feature.a, if (ok) 1 else 0,
-                        when {
-                            feature.a != 1L -> "Parei de ouvir."
-                            ok -> "Ouvindo… fale o comando."
-                            !VoiceCommands.available(context) ->
-                                "Este aparelho não tem reconhecimento de voz instalado."
-                            else -> "Sem permissão de microfone neste aparelho."
-                        },
-                    ),
-                )
             }
             "voice-cmd" -> main.post {
-                val command = VoiceCommands.parse(feature.text)
-                val detail = execute(command)
-                onVoiceCommand(command)
-                reply(
-                    Message.Feature(
-                        "voice-result", command.action.ordinal.toLong(),
-                        if (command.action == VoiceAction.UNKNOWN) 0 else 1, detail,
-                    ),
-                )
+                if (!optIn(KEY_VOICE_LISTEN_OPT_IN)) {
+                    // Comando por voz à distância é ouvir à distância: mesmo opt-in.
+                    reply(
+                        Message.Feature(
+                            "voice-result", 0, 0,
+                            "Comando de voz à distância está desligado neste aparelho. " +
+                                "Quem está com ele precisa ligar \"Legendas ouvindo aqui\" " +
+                                "nas configurações do Synand.",
+                        ),
+                    )
+                } else {
+                    val command = VoiceCommands.parse(feature.text)
+                    val detail = execute(command)
+                    onVoiceCommand(command)
+                    reply(
+                        Message.Feature(
+                            "voice-result", command.action.ordinal.toLong(),
+                            if (command.action == VoiceAction.UNKNOWN) 0 else 1, detail,
+                        ),
+                    )
+                }
             }
             "tts" -> main.post {
                 showCaption(feature.text)
-                val ok = tts.speak(feature.text, flush = feature.a == 1L)
+                val result = speakRemote(feature.text, flush = feature.a == 1L)
                 reply(
                     Message.Feature(
-                        "tts-result", feature.a, if (ok) 1 else 0,
-                        if (ok) "Falando aqui." else "A voz do Android ainda não está pronta aqui.",
+                        "tts-result", feature.a, if (result == SpeakResult.SPOKEN) 1 else 0,
+                        when (result) {
+                            SpeakResult.SPOKEN -> "Falando aqui."
+                            SpeakResult.RATE_LIMITED ->
+                                "Muitas falas seguidas; espere um instante e tente de novo."
+                            SpeakResult.UNAVAILABLE ->
+                                "A voz do Android ainda não está pronta aqui."
+                        },
                     ),
                 )
             }
@@ -149,75 +195,164 @@ class NextVoice(
                 val (language, phrase) = Phrasebook.splitPrefix(feature.text)
                 val translated = Phrasebook.translate(phrase, language)
                 showCaption(translated)
-                val ok = tts.speak(translated, flush = true, language = language)
+                val result = speakRemote(translated, flush = true, language = language)
                 reply(
                     Message.Feature(
-                        "tts-result", 0, if (ok) 1 else 0,
-                        if (translated == phrase && language != "pt") {
-                            "Frase fora do caderno de frases; falei como veio. Tradução livre pede a biblioteca de tradução."
-                        } else {
-                            "Falando: $translated"
+                        "tts-result", 0, if (result == SpeakResult.SPOKEN) 1 else 0,
+                        when {
+                            result == SpeakResult.RATE_LIMITED ->
+                                "Muitas falas seguidas; espere um instante e tente de novo."
+                            result == SpeakResult.UNAVAILABLE ->
+                                "A voz do Android ainda não está pronta aqui."
+                            translated == phrase && language != "pt" ->
+                                "Frase fora do caderno de frases; falei como veio. Tradução livre pede a biblioteca de tradução."
+                            else -> "Falando: $translated"
                         },
                     ),
                 )
             }
             "intercom" -> when (feature.a) {
                 Intercom.PHASE_OPEN -> {
-                    intercom.startPlayer()
-                    reply(Message.Feature("intercom-result", feature.a, 1, "Alto-falante aberto."))
+                    if (!optIn(KEY_INTERCOM_OPT_IN)) {
+                        intercom.stopPlayer()
+                        reply(
+                            Message.Feature(
+                                "intercom-result", feature.a, 0,
+                                "A opção \"Interfone\" está desligada neste aparelho. " +
+                                    "Quem está com ele precisa ligá-la nas configurações " +
+                                    "do Synand para o outro aparelho poder falar aqui.",
+                            ),
+                        )
+                    } else {
+                        val ok = intercom.startPlayer()
+                        reply(
+                            Message.Feature(
+                                "intercom-result", feature.a, if (ok) 1 else 0,
+                                if (ok) "Alto-falante aberto."
+                                else "Não consegui abrir o alto-falante aqui.",
+                            ),
+                        )
+                    }
                 }
                 Intercom.PHASE_CLOSE -> {
                     intercom.stopPlayer()
                     intercom.stopRecording()
                     reply(Message.Feature("intercom-result", feature.a, 1, "Interfone fechado."))
                 }
-                Intercom.PHASE_TALK_REQUEST -> main.post {
-                    onTalkRequest()
-                    reply(Message.Feature("intercom-result", feature.a, 1, "Pedido mostrado aqui."))
+                Intercom.PHASE_TALK_REQUEST -> {
+                    if (!optIn(KEY_INTERCOM_OPT_IN)) {
+                        reply(
+                            Message.Feature(
+                                "intercom-result", feature.a, 0,
+                                "A opção \"Interfone\" está desligada neste aparelho.",
+                            ),
+                        )
+                    } else {
+                        main.post {
+                            onTalkRequest()
+                            reply(
+                                Message.Feature(
+                                    "intercom-result", feature.a, 1, "Pedido mostrado aqui.",
+                                ),
+                            )
+                        }
+                    }
                 }
                 Intercom.PHASE_AUDIO -> {
-                    intercom.play(feature.data)
+                    // Trecho só toca com o opt-in ligado e o interfone já aberto
+                    // aqui; sem abertura, é descartado (nunca abre sozinho).
+                    if (!optIn(KEY_INTERCOM_OPT_IN)) {
+                        intercom.stopPlayer()
+                    } else if (intercom.isPlaying) {
+                        intercom.play(feature.data)
+                    }
                     // Sem resposta por trecho: seria uma mensagem para cada 20 ms.
                 }
                 else -> return false
             }
             "a11y-cam" -> main.post {
-                val ok = if (feature.a == 1L) cameraAccess.start() else {
+                if (feature.a == 1L && !optIn(KEY_A11Y_CAM_OPT_IN)) {
                     cameraAccess.stop()
                     blow.stop()
-                    true
+                    reply(
+                        Message.Feature(
+                            "a11y-result", feature.a, 0,
+                            "A opção \"Acessibilidade por câmera\" está desligada neste " +
+                                "aparelho. Quem está com ele precisa ligá-la nas " +
+                                "configurações do Synand para o outro aparelho poder " +
+                                "ligar a câmera de acessibilidade.",
+                        ),
+                    )
+                } else {
+                    val ok = if (feature.a == 1L) cameraAccess.start() else {
+                        cameraAccess.stop()
+                        blow.stop()
+                        true
+                    }
+                    if (feature.a == 1L && ok) blow.start()
+                    reply(
+                        Message.Feature(
+                            "a11y-result", feature.a, if (ok) 1 else 0,
+                            when {
+                                feature.a != 1L -> "Acessibilidade por câmera desligada."
+                                ok -> "Câmera de acessibilidade ligada."
+                                else -> "Sem permissão de câmera neste aparelho."
+                            },
+                        ),
+                    )
                 }
-                if (feature.a == 1L && ok) blow.start()
-                reply(
-                    Message.Feature(
-                        "a11y-result", feature.a, if (ok) 1 else 0,
-                        when {
-                            feature.a != 1L -> "Acessibilidade por câmera desligada."
-                            ok -> "Câmera de acessibilidade ligada."
-                            else -> "Sem permissão de câmera neste aparelho."
-                        },
-                    ),
-                )
             }
             else -> return false
         }
         return true
     }
 
+    /**
+     * Para tudo de verdade: reconhecedor, TTS (para de falar, sem desligar o
+     * motor), interfone (alto-falante e microfone), câmera e sopro. O que pode
+     * parar já, para já; reconhecedor e câmera exigem a thread principal.
+     */
     fun stopAll() {
-        main.post {
+        intercom.stopPlayer()
+        intercom.stopRecording()
+        tts.stop()
+        captionState.value = ""
+        val stopOnMain = {
             voice.stopListening()
             tts.stop()
             cameraAccess.stop()
             blow.stop()
+            lastCaptionText = ""
+            lastCaptionMs = -TTS_MIN_INTERVAL_MS
         }
-        intercom.stopPlayer()
-        intercom.stopRecording()
+        if (Looper.myLooper() == Looper.getMainLooper()) stopOnMain() else main.post(stopOnMain)
     }
 
     private fun showCaption(text: String) {
+        val now = android.os.SystemClock.uptimeMillis()
+        // Legenda repetida em seguida não mostra de novo.
+        if (text == lastCaptionText && now - lastCaptionMs < TTS_MIN_INTERVAL_MS) return
+        lastCaptionText = text
+        lastCaptionMs = now
         captionState.value = text
         onCaption(text)
+    }
+
+    private enum class SpeakResult { SPOKEN, RATE_LIMITED, UNAVAILABLE }
+
+    /** Fala remota com teto de 1 a cada 2 s, para não virar enxurrada. */
+    private fun speakRemote(
+        text: String,
+        flush: Boolean,
+        language: String = "pt",
+    ): SpeakResult {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTtsMs < TTS_MIN_INTERVAL_MS) return SpeakResult.RATE_LIMITED
+        if (!tts.speak(text, flush = flush, language = language)) {
+            return SpeakResult.UNAVAILABLE
+        }
+        lastTtsMs = now
+        return SpeakResult.SPOKEN
     }
 
     /**
@@ -338,6 +473,14 @@ class NextVoice(
         control.touch(Message.Touch(synand.core.TouchAction.DOWN, 0, 32_768, 32_768, now))
         control.touch(Message.Touch(synand.core.TouchAction.UP, 0, 32_768, 32_768, now + 90))
         return "Toque no centro."
+    }
+
+    private companion object {
+        // Opt-ins locais, desligados por padrão; quem liga é a tela deste aparelho.
+        const val KEY_VOICE_LISTEN_OPT_IN = "voice_listen_opt_in"
+        const val KEY_A11Y_CAM_OPT_IN = "a11y_cam_opt_in"
+        const val KEY_INTERCOM_OPT_IN = "intercom_opt_in"
+        const val TTS_MIN_INTERVAL_MS = 2_000L
     }
 }
 
@@ -640,10 +783,20 @@ class Intercom(context: Context) {
     private var recorder: AudioRecord? = null
     private var recordThread: Thread? = null
     @Volatile private var recording = false
-    private var player: AudioTrack? = null
+
+    // Reprodução em fila/thread próprias: AudioTrack.write bloqueia até o áudio
+    // tocar, e quem chama play() (thread do Link) nunca pode esperar por isso.
+    private val playerLock = Any()
+    @Volatile private var playerSession: PlayerSession? = null
+
+    private class PlayerSession(val track: AudioTrack) {
+        /** ~32 trechos de 20 ms; cheia, o trecho mais velho sai para não atrasar. */
+        val queue = ArrayBlockingQueue<ByteArray>(32)
+        @Volatile var open = true
+    }
 
     val isRecording: Boolean get() = recording
-    val isPlaying: Boolean get() = player != null
+    val isPlaying: Boolean get() = playerSession?.open == true
 
     /** Começa a captar e entrega cada trecho PCM para [onChunk] mandar pela rede. */
     fun startRecording(onChunk: (ByteArray) -> Unit): Boolean {
@@ -674,15 +827,26 @@ class Intercom(context: Context) {
             record.release()
             return false
         }
+        if (runCatching { record.startRecording() }.isFailure) {
+            runCatching { record.release() }
+            return false
+        }
         recorder = record
         recording = true
-        record.startRecording()
-        recordThread = thread(name = "synand-interfone") {
-            val buffer = ByteArray(FRAME_BYTES)
-            while (recording) {
-                val read = record.read(buffer, 0, buffer.size)
-                if (read > 0) onChunk(buffer.copyOf(read))
+        recordThread = runCatching {
+            thread(name = "synand-interfone") {
+                val buffer = ByteArray(FRAME_BYTES)
+                while (recording) {
+                    val read = record.read(buffer, 0, buffer.size)
+                    if (read > 0) onChunk(buffer.copyOf(read))
+                }
             }
+        }.getOrElse {
+            recording = false
+            recorder = null
+            runCatching { record.stop() }
+            runCatching { record.release() }
+            return false
         }
         return true
     }
@@ -695,12 +859,14 @@ class Intercom(context: Context) {
         recordThread = null
     }
 
-    fun startPlayer() {
-        if (player != null) return
+    /** Abre o alto-falante e a thread de reprodução. Devolve se abriu de verdade. */
+    fun startPlayer(): Boolean = synchronized(playerLock) {
+        if (playerSession?.open == true) return true
         val minBuffer = AudioTrack.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
         )
-        player = runCatching {
+        if (minBuffer <= 0) return false
+        val track = runCatching {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -718,21 +884,73 @@ class Intercom(context: Context) {
                 .setBufferSizeInBytes(maxOf(minBuffer, SAMPLE_RATE))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
-                .apply { play() }
-        }.getOrNull()
+        }.getOrNull() ?: return false
+        if (track.state != AudioTrack.STATE_INITIALIZED ||
+            runCatching { track.play() }.isFailure
+        ) {
+            runCatching { track.release() }
+            return false
+        }
+        val session = PlayerSession(track)
+        playerSession = session
+        val started = runCatching {
+            thread(name = "synand-interfone-alto-falante", isDaemon = true) {
+                try {
+                    while (session.open) {
+                        val chunk = session.queue.poll(100, TimeUnit.MILLISECONDS) ?: continue
+                        if (!session.open) break
+                        // write bloqueia aqui, na thread própria — nunca em quem chamou.
+                        val written = runCatching {
+                            session.track.write(chunk, 0, chunk.size)
+                        }.getOrDefault(-1)
+                        if (written < 0) break
+                    }
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                } finally {
+                    session.open = false
+                    runCatching { session.track.stop() }
+                    runCatching { session.track.release() }
+                }
+            }
+        }.isSuccess
+        if (!started) {
+            session.open = false
+            playerSession = null
+            runCatching { track.stop() }
+            runCatching { track.release() }
+            return false
+        }
+        true
     }
 
-    /** Toca um trecho recebido; abre o alto-falante se ainda estiver fechado. */
-    fun play(chunk: ByteArray) {
-        if (chunk.isEmpty()) return
-        if (player == null) startPlayer()
-        runCatching { player?.write(chunk, 0, chunk.size) }
+    /**
+     * Enfileira um trecho recebido para tocar. Só com o interfone já aberto
+     * ([startPlayer]); sem abertura, ou acima do teto de tamanho, descarta.
+     * Nunca bloqueia quem chama.
+     */
+    fun play(chunk: ByteArray): Boolean {
+        if (chunk.isEmpty() || chunk.size > MAX_CHUNK_BYTES) return false
+        val session = playerSession ?: return false
+        if (!session.open) return false
+        val copy = chunk.copyOf()
+        if (session.queue.offer(copy)) return true
+        // Fila cheia: joga o trecho mais velho fora em vez de atrasar a conversa.
+        session.queue.poll()
+        return session.queue.offer(copy)
     }
 
     fun stopPlayer() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
-        player = null
+        val session = synchronized(playerLock) {
+            val current = playerSession
+            playerSession = null
+            current
+        } ?: return
+        session.open = false
+        session.queue.clear()
+        // Acorda um write em andamento; quem libera o AudioTrack é a thread de
+        // reprodução ao sair, para não liberar no meio da escrita.
+        runCatching { session.track.stop() }
     }
 
     /** Feature pronta com um trecho de áudio. */
@@ -743,6 +961,8 @@ class Intercom(context: Context) {
         const val SAMPLE_RATE = 16_000
         /** 20 ms de PCM 16 bits mono a 16 kHz. */
         const val FRAME_BYTES = SAMPLE_RATE / 50 * 2
+        /** Teto do trecho aceito (2 s de áudio); maior que isso é descartado. */
+        const val MAX_CHUNK_BYTES = 64 * 1024
         const val PHASE_OPEN = 1L
         const val PHASE_CLOSE = 2L
         const val PHASE_TALK_REQUEST = 3L
@@ -788,12 +1008,15 @@ class CameraAccessibility(
     override val lifecycle: Lifecycle get() = registry
 
     private var provider: ProcessCameraProvider? = null
+    /** Sobe a cada start/stop: bind de uma geração velha não pode ligar tarde. */
+    @Volatile private var generation = 0
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val runningState = MutableStateFlow(false)
     val running: StateFlow<Boolean> = runningState
 
-    // Acompanhamento do rosto, só na thread de análise.
+    // Acompanhamento do rosto: thread de análise escreve, stop() limpa.
+    private val trackingLock = Any()
     private var baselineX = -1f
     private var baselineY = -1f
     private var lastGestureMs = 0L
@@ -822,41 +1045,61 @@ class CameraAccessibility(
         ) {
             return false
         }
+        val gen = ++generation
         registry.currentState = Lifecycle.State.STARTED
         analysis.setAnalyzer(analysisExecutor) { image ->
             try {
-                analyze(image)
+                if (gen == generation) analyze(image, gen)
             } finally {
                 image.close()
             }
         }
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
+            // Parou (ou religou) antes do future completar: não liga tarde.
+            if (gen != generation) return@addListener
             runCatching {
                 val cameraProvider = future.get()
                 provider = cameraProvider
-                cameraProvider.unbindAll()
+                // Só o nosso use case: unbindAll derrubaria outros usos CameraX.
+                cameraProvider.unbind(analysis)
                 cameraProvider.bindToLifecycle(
                     this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis,
                 )
+                if (gen != generation) {
+                    cameraProvider.unbind(analysis)
+                    return@runCatching
+                }
                 runningState.value = true
-            }.onFailure { Log.w("SynandVoice", "Câmera de acessibilidade falhou", it) }
+            }.onFailure {
+                if (gen == generation) runningState.value = false
+                Log.w("SynandVoice", "Câmera de acessibilidade falhou", it)
+            }
         }, ContextCompat.getMainExecutor(context))
         return true
     }
 
     fun stop() {
-        runCatching { provider?.unbindAll() }
+        generation++
+        runCatching { analysis.clearAnalyzer() }
+        // Só o nosso use case: unbindAll derrubaria outros usos CameraX.
+        runCatching { provider?.unbind(analysis) }
         provider = null
         registry.currentState = Lifecycle.State.CREATED
         runningState.value = false
-        baselineX = -1f
-        baselineY = -1f
-        yHistory.clear()
-        xHistory.clear()
+        synchronized(trackingLock) {
+            baselineX = -1f
+            baselineY = -1f
+            lastGestureMs = 0L
+            faceSeenMs = 0L
+            faceGoneSinceMs = 0L
+            hiddenFired = false
+            yHistory.clear()
+            xHistory.clear()
+        }
     }
 
-    private fun analyze(image: ImageProxy) {
+    private fun analyze(image: ImageProxy, gen: Int) {
         val bitmap = yPlaneToBitmap(image) ?: return
         val faces = arrayOfNulls<FaceDetector.Face>(1)
         val found = runCatching {
@@ -864,51 +1107,54 @@ class CameraAccessibility(
         }.getOrDefault(0)
         val now = android.os.SystemClock.uptimeMillis()
         val face = faces.firstOrNull()
-        if (found == 0 || face == null || face.confidence() < 0.35f) {
-            if (faceSeenMs > 0 && faceGoneSinceMs == 0L) faceGoneSinceMs = now
-            // Rosto some por ~1 s e volta depois: gesto de selecionar.
-            if (faceGoneSinceMs > 0 && now - faceGoneSinceMs in 900..2_500 && !hiddenFired) {
-                hiddenFired = true
-                fire(CameraGesture.FACE_HIDDEN, now)
+        synchronized(trackingLock) {
+            if (gen != generation) return
+            if (found == 0 || face == null || face.confidence() < 0.35f) {
+                if (faceSeenMs > 0 && faceGoneSinceMs == 0L) faceGoneSinceMs = now
+                // Rosto some por ~1 s e volta depois: gesto de selecionar.
+                if (faceGoneSinceMs > 0 && now - faceGoneSinceMs in 900..2_500 && !hiddenFired) {
+                    hiddenFired = true
+                    fire(CameraGesture.FACE_HIDDEN, now, gen)
+                }
+                return
             }
-            return
-        }
-        if (hiddenFired && faceGoneSinceMs > 0) {
-            // Voltou: libera o próximo gesto de esconder.
-            hiddenFired = false
-        }
-        faceSeenMs = now
-        faceGoneSinceMs = 0
-        val midpoint = android.graphics.PointF()
-        face.getMidPoint(midpoint)
-        val x = midpoint.x / bitmap.width
-        val y = midpoint.y / bitmap.height
-        if (baselineX < 0) {
-            baselineX = x
-            baselineY = y
-            return
-        }
-        // A base acompanha devagar a postura, para não exigir cabeça travada.
-        baselineX = baselineX * 0.98f + x * 0.02f
-        baselineY = baselineY * 0.98f + y * 0.02f
-        xHistory.addLast(x - baselineX)
-        yHistory.addLast(y - baselineY)
-        while (xHistory.size > HISTORY) xHistory.removeFirst()
-        while (yHistory.size > HISTORY) yHistory.removeFirst()
+            if (hiddenFired && faceGoneSinceMs > 0) {
+                // Voltou: libera o próximo gesto de esconder.
+                hiddenFired = false
+            }
+            faceSeenMs = now
+            faceGoneSinceMs = 0
+            val midpoint = android.graphics.PointF()
+            face.getMidPoint(midpoint)
+            val x = midpoint.x / bitmap.width
+            val y = midpoint.y / bitmap.height
+            if (baselineX < 0) {
+                baselineX = x
+                baselineY = y
+                return
+            }
+            // A base acompanha devagar a postura, para não exigir cabeça travada.
+            baselineX = baselineX * 0.98f + x * 0.02f
+            baselineY = baselineY * 0.98f + y * 0.02f
+            xHistory.addLast(x - baselineX)
+            yHistory.addLast(y - baselineY)
+            while (xHistory.size > HISTORY) xHistory.removeFirst()
+            while (yHistory.size > HISTORY) yHistory.removeFirst()
 
-        if (now - lastGestureMs < COOLDOWN_MS) return
-        val dx = x - baselineX
-        when {
-            oscillated(yHistory, threshold = 0.045f) -> {
-                yHistory.clear()
-                fire(CameraGesture.NOD, now)
+            if (now - lastGestureMs < COOLDOWN_MS) return
+            val dx = x - baselineX
+            when {
+                oscillated(yHistory, threshold = 0.045f) -> {
+                    yHistory.clear()
+                    fire(CameraGesture.NOD, now, gen)
+                }
+                oscillated(xHistory, threshold = 0.055f) -> {
+                    xHistory.clear()
+                    fire(CameraGesture.SHAKE, now, gen)
+                }
+                dx < -TURN_THRESHOLD -> fire(CameraGesture.HEAD_LEFT, now, gen)
+                dx > TURN_THRESHOLD -> fire(CameraGesture.HEAD_RIGHT, now, gen)
             }
-            oscillated(xHistory, threshold = 0.055f) -> {
-                xHistory.clear()
-                fire(CameraGesture.SHAKE, now)
-            }
-            dx < -TURN_THRESHOLD -> fire(CameraGesture.HEAD_LEFT, now)
-            dx > TURN_THRESHOLD -> fire(CameraGesture.HEAD_RIGHT, now)
         }
     }
 
@@ -920,9 +1166,10 @@ class CameraAccessibility(
         return max > threshold && min < -threshold
     }
 
-    private fun fire(gesture: CameraGesture, nowMs: Long) {
+    private fun fire(gesture: CameraGesture, nowMs: Long, gen: Int) {
         lastGestureMs = nowMs
-        main.post { onGesture(gesture) }
+        // Gesto de geração já parada não chega à tela.
+        main.post { if (gen == generation) onGesture(gesture) }
     }
 
     /** Plano de brilho (Y) vira Bitmap RGB_565 pequeno, formato que o FaceDetector pede. */
@@ -1002,36 +1249,48 @@ class BlowDetector(
             record.release()
             return false
         }
+        if (runCatching { record.startRecording() }.isFailure) {
+            runCatching { record.release() }
+            return false
+        }
         recorder = record
         running = true
-        record.startRecording()
-        thread(name = "synand-sopro") {
-            val buffer = ShortArray(FRAME_SAMPLES)
-            var strongFrames = 0
-            var lastFiredMs = 0L
-            while (running) {
-                val read = record.read(buffer, 0, buffer.size)
-                if (read <= 0) continue
-                var sumSquares = 0.0
-                var crossings = 0
-                for (i in 0 until read) {
-                    val sample = buffer[i].toDouble()
-                    sumSquares += sample * sample
-                    if (i > 0 && (buffer[i - 1] < 0) != (buffer[i] < 0)) crossings++
-                }
-                val rms = sqrt(sumSquares / read)
-                val crossingRate = crossings.toDouble() / read
-                // Sopro: alto (RMS grande) e grave (poucas passagens por zero).
-                // Fala tem RMS menor e muito mais passagens.
-                val blowing = rms > 2_500 && crossingRate < 0.08
-                strongFrames = if (blowing) strongFrames + 1 else 0
-                val now = android.os.SystemClock.uptimeMillis()
-                if (strongFrames >= FRAMES_NEEDED && now - lastFiredMs > 1_500) {
-                    lastFiredMs = now
-                    strongFrames = 0
-                    main.post { onBlow() }
+        val started = runCatching {
+            thread(name = "synand-sopro") {
+                val buffer = ShortArray(FRAME_SAMPLES)
+                var strongFrames = 0
+                var lastFiredMs = 0L
+                while (running) {
+                    val read = record.read(buffer, 0, buffer.size)
+                    if (read <= 0) continue
+                    var sumSquares = 0.0
+                    var crossings = 0
+                    for (i in 0 until read) {
+                        val sample = buffer[i].toDouble()
+                        sumSquares += sample * sample
+                        if (i > 0 && (buffer[i - 1] < 0) != (buffer[i] < 0)) crossings++
+                    }
+                    val rms = sqrt(sumSquares / read)
+                    val crossingRate = crossings.toDouble() / read
+                    // Sopro: alto (RMS grande) e grave (poucas passagens por zero).
+                    // Fala tem RMS menor e muito mais passagens.
+                    val blowing = rms > 2_500 && crossingRate < 0.08
+                    strongFrames = if (blowing) strongFrames + 1 else 0
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (strongFrames >= FRAMES_NEEDED && now - lastFiredMs > 1_500) {
+                        lastFiredMs = now
+                        strongFrames = 0
+                        main.post { onBlow() }
+                    }
                 }
             }
+        }.isSuccess
+        if (!started) {
+            running = false
+            recorder = null
+            runCatching { record.stop() }
+            runCatching { record.release() }
+            return false
         }
         return true
     }

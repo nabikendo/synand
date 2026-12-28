@@ -538,7 +538,10 @@ object Wire {
         }
         65 -> {
             val kind = cleanText(input.readUTF()).take(48); val a = input.readLong(); val b = input.readLong()
-            val text = input.readUTF(); val n = input.readInt()
+            // cleanText por linha: tira controles sem apagar as quebras que o
+            // protocolo usa como separador (wifi-qr, ir-learn, location-result).
+            val text = input.readUTF().lineSequence().joinToString("\n") { cleanText(it) }.take(8000)
+            val n = input.readInt()
             if (n !in 0..MAX_FEATURE_BYTES || n > input.available()) throw IOException("Dados inválidos")
             Message.Feature(kind, a, b, text, ByteArray(n).also(input::readFully))
         }

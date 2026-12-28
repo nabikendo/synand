@@ -174,12 +174,45 @@ class ViewerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MUTE -> model.tvKey(TvKey.MUTE)
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> model.tvKey(TvKey.PLAY_PAUSE)
             KeyEvent.KEYCODE_MENU -> model.tvKey(TvKey.MENU)
+            // Gamepad Bluetooth (18): botões viram navegação/mídia no outro aparelho.
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START -> model.tvKey(TvKey.OK)
+            KeyEvent.KEYCODE_BUTTON_B -> onBackPressedDispatcher.onBackPressed()
+            KeyEvent.KEYCODE_BUTTON_X -> model.tvKey(TvKey.PLAY_PAUSE)
+            KeyEvent.KEYCODE_BUTTON_Y -> model.tvKey(TvKey.MENU)
+            KeyEvent.KEYCODE_BUTTON_L1 -> model.press(RemoteButton.RECENTS)
+            KeyEvent.KEYCODE_BUTTON_R1 -> model.press(RemoteButton.NOTIFICATIONS)
+            KeyEvent.KEYCODE_BUTTON_L2 -> model.tvKey(TvKey.VOLUME_DOWN)
+            KeyEvent.KEYCODE_BUTTON_R2 -> model.tvKey(TvKey.VOLUME_UP)
+            KeyEvent.KEYCODE_BUTTON_SELECT -> model.press(RemoteButton.HOME)
             // Passa pelo mesmo caminho do gesto: fecha o que estiver aberto por cima antes de voltar no outro aparelho.
             KeyEvent.KEYCODE_BACK -> onBackPressedDispatcher.onBackPressed()
             KeyEvent.KEYCODE_HOME -> model.press(RemoteButton.HOME)
             else -> return super.onKeyDown(keyCode, event)
         }
         return true
+    }
+
+    private var stickAt = 0L
+    override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        val state = model.state.value
+        if (state.phase is ViewerPhase.Showing &&
+            event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK &&
+            event.action == android.view.MotionEvent.ACTION_MOVE
+        ) {
+            val x = event.getAxisValue(android.view.MotionEvent.AXIS_X)
+            val y = event.getAxisValue(android.view.MotionEvent.AXIS_Y)
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - stickAt > 220) {
+                when {
+                    x > 0.6f -> { model.tvKey(TvKey.RIGHT); stickAt = now }
+                    x < -0.6f -> { model.tvKey(TvKey.LEFT); stickAt = now }
+                    y > 0.6f -> { model.tvKey(TvKey.DOWN); stickAt = now }
+                    y < -0.6f -> { model.tvKey(TvKey.UP); stickAt = now }
+                }
+            }
+            return true
+        }
+        return super.onGenericMotionEvent(event)
     }
 
     private fun enterPip() {

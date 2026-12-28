@@ -3,6 +3,7 @@ package io.github.nabikendo.synand.next
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
@@ -47,17 +48,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import synand.core.ClipboardDecision
 import synand.core.Endpoint
 import synand.core.Message
 import synand.core.PairingCode
+import synand.core.clipboardDecision
+import synand.core.clipboardHash
 import synand.core.safeFileName
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.NetworkInterface
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
@@ -72,9 +76,11 @@ import kotlin.math.roundToInt
  * - "vpn-info" responde o estado da VPN/Tailscale deste aparelho.
  * - "drawer-list" / "drawer-add" (text=nome, data=bytes) / "drawer-remove" (a=id).
  * - "scan-batch" a=1 página JPEG em data, a=2 fechar PDF (text=nome), a=0 limpar.
- * - "clip-auto" a=1/0 liga/desliga a sincronização automática neste aparelho;
- *   "clip-text" text=texto copiado no outro aparelho.
- * - "clip-image" data=PNG/JPEG para colar na área de transferência daqui.
+ * - "clip-auto" a=0 desliga a sincronização automática neste aparelho; a=1 é recusado:
+ *   remoto nunca liga o opt-in, ligar só pelo interruptor local deste aparelho.
+ *   "clip-text" text=texto copiado no outro aparelho (só cola com o opt-in local ligado).
+ * - "clip-image" data=PNG/JPEG para colar na área de transferência daqui (idem: só com
+ *   o opt-in local ligado, senão o remoto sobrescreveria a área de transferência).
  *
  * Permissões novas para o coordenador declarar: NFC (113) e
  * `<uses-feature android:name="android.hardware.nfc" android:required="false"/>`.
@@ -104,8 +110,14 @@ class NextNet(
         when (feature.kind) {
             "speed" -> speed.onFeature(feature, reply)
             "vpn-info" -> {
-                val info = VpnInfo.detect(context)
-                reply(Message.Feature("vpn-result", if (info.active) 1 else 0, 1, info.describe()))
+                // Endereço da VPN só sai com o opt-in local de descoberta da casa.
+                if (!NextPrefs.getBoolean(context, "home_discovery_opt_in", false)) {
+                    reply(Message.Feature("vpn-result", 0, 0,
+                        "Desligado aqui: ligue Descoberta da casa em Casa e continuidade neste aparelho."))
+                } else {
+                    val info = VpnInfo.detect(context)
+                    reply(Message.Feature("vpn-result", if (info.active) 1 else 0, 1, info.describe()))
+                }
             }
             "drawer-list" -> io.launch {
                 val items = drawer.list()
@@ -122,7 +134,7 @@ class NextNet(
                     Message.Feature(
                         "drawer-result", if (saved != null) 1 else 0, if (saved != null) 1 else 0,
                         saved?.let { "Guardado na gaveta: ${it.name}" }
-                            ?: "Não deu para guardar (arquivo grande vai pelo envio de arquivos normal).",
+                            ?: "Não deu para guardar (gaveta cheia ou arquivo grande vai pelo envio de arquivos normal).",
                     ),
                 )
             }
@@ -157,22 +169,31 @@ class NextNet(
                         reply(
                             Message.Feature(
                                 "scan-result", scanner.pageCount.toLong(), if (ok) 1 else 0,
-                                if (ok) "Página ${scanner.pageCount} recebida." else "Página ilegível.",
+                                if (ok) "Página ${scanner.pageCount} recebida." else "Página ilegível, grande demais ou lote cheio.",
                             ),
                         )
                     }
                 }
             }
             "clip-auto" -> {
-                val on = feature.a == 1L
-                clipboard.setEnabled(on)
-                reply(
-                    Message.Feature(
-                        "clip-auto-result", feature.a, 1,
-                        if (on) "Sincronização automática ligada neste aparelho."
-                        else "Sincronização automática desligada neste aparelho.",
-                    ),
-                )
+                // Remoto só pode desligar. Ligar é opt-in de quem está com o aparelho na
+                // mão: nenhum pareado liga a sincronização daqui à distância.
+                if (feature.a == 1L) {
+                    reply(
+                        Message.Feature(
+                            "clip-auto-result", feature.a, 0,
+                            "Não liguei: a sincronização automática só liga no interruptor deste aparelho.",
+                        ),
+                    )
+                } else {
+                    clipboard.setEnabled(false)
+                    reply(
+                        Message.Feature(
+                            "clip-auto-result", feature.a, 1,
+                            "Sincronização automática desligada neste aparelho.",
+                        ),
+                    )
+                }
             }
             "clip-text" -> {
                 val applied = clipboard.onRemoteText(feature.text)
@@ -183,14 +204,24 @@ class NextNet(
                     ),
                 )
             }
-            "clip-image" -> io.launch {
-                val ok = ImageClipboard.copyBytes(context, feature.data)
-                reply(
-                    Message.Feature(
-                        "clip-image-result", 0, if (ok) 1 else 0,
-                        if (ok) "Imagem na área de transferência." else "Imagem ilegível.",
-                    ),
-                )
+            "clip-image" -> {
+                // Sem o opt-in local, imagem remota não sobrescreve a área de transferência.
+                if (!clipboard.enabled) {
+                    reply(
+                        Message.Feature(
+                            "clip-image-result", 0, 0,
+                            "Ignorado: ligue a sincronização automática neste aparelho para receber imagem.",
+                        ),
+                    )
+                } else io.launch {
+                    val ok = ImageClipboard.copyBytes(context, feature.data)
+                    reply(
+                        Message.Feature(
+                            "clip-image-result", 0, if (ok) 1 else 0,
+                            if (ok) "Imagem na área de transferência." else "Imagem ilegível ou grande demais.",
+                        ),
+                    )
+                }
             }
             else -> return false
         }
@@ -244,8 +275,9 @@ class NfcSession(private val context: Context) {
         }
 
     /**
-     * Liga a leitura enquanto a tela estiver na frente. [onCode] chega na thread
-     * principal com o pareamento lido; [onTag] recebe qualquer tag (para gravar).
+     * Liga a leitura enquanto a tela estiver na frente. A leitura da tag roda em thread
+     * de fundo; [onCode] e [onTag] chegam na thread principal (quem for gravar com
+     * [writeTag] a partir de [onTag] precisa sair da principal de novo).
      * Chamar em onResume e [stopReading] em onPause.
      */
     fun startReading(
@@ -259,9 +291,14 @@ class NfcSession(private val context: Context) {
             NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V or
             NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
         nfc.enableReaderMode(activity, { tag ->
-            Handler(Looper.getMainLooper()).post {
-                onTag(tag)
-                readTag(tag)?.let(onCode)
+            // Ler a tag é I/O (connect/leitura NDEF): fora da thread principal.
+            // Só os avisos voltam para a tela.
+            thread(name = "synand-nfc", isDaemon = true) {
+                val code = readTag(tag)
+                Handler(Looper.getMainLooper()).post {
+                    onTag(tag)
+                    code?.let(onCode)
+                }
             }
         }, flags, null)
         return true
@@ -630,8 +667,10 @@ class SpectatorRegistry(private val maxSpectators: Int = 8) {
  * numa pasta privada) para a pessoa enxergar e mexer nos arquivos sem o Synand.
  *
  * Limites: guardar pela Feature aceita até o teto do fio (2 MiB); arquivo maior vai
- * pelo envio normal (FileOffer) e depois entra na gaveta com [add]. Apagar só apaga
- * o que o próprio Synand criou — o Android protege o resto com confirmação.
+ * pelo envio normal (FileOffer) e depois entra na gaveta com [add]. A gaveta inteira
+ * tem cota de [MAX_DRAWER_BYTES]: sem isso, um pareado encheria o armazenamento aos
+ * poucos. Apagar só apaga item que está mesmo em Downloads/[FOLDER] — id de outro
+ * arquivo de Downloads é recusado aqui, sem depender da proteção do Android.
  */
 class HomeDrawer(private val context: Context) {
     data class Item(
@@ -677,8 +716,13 @@ class HomeDrawer(private val context: Context) {
         return items
     }
 
+    /** Quanto a gaveta já ocupa, somando o índice. Fora da thread principal. */
+    fun totalBytes(): Long = list().sumOf { it.size }
+
     /** Copia um arquivo escolhido pela pessoa para dentro da gaveta. */
     fun add(source: Uri): Item? {
+        val sourceSize = querySize(source)
+        if (sourceSize > 0 && totalBytes() + sourceSize > MAX_DRAWER_BYTES) return null
         val name = queryName(source) ?: "arquivo"
         val mime = context.contentResolver.getType(source) ?: "application/octet-stream"
         val target = createEntry(name, mime) ?: return null
@@ -690,7 +734,8 @@ class HomeDrawer(private val context: Context) {
             } ?: error("sem entrada")
             true
         }.getOrDefault(false)
-        if (!copied) {
+        // Tamanho desconhecido antes de copiar também não fura a cota: confere depois.
+        if (!copied || totalBytes() > MAX_DRAWER_BYTES) {
             runCatching { context.contentResolver.delete(target, null, null) }
             return null
         }
@@ -698,9 +743,10 @@ class HomeDrawer(private val context: Context) {
         return list().firstOrNull { it.uri == target }
     }
 
-    /** Guarda bytes vindos pela Feature (arquivo pequeno). */
+    /** Guarda bytes vindos pela Feature (arquivo pequeno), respeitando a cota da gaveta. */
     fun addBytes(name: String, data: ByteArray): Item? {
         if (data.isEmpty() || data.size > MAX_FEATURE_FILE) return null
+        if (totalBytes() + data.size > MAX_DRAWER_BYTES) return null
         val target = createEntry(safeFileName(name), guessMime(name)) ?: return null
         val written = runCatching {
             context.contentResolver.openOutputStream(target)?.use { it.write(data) }
@@ -715,9 +761,30 @@ class HomeDrawer(private val context: Context) {
         return list().firstOrNull { it.uri == target }
     }
 
-    fun remove(id: Long): Boolean = runCatching {
-        val uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id.toString())
-        context.contentResolver.delete(uri, null, null) > 0
+    /**
+     * Apaga um item da gaveta pelo id. O id vem do outro aparelho, então primeiro
+     * confere no MediaStore que ele está mesmo em Downloads/[FOLDER]: id de qualquer
+     * outro arquivo de Downloads não apaga nada.
+     */
+    fun remove(id: Long): Boolean {
+        if (id <= 0 || !isInDrawer(id)) return false
+        return runCatching {
+            val uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id.toString())
+            context.contentResolver.delete(uri, null, null) > 0
+        }.getOrDefault(false)
+    }
+
+    private fun isInDrawer(id: Long): Boolean = runCatching {
+        context.contentResolver.query(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Downloads.RELATIVE_PATH),
+            "${MediaStore.Downloads._ID} = ?",
+            arrayOf(id.toString()),
+            null,
+        )?.use { cursor ->
+            cursor.moveToFirst() &&
+                cursor.getString(0)?.trim('/') == Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER
+        } ?: false
     }.getOrDefault(false)
 
     private fun createEntry(name: String, mime: String): Uri? {
@@ -753,6 +820,11 @@ class HomeDrawer(private val context: Context) {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
 
+    private fun querySize(uri: Uri): Long = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L } ?: -1L
+    }.getOrDefault(-1L)
+
     private fun guessMime(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "pdf" -> "application/pdf"
         "jpg", "jpeg" -> "image/jpeg"
@@ -767,8 +839,33 @@ class HomeDrawer(private val context: Context) {
     companion object {
         const val FOLDER = "Synand-Casa"
         const val MAX_FEATURE_FILE = 2 * 1024 * 1024
+
+        /** Cota da gaveta inteira: 500 MiB. */
+        const val MAX_DRAWER_BYTES = 500L * 1024 * 1024
     }
 }
+
+/**
+ * Teto de pixels para imagem que chega pela rede (~16 MP). Sem isso, um JPEG pequeno
+ * no fio pode virar um bitmap gigante na memória ao decodificar (bomba de imagem).
+ * A conferência é só nos limites ([BitmapFactory.Options.inJustDecodeBounds]),
+ * sem alocar o bitmap.
+ */
+private const val MAX_IMAGE_PIXELS = 16_000_000L
+
+private fun imageWithinPixelLimit(data: ByteArray): Boolean {
+    if (data.isEmpty()) return false
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+    val width = bounds.outWidth
+    val height = bounds.outHeight
+    return width > 0 && height > 0 && width.toLong() * height.toLong() <= MAX_IMAGE_PIXELS
+}
+
+/** Decodifica só se a imagem couber no teto de pixels; senão devolve null sem alocar. */
+private fun decodeImageBounded(data: ByteArray): Bitmap? =
+    if (!imageWithinPixelLimit(data)) null
+    else BitmapFactory.decodeByteArray(data, 0, data.size)
 
 // ---------------------------------------------------------------------- 82: scanner em lote
 
@@ -803,16 +900,27 @@ class BatchScanner(context: Context) {
         return addJpeg(out.toByteArray())
     }
 
-    /** Página que chegou em JPEG pela rede. */
+    /**
+     * Página que chegou em JPEG pela rede. Recusa imagem acima do teto de pixels
+     * (conferido nos limites, sem decodificar) e lote acima da cota: sem isso, um
+     * pareado encheria o cache página a página.
+     */
     fun addJpeg(jpeg: ByteArray): Boolean {
-        if (jpeg.isEmpty() || BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) == null) return false
+        if (!imageWithinPixelLimit(jpeg)) return false
         folder.mkdirs()
         val file = File(folder, "${UUID.randomUUID()}.jpg")
-        return runCatching {
-            file.writeBytes(jpeg)
-            synchronized(pages) { pages += file }
-            true
-        }.getOrDefault(false)
+        return synchronized(pages) {
+            val batchBytes = folder.listFiles()?.sumOf { it.length() } ?: 0L
+            if (pages.size >= MAX_PAGES || batchBytes + jpeg.size > MAX_BATCH_BYTES) {
+                false
+            } else {
+                runCatching {
+                    file.writeBytes(jpeg)
+                    pages += file
+                    true
+                }.getOrDefault(false)
+            }
+        }
     }
 
     /** Fecha o lote num PDF e devolve o arquivo (em cache/scan, compartilhável). */
@@ -893,6 +1001,10 @@ class BatchScanner(context: Context) {
         const val MAX_SIDE = 2000
         const val A4_SHORT = 595
         const val A4_LONG = 842
+
+        /** Cota do lote em disco: 500 MiB, igual à da gaveta. */
+        const val MAX_BATCH_BYTES = 500L * 1024 * 1024
+        const val MAX_PAGES = 200
     }
 }
 
@@ -909,7 +1021,12 @@ class BatchScanner(context: Context) {
  *
  * O opt-in mora em SharedPreferences próprias ("next_clip_auto") para esta frente não
  * mexer em Preferences.kt; o coordenador pode ligar [setEnabled] à preferência que já
- * existe (clipboardSync) se preferir um interruptor só.
+ * existe (clipboardSync) se preferir um interruptor só. Ligar é só pelo interruptor
+ * local ([setEnabled] chamado pela tela daqui): remoto só desliga (ver "clip-auto").
+ *
+ * Texto marcado como sensível por quem copiou ([ClipDescription.EXTRA_IS_SENSITIVE],
+ * ex.: senha copiada de um gerenciador) e texto que parece segredo
+ * ([synand.core.looksLikeSecret], via [clipboardDecision]) nunca saem daqui.
  */
 class AutoClipboard(
     context: Context,
@@ -953,9 +1070,12 @@ class AutoClipboard(
             val task = Runnable {
                 val text = currentText()
                 if (text != null) {
-                    val hash = hashOf(text)
+                    // Decisão do core: desligado, vazio, grande demais, repetido ou
+                    // parecendo segredo (senha, cartão, código) não sai daqui.
+                    val decision = clipboardDecision(enabled, text, lastSentHash, MAX_TEXT)
+                    val hash = clipboardHash(text)
                     // Anti-loop: não devolve o que acabou de chegar nem repete o que já foi.
-                    if (hash != lastReceivedHash && hash != lastSentHash) {
+                    if (decision == ClipboardDecision.SEND && hash != lastReceivedHash) {
                         lastSentHash = hash
                         onLocalCopy(text)
                     }
@@ -966,10 +1086,19 @@ class AutoClipboard(
         }
     }
 
-    /** Texto que chegou do outro aparelho: cola aqui sem disparar o caminho de volta. */
+    init {
+        // Nasce ouvindo se o opt-in local já estava ligado; sem isto, só ligava
+        // depois de desligar e ligar de novo no interruptor.
+        if (enabled) start()
+    }
+
+    /**
+     * Texto que chegou do outro aparelho: cola aqui sem disparar o caminho de volta.
+     * Só com o opt-in local ligado — remoto não cola nada aqui por conta própria.
+     */
     fun onRemoteText(text: String): Boolean {
         if (!enabled || text.isEmpty() || text.length > MAX_TEXT) return false
-        val hash = hashOf(text)
+        val hash = clipboardHash(text)
         if (hash == lastReceivedHash || hash == lastSentHash) return false
         lastReceivedHash = hash
         suppressUntilMs = System.currentTimeMillis() + 1_000
@@ -983,18 +1112,17 @@ class AutoClipboard(
     fun featureFor(text: String): Message = Message.Feature("clip-text", 0, 0, text.take(MAX_TEXT))
 
     private fun currentText(): String? = runCatching {
-        clipboard.primaryClip
-            ?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)
+        val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 } ?: return@runCatching null
+        // Quem copiou marcou como sensível (gerenciador de senhas, por exemplo):
+        // não sai daqui, nem para pareado.
+        val sensitive = clip.description?.extras
+            ?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+        if (sensitive) return@runCatching null
+        clip.getItemAt(0)
             ?.coerceToText(context)
             ?.toString()
             ?.takeIf { it.isNotEmpty() && it.length <= MAX_TEXT }
     }.getOrNull()
-
-    private fun hashOf(text: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(text.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
 
     companion object {
         private const val KEY_ENABLED = "next_clip_auto"
@@ -1035,10 +1163,9 @@ object ImageClipboard {
         return true
     }
 
-    /** Cola os bytes de imagem que chegaram pela Feature. */
+    /** Cola os bytes de imagem que chegaram pela Feature, dentro do teto de pixels. */
     fun copyBytes(context: Context, data: ByteArray): Boolean {
-        if (data.isEmpty()) return false
-        val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size) ?: return false
+        val bitmap = decodeImageBounded(data) ?: return false
         return copyBitmap(context, bitmap)
     }
 

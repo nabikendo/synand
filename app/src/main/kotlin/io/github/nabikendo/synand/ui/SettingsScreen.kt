@@ -251,8 +251,8 @@ private fun PrivacySection() {
         SectionTitle(R.string.privacy_section)
         val preferences = graph.preferences
         Column(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            ToggleItem(0, 6, R.drawable.ic_fingerprint, R.string.biometric_lock, R.string.biometric_lock_help, biometric, preferences::setBiometricLock)
-            ToggleItem(1, 6, R.drawable.ic_clipboard, R.string.clipboard_setting, R.string.clipboard_setting_help, clipboard, preferences::setClipboardSync)
+            ToggleItem(0, 5, R.drawable.ic_fingerprint, R.string.biometric_lock, R.string.biometric_lock_help, biometric, preferences::setBiometricLock)
+            ToggleItem(1, 5, R.drawable.ic_clipboard, R.string.clipboard_setting, R.string.clipboard_setting_help, clipboard, preferences::setClipboardSync)
             ToggleItem(2, 5, R.drawable.ic_volume, R.string.sound_setting, R.string.sound_setting_help, sound, preferences::setSoundOn)
             ToggleItem(3, 5, R.drawable.ic_watch, R.string.blackout_setting, R.string.blackout_setting_help, blackout, preferences::setPrivacyBlackout)
             ToggleItem(4, 5, R.drawable.ic_bell, R.string.share_notifications, R.string.share_notifications_help, shareNotifications, preferences::setShareNotifications)

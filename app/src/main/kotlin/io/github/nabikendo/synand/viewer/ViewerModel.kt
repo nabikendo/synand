@@ -289,7 +289,23 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 if (now.phase is ViewerPhase.Showing) {
                     val auto = graph.preferences.quality.value == PictureQuality.AUTO
                     if (auto) adaptive.onSample(now.latencyMs, fps.toDouble(), System.currentTimeMillis())
-                    val wanted = qualityRequest(if (auto) adaptive.level else AdaptiveQuality.LEVELS.last(), saving)
+                    val base = qualityRequest(if (auto) adaptive.level else AdaptiveQuality.LEVELS.last(), saving)
+                    // Baixa latência (109) troca resolução por velocidade; tela rápida pede
+                    // até 120 quadros (125) quando o outro aparelho também é novo.
+                    val lowLatency = io.github.nabikendo.synand.next.NextPrefs
+                        .getBoolean(getApplication(), "low_latency", false)
+                    val refresh = runCatching {
+                        getApplication<Application>()
+                            .getSystemService(android.hardware.display.DisplayManager::class.java)
+                            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 60f
+                    }.getOrDefault(60f)
+                    val wanted = when {
+                        saving -> base
+                        lowLatency -> Message.Quality(4_000, 1280, 720, maxFps = 60)
+                        refresh > 61f && now.offers(Caps.NEXT) ->
+                            base.copy(maxFps = refresh.toInt().coerceIn(90, 120))
+                        else -> base
+                    }
                     if (wanted != asked) {
                         opened.send(wanted)
                         asked = wanted
@@ -659,9 +675,18 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     Handler(Looper.getMainLooper()).post { disconnect() }
                 }
                 is Message.Feature -> {
-                    if (message.text.isNotBlank()) status.update { it.copy(caption = message.text) }
-                    graph.nextNet.handle(message) { link?.send(it) }
-                    graph.nextVoice.handle(message) { link?.send(it) }
+                    // Mesma barreira do hospedeiro: convidado não manda Feature.
+                    if (!status.value.guest) {
+                        // Legenda só de quem é legenda: payload de Wi-Fi, localização
+                        // e demais respostas nunca viram texto na tela.
+                        if (message.kind in setOf("caption", "tts", "caption-result", "intercom-result") &&
+                            message.text.isNotBlank()
+                        ) {
+                            status.update { it.copy(caption = message.text) }
+                        }
+                        graph.nextNet.handle(message) { link?.send(it) }
+                        graph.nextVoice.handle(message) { link?.send(it) }
+                    }
                 }
                 is Message.End -> end(
                     when (message.reason) {

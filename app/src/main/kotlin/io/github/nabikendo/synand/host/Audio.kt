@@ -174,8 +174,9 @@ class ViewerAudio {
                     AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(config.sampleRate).setChannelMask(channelMask).build(),
                 )
-                .setBufferSizeInBytes(maxOf(minBuffer, config.sampleRate))
+                .setBufferSizeInBytes(minBuffer.coerceAtLeast(4096)) // baixa latência (127): buffer mínimo
                 .setTransferMode(AudioTrack.MODE_STREAM)
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .build()
             try {
                 decoder.setCallback(callback, handler)

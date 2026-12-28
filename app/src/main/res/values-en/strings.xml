@@ -11,4 +11,12 @@
     <string name="next_help_button">Ask for help</string>
     <string name="next_copy_image">Copy screen image</string>
     <string name="next_timer">End in 30 min</string>
+    <string name="next_intercom">Intercom</string>
+    <string name="next_intercom_help">Hold to talk on the other device; it must allow the intercom</string>
+    <string name="next_macro_record">Record macro</string>
+    <string name="next_macro_stop">Stop and save macro</string>
+    <string name="next_macro_replay">Replay macro</string>
+    <string name="next_clip">Short session clip</string>
+    <string name="next_reading">Reading mode</string>
+    <string name="next_reading_help">Inverts and enlarges the remote image for calm reading</string>
 </resources>

@@ -592,4 +592,12 @@
     <string name="next_help_button">Pedir ajuda</string>
     <string name="next_copy_image">Copiar imagem da tela</string>
     <string name="next_timer">Encerrar em 30 min</string>
+    <string name="next_intercom">Interfone</string>
+    <string name="next_intercom_help">Segure para falar no outro aparelho; ele precisa ter o interfone liberado</string>
+    <string name="next_macro_record">Gravar macro</string>
+    <string name="next_macro_stop">Parar e guardar macro</string>
+    <string name="next_macro_replay">Repetir macro</string>
+    <string name="next_clip">Clipe curto da sessão</string>
+    <string name="next_reading">Modo leitura</string>
+    <string name="next_reading_help">Inverte e amplia a imagem remota para ler com calma</string>
 </resources>

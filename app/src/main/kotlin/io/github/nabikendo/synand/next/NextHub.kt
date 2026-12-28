@@ -65,7 +65,11 @@ fun NextHubScreen(onBack: () -> Unit) {
         val peer = peerByName(name)
         if (peer == null) { notice = "Nenhum aparelho pareado ainda."; return }
         if (!peer.has(Caps.NEXT)) { notice = "${peer.displayName} ainda está numa versão antiga; atualize os dois aparelhos."; return }
-        scope.launch { notice = if (graph.sendFeature(peer, feature)) "Pedido enviado para ${peer.displayName}." else "Não consegui falar com ${peer.displayName}." }
+        scope.launch {
+            val result = graph.askFeature(peer, feature)
+            notice = result?.ifBlank { "Feito em ${peer.displayName}." }
+                ?: "Pedido enviado para ${peer.displayName} (sem resposta ainda)."
+        }
     }
 
     when (page) {
@@ -99,11 +103,19 @@ fun NextHubScreen(onBack: () -> Unit) {
                 onToggleRule = { id, on -> rules = rules.map { if (it.id == id) it.copy(enabled = on) else it }; saveRules(context, rules) },
                 onSaveTask = { task ->
                     tasks = (tasks.filterNot { it.id == task.id } + task); saveTasks(context, tasks)
-                    send(task.deviceName, Message.Feature("task", task.hour.toLong(), task.minute.toLong(), "${task.action.name}|${task.title}"))
+                    NextScheduler.arm(context)
+                    notice = "Tarefa agendada: roda no horário marcado, sem precisar abrir o app."
                 },
-                onDeleteTask = { id -> tasks = tasks.filterNot { it.id == id }; saveTasks(context, tasks) },
-                onToggleTask = { id, on -> tasks = tasks.map { if (it.id == id) it.copy(enabled = on) else it }; saveTasks(context, tasks) },
-                onSendAlarm = { name, hour, minute, label -> send(name, Message.Feature("alarm", hour.toLong(), minute.toLong(), label)) },
+                onDeleteTask = { id -> tasks = tasks.filterNot { it.id == id }; saveTasks(context, tasks); NextScheduler.arm(context) },
+                onToggleTask = { id, on -> tasks = tasks.map { if (it.id == id) it.copy(enabled = on) else it }; saveTasks(context, tasks); NextScheduler.arm(context) },
+                onSendAlarm = { name, hour, minute, label ->
+                    val cal = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, minute)
+                        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                        if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    }
+                    send(name, Message.Feature("alarm", 1, cal.timeInMillis, label))
+                },
                 onBack = { page = "menu" },
             )
         }
@@ -127,7 +139,10 @@ fun NextHubScreen(onBack: () -> Unit) {
             HomeDrawerScreen(
                 files = files, usedBytes = files.sumOf { it.sizeBytes }, totalBytes = File(context.filesDir.path).totalSpace,
                 photoBackupEnabled = backup, photoBackupDevice = peers.firstOrNull()?.displayName,
-                onTogglePhotoBackup = { backup = it; NextPrefs.putBoolean(context, "photo_backup", it) },
+                onTogglePhotoBackup = { on ->
+                    backup = on; NextPrefs.putBoolean(context, "photo_backup", on)
+                    if (on) scope.launch { notice = NextBackup.run(context) }
+                },
                 onUpload = { pick.launch("*/*") },
                 onDownload = { notice = "O arquivo já está neste aparelho, em Downloads/Synand-Casa." },
                 onShare = { file ->
@@ -183,11 +198,18 @@ fun NextHubScreen(onBack: () -> Unit) {
             KioskScreen(
                 deviceName = peers.firstOrNull()?.displayName ?: "outro aparelho", apps = apps,
                 activePackage = NextPrefs.getString(context, "kiosk_package", "").ifBlank { null },
-                pinSet = NextPrefs.getString(context, "kiosk_pin", "").isNotBlank(),
+                pinSet = NextPrefs.getString(context, "kiosk_pin_hash", "").isNotBlank(),
                 onStart = { pkg, pin ->
                     NextPrefs.putString(context, "kiosk_package", pkg)
-                    if (!pin.isNullOrBlank()) NextPrefs.putString(context, "kiosk_pin", pin)
-                    send(peers.firstOrNull()?.displayName.orEmpty(), Message.Feature("kiosk", 1, 0, pkg))
+                    // PIN nunca em claro: guarda e envia só o hash com sal do aparelho.
+                    val hash = if (!pin.isNullOrBlank()) {
+                        synand.core.kioskPinHash(pin, android.provider.Settings.Secure.getString(
+                            context.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "synand")
+                            .also { NextPrefs.putString(context, "kiosk_pin_hash", it) }
+                    } else NextPrefs.getString(context, "kiosk_pin_hash", "")
+                    NextPrefs.putString(context, "kiosk_pin", "") // apaga PIN puro de versões de teste
+                    send(peers.firstOrNull()?.displayName.orEmpty(),
+                        Message.Feature("kiosk", 1, 0, if (hash.isBlank()) pkg else "$pkg|$hash"))
                 },
                 onStop = { NextPrefs.putString(context, "kiosk_package", ""); send(peers.firstOrNull()?.displayName.orEmpty(), Message.Feature("kiosk", 0)) },
                 onBack = { page = "menu" },
@@ -214,9 +236,13 @@ fun NextHubScreen(onBack: () -> Unit) {
         )
         "voz" -> {
             var listening by remember { mutableStateOf(false) }
-            var heard by remember { mutableStateOf<String?>(null) }
+            val captionText by graph.nextVoice.caption.collectAsStateWithLifecycle()
+            var heard by remember(captionText) { mutableStateOf(captionText.ifBlank { null }) }
             var commands by remember { mutableStateOf(loadVoiceCommands(context)) }
-            val voice = remember { NextVoice(context, onVoiceCommand = { heard = it.raw }) }
+            val voice = graph.nextVoice
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                onDispose { voice.voice.stopListening() }
+            }
             VoiceAccessScreen(
                 listening = listening, recognizedText = heard, commands = commands,
                 onToggleListening = { on ->
@@ -225,7 +251,10 @@ fun NextHubScreen(onBack: () -> Unit) {
                 },
                 onSaveCommand = { cmd -> commands = commands.filterNot { it.phrase == cmd.phrase } + cmd; saveVoiceCommands(context, commands) },
                 onDeleteCommand = { phrase -> commands = commands.filterNot { it.phrase == phrase }; saveVoiceCommands(context, commands) },
-                onTestCommand = { cmd -> notice = "Testando: ${cmd.actionLabel}" },
+                onTestCommand = { cmd ->
+                    // Testa de verdade: manda a frase como comando de voz para o outro aparelho.
+                    send(peers.firstOrNull()?.displayName.orEmpty(), Message.Feature("voice-cmd", 0, 0, cmd.phrase))
+                },
                 onBack = { page = "menu" },
             )
         }
@@ -268,6 +297,10 @@ private fun NextToggles(peers: List<Peer>, send: (String, Message.Feature) -> Un
     var locationOptIn by remember { mutableStateOf(NextPrefs.getBoolean(context, "location_opt_in", false)) }
     var ambient by remember { mutableStateOf(NextPrefs.getBoolean(context, "ambient_brightness", false)) }
     var lowLatency by remember { mutableStateOf(NextPrefs.getBoolean(context, "low_latency", false)) }
+    var voiceListen by remember { mutableStateOf(NextPrefs.getBoolean(context, "voice_listen_opt_in", false)) }
+    var a11yCam by remember { mutableStateOf(NextPrefs.getBoolean(context, "a11y_cam_opt_in", false)) }
+    var intercom by remember { mutableStateOf(NextPrefs.getBoolean(context, "intercom_opt_in", false)) }
+    var homeDiscovery by remember { mutableStateOf(NextPrefs.getBoolean(context, "home_discovery_opt_in", false)) }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         locationOptIn = granted; NextPrefs.putBoolean(context, "location_opt_in", granted)
     }
@@ -289,15 +322,75 @@ private fun NextToggles(peers: List<Peer>, send: (String, Message.Feature) -> Un
                     askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                 } else { locationOptIn = it; NextPrefs.putBoolean(context, "location_opt_in", it) }
             }
+            ToggleLine("Legendas ouvindo aqui", "O outro aparelho pode ligar as legendas do que se fala perto deste. Desligado por padrão.", voiceListen) {
+                voiceListen = it; NextPrefs.putBoolean(context, "voice_listen_opt_in", it)
+            }
+            ToggleLine("Acessibilidade por câmera", "Piscada, cabeça e sopro pela câmera frontal, quando o outro aparelho pedir. Desligado por padrão.", a11yCam) {
+                a11yCam = it; NextPrefs.putBoolean(context, "a11y_cam_opt_in", it)
+            }
+            ToggleLine("Interfone", "O outro aparelho pode falar no alto-falante deste durante a sessão. Desligado por padrão.", intercom) {
+                intercom = it; NextPrefs.putBoolean(context, "intercom_opt_in", it)
+            }
+            ToggleLine("Descoberta da casa", "O outro aparelho pode listar TVs, impressoras e itens da rede daqui. Desligado por padrão.", homeDiscovery) {
+                homeDiscovery = it; NextPrefs.putBoolean(context, "home_discovery_opt_in", it)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { send(first, Message.Feature("help", 0, 0, graph.deviceName())) }) { Text("Pedir ajuda") }
+                Button(onClick = { send(first, Message.Feature("help", 1, 60, graph.deviceName())) }) { Text("Pedir ajuda") }
                 TextButton(onClick = { send(first, Message.Feature("wifi-qr")) }) { Text("Wi-Fi por QR") }
-                TextButton(onClick = { send(first, Message.Feature("update-check")) }) { Text("Atualizar todos") }
+                TextButton(onClick = {
+                    // Atualizar todos (23): pede a consulta em cada aparelho novo, um de cada vez.
+                    peers.filter { it.has(Caps.NEXT) }.forEach { send(it.displayName, Message.Feature("update-check", 1)) }
+                }) { Text("Atualizar todos") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { send(first, Message.Feature("smart-home")) }) { Text("Casa inteligente") }
                 TextButton(onClick = { send(first, Message.Feature("location-report")) }) { Text("Onde está?") }
                 TextButton(onClick = { send(first, Message.Feature("vpn-info")) }) { Text("Fora de casa") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { send(first, Message.Feature("ir", 0, 0, "samsung-tv:power")) }) { Text("IR: ligar TV") }
+                TextButton(onClick = { send(first, Message.Feature("second-screen", 1, 0, "Synand")) }) { Text("Segunda tela") }
+                TextButton(onClick = { send(first, Message.Feature("battery-saver-sync", 1)) }) { Text("Sincronizar economia") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { send(first, Message.Feature("airplane-sync", 1)) }) { Text("Modo avião lá") }
+                TextButton(onClick = { send(first, Message.Feature("update-check", 2)) }) { Text("Atualizar de madrugada") }
+            }
+            val pickBarcode = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) {
+                    val scope2 = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+                    scope2.launch {
+                        val value = decodeBarcode(context, uri)
+                        withContext(Dispatchers.Main) {
+                            if (value == null) {
+                                // sem código legível na foto
+                            } else send(first, Message.Feature("barcode", 0, 0, value))
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { pickBarcode.launch("image/*") }) { Text("Ler código de barras") }
+                TextButton(onClick = { send(first, Message.Feature("a11y-cam", 1)) }) { Text("Acessibilidade por câmera lá") }
+                TextButton(onClick = { send(first, Message.Feature("drawer-list")) }) { Text("Gaveta do outro") }
+            }
+            // Compatibilidade (52): relatório por aparelho, com o que falta em cada um.
+            peers.forEach { peer ->
+                val report = synand.core.compatibility(
+                    io.github.nabikendo.synand.appVersion(context), Caps.ALL,
+                    synand.core.DeviceInfo(peer.name, peer.isTablet, peer.kind, peer.appVersion, peer.capabilities),
+                )
+                Text(
+                    "${peer.displayName} (${peer.appVersion.ifBlank { "versão antiga" }}): " +
+                        when (report.level) {
+                            synand.core.CompatLevel.FULL -> "tudo liberado."
+                            synand.core.CompatLevel.PARTIAL -> "quase tudo. " + report.notes.joinToString(" ")
+                            synand.core.CompatLevel.BASIC -> "só espelhar e controlar. " + report.notes.joinToString(" ")
+                            synand.core.CompatLevel.INCOMPATIBLE -> "incompatível."
+                        } + if (report.missingHere.isNotEmpty())
+                            " Falta lá: ${report.missingHere.take(4).joinToString(", ")}." else "",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             Text(
                 "NFC: encoste os aparelhos com o Synand aberto para parear/conectar. " +
@@ -389,3 +482,24 @@ private fun loadVoiceCommands(c: android.content.Context): List<NextVoiceCommand
     }
 private fun saveVoiceCommands(c: android.content.Context, v: List<NextVoiceCommand>) =
     NextPrefs.putString(c, "voice_commands", v.joinToString("\n") { "${enc(it.phrase)}|${enc(it.actionLabel)}|${if (it.enabled) 1 else 0}" })
+
+/** Decodifica código de barras/QR de uma foto escolhida (71), com ZXing. */
+private fun decodeBarcode(context: android.content.Context, uri: android.net.Uri): String? = runCatching {
+    val bitmap = context.contentResolver.openInputStream(uri)?.use {
+        android.graphics.BitmapFactory.decodeStream(it)
+    } ?: return null
+    val pixels = IntArray(bitmap.width * bitmap.height)
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    val source = com.google.zxing.RGBLuminanceSource(bitmap.width, bitmap.height, pixels)
+    val reader = com.google.zxing.MultiFormatReader()
+    val hints = mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true)
+    runCatching {
+        reader.decode(
+            com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source)), hints,
+        ).text
+    }.getOrElse {
+        reader.decode(
+            com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source.invert())), hints,
+        ).text
+    }
+}.getOrNull()

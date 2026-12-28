@@ -189,8 +189,8 @@ class ScreenEncoder(
         val maxLong = if (qualityMaxLong > 0) minOf(request.maxLong, qualityMaxLong) else request.maxLong
         val maxShort = if (qualityMaxShort > 0) minOf(request.maxShort, qualityMaxShort) else request.maxShort
         val full = streamSize(screen, maxLong, maxShort)
-        val fps = if (qualityMaxFps > 0) qualityMaxFps.coerceIn(5, 60) else 60
-        return tryOpen(full, fps) ?: tryOpen(streamSize(screen, 1280, 720), minOf(fps, 30))
+        val fps = if (qualityMaxFps > 0) qualityMaxFps.coerceIn(5, 120) else 60
+        return tryOpen(full, fps) ?: tryOpen(full, minOf(fps, 60)) ?: tryOpen(streamSize(screen, 1280, 720), minOf(fps, 30))
     }
 
     private fun tryOpen(size: Size, fps: Int): Encoder? {

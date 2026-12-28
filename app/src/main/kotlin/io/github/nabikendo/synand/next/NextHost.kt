@@ -2,6 +2,7 @@ package io.github.nabikendo.synand.next
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.Notification
@@ -24,6 +25,7 @@ import android.hardware.camera2.CameraManager
 import android.hardware.display.DisplayManager
 import android.location.Location
 import android.location.LocationManager
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -83,16 +85,27 @@ import kotlin.math.roundToInt
  * - "timer-end" a=1 agendar, a=0 cancelar, a=2 agora; b=minutos até bloquear/encerrar. (17)
  * - "ir" text="marca:botão" ou "nec:0x........" ou "custom:nome"; a=portadora Hz (0 = padrão). (67)
  * - "ir-learn" text="nome\nportadora:dur, dur, ..." guarda um código colado à mão. (67)
- * - "wifi-qr" text="ssid\nsenha\nWPA|WEP|nopass\noculta 0/1"; vazio usa a rede atual sem senha. (66)
+ * - "wifi-qr" text="ssid\nsenha\nWPA|WEP|nopass\noculta 0/1"; vazio usa a rede atual sem senha.
+ *   A resposta só confirma: o payload (com a senha) nunca volta para quem pediu. (66)
  * - "barcode" text=código lido no outro aparelho; a=formato (livre). (71)
  * - "brightness-ambient" a=1 ligar, a=0 desligar; b=deslocamento em % (-50..50). (86)
  * - "airplane-sync" / "battery-saver-sync" a=1 ligar, a=0 desligar (melhor esforço). (175)
- * - "location-report" pede rede e, só com opt-in e permissão, localização. (51)
+ * - "location-report" só com o opt-in de localização deste aparelho responde rede
+ *   (SSID, IPs, operadora, modelo) e, com permissão, a localização; sem opt-in,
+ *   responde só "opt-in desligado", sem dado nenhum. (51)
  * - "update-check" a=0 consultar, a=1 consultar manual, a=2 agendar de madrugada,
  *   a=3 baixar/instalar se houver oferta e tela na frente. (23/133)
- * - "smart-home" descobre SSDP + mDNS e responde a lista. (55)
+ * - "smart-home" descobre SSDP + mDNS e responde a lista, só com o opt-in local
+ *   NextPrefs "home_discovery_opt_in" ligado (desligado por padrão). (55)
  * - "second-screen" a=1 mostrar text na tela secundária, a=0 fechar. (25)
- * - "kiosk" a=1 prender neste app, a=0 soltar. (28)
+ * - "kiosk" a=1 prender, a=0 soltar; text="pacote" ou "pacote|hash", onde hash é o
+ *   SHA-256 (hex, 64 caracteres) do PIN com sal — PIN puro nunca trafega nem é
+ *   guardado; aqui só o hash fica em NextPrefs "kiosk_pin_hash". text vazio prende
+ *   o próprio Synand. Pacote inexistente ou sem tela inicial: falha honesta. (28)
+ *
+ * Pedidos sensíveis ("help" ligando, "ir", "task") têm limite de 1 a cada 3 s por
+ * kind; acima disso a resposta é de falha e nada é executado. Calar a ajuda
+ * ("help" a=0) nunca é barrado.
  *
  * Respostas usam kind com sufixo "-result" (ou "-ack"), a=ação, b=1 sucesso / 0 falha e
  * text com o detalhe em pt-BR, pronto para mostrar. Limites do fio: text até 8000
@@ -100,10 +113,10 @@ import kotlin.math.roundToInt
  *
  * Permissões novas que o coordenador precisa declarar (este arquivo não mexe no manifesto):
  * ACCESS_FINE_LOCATION ou ACCESS_COARSE_LOCATION (só para 51, opt-in), TRANSMIT_IR
- * (67, sem ela o transmit lança SecurityException), SCHEDULE_EXACT_ALARM
- * é opcional (o alarme usa setAlarmClock, que não exige), USE_FULL_SCREEN_INTENT é opcional
+ * (67, sem ela o transmit lança SecurityException), USE_FULL_SCREEN_INTENT é opcional
  * (34 mostra a notificação em tela cheia quando o Android permite). Infravermelho, sensor
  * de luz, lanterna e descoberta na rede local não pedem permissão nova: INTERNET,
+ * O alarme usa setAlarmClock, que não exige SCHEDULE_EXACT_ALARM: não declarar.
  * ACCESS_WIFI_STATE e CHANGE_WIFI_MULTICAST_STATE já estão declaradas.
  */
 class NextHost(
@@ -134,6 +147,9 @@ class NextHost(
     private var presentation: Presentation? = null
     private var torchOn = false
 
+    /** Último pedido aceito por kind sensível (elapsedRealtime), para o limite de 1/3 s. */
+    private val lastSensitiveAtMs = mutableMapOf<String, Long>()
+
     init {
         // Acompanha a lanterna mesmo quando outra pessoa a liga pelo painel do Android.
         runCatching {
@@ -148,6 +164,21 @@ class NextHost(
 
     /** Devolve true se o kind era desta frente. Pode ser chamado de qualquer thread. */
     fun handle(feature: Message.Feature, reply: (Message) -> Unit): Boolean {
+        if (feature.kind in RATE_LIMITED_KINDS && !(feature.kind == "help" && feature.a == 0L)) {
+            val now = SystemClock.elapsedRealtime()
+            val allowed = synchronized(lastSensitiveAtMs) {
+                val last = lastSensitiveAtMs[feature.kind] ?: 0L
+                if (now - last < RATE_LIMIT_MS) false
+                else {
+                    lastSensitiveAtMs[feature.kind] = now
+                    true
+                }
+            }
+            if (!allowed) {
+                reply(result(feature.kind, feature.a, false, "Muitos pedidos seguidos; espere alguns segundos."))
+                return true
+            }
+        }
         when (feature.kind) {
             "help" -> main.post { help(feature, reply) }
             "alarm" -> main.post { alarm(feature, reply) }
@@ -226,12 +257,16 @@ class NextHost(
 
     // ------------------------------------------------------------------ 54: alarme
 
+    @android.annotation.SuppressLint("ScheduleExactAlarm") // setAlarmClock não exige a permissão e a falha é tratada
     private fun alarm(feature: Message.Feature, reply: (Message) -> Unit) {
         val manager = context.getSystemService(AlarmManager::class.java)
         val label = feature.text.ifBlank { "Alarme do Synand" }
         val pending = alarmPendingIntent(label)
         if (feature.a == 0L) {
             manager.cancel(pending)
+            // Versões anteriores agendavam com PendingIntent de Activity: cancela esse também.
+            manager.cancel(legacyAlarmPendingIntent())
+            main.removeCallbacksAndMessages(ALARM_TOKEN)
             reply(result("alarm", 0, true, "Alarme cancelado."))
             return
         }
@@ -241,9 +276,10 @@ class NextHost(
             return
         }
         // setAlarmClock é o caminho de app de despertador: acorda o aparelho, mostra o
-        // ícone de alarme e não exige SCHEDULE_EXACT_ALARM. Na hora, o Android abre a
-        // tela do Synand com o rótulo; quem coordena pode tocar o som ao ver o extra
-        // EXTRA_ALARM_LABEL, ou registrar NextAlarmReceiver e trocar o PendingIntent.
+        // ícone de alarme e não exige SCHEDULE_EXACT_ALARM. Na hora, o Android entrega
+        // o broadcast a NextAlarmReceiver (exported=false no manifesto), que toca o
+        // alarme mesmo com o app fechado; o toque em processo abaixo é reserva para
+        // quando o broadcast atrasar, e ringAlarm ignora o segundo toque igual.
         val show = PendingIntent.getActivity(
             context, ALARM_REQUEST,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -253,9 +289,14 @@ class NextHost(
             manager.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), pending)
         }.onSuccess {
             // Se o processo estiver vivo na hora, toca aqui mesmo, sem depender da tela.
+            // O token permite cancelar junto com o alarme do sistema.
+            main.removeCallbacksAndMessages(ALARM_TOKEN)
             val delayMs = atMs - System.currentTimeMillis()
             if (delayMs in 1..MAX_IN_PROCESS_MS) {
-                main.postDelayed({ ringAlarm(context, label) }, delayMs)
+                main.postAtTime(
+                    { ringAlarm(context, label) }, ALARM_TOKEN,
+                    SystemClock.uptimeMillis() + delayMs,
+                )
             }
             reply(result("alarm", 1, true, "Alarme marcado: $label."))
         }.onFailure {
@@ -263,11 +304,17 @@ class NextHost(
         }
     }
 
-    private fun alarmPendingIntent(label: String): PendingIntent = PendingIntent.getActivity(
+    private fun alarmPendingIntent(label: String): PendingIntent = PendingIntent.getBroadcast(
+        context, ALARM_REQUEST,
+        Intent(context, NextAlarmReceiver::class.java).putExtra(EXTRA_ALARM_LABEL, label),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** PendingIntent de Activity que versões anteriores usavam no alarme; só para cancelar. */
+    private fun legacyAlarmPendingIntent(): PendingIntent = PendingIntent.getActivity(
         context, ALARM_REQUEST,
         Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(EXTRA_ALARM_LABEL, label),
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -540,8 +587,9 @@ class NextHost(
         val payload = wifiQrPayload(ssid, password, security, hidden)
         onShowWifiQr(payload)
         notify(WIFI_ID, "Wi-Fi para compartilhar", "Rede $ssid: mostre o QR Code na tela do Synand.", high = false)
-        // A senha só volta para quem a mandou; ela não fica guardada aqui.
-        reply(Message.Feature("wifi-qr-result", 1, 1, payload))
+        // A resposta só confirma: payload e senha nunca voltam para quem pediu,
+        // nem ficam guardados aqui. O QR aparece na tela deste aparelho.
+        reply(result("wifi-qr", 1, true, "QR Code do Wi-Fi pronto para mostrar neste aparelho."))
     }
 
     @Suppress("DEPRECATION") // connectionInfo é o único caminho síncrono para o SSID atual.
@@ -700,6 +748,12 @@ class NextHost(
     // ------------------------------------------------------------------ 51: localização / rede
 
     private suspend fun locationReport(feature: Message.Feature, reply: (Message) -> Unit) {
+        // SSID, IPs, operadora e modelo identificam onde o aparelho está: tudo isso
+        // só sai com o mesmo opt-in da localização. Sem ele, nem a rede é descrita.
+        if (!locationOptIn()) {
+            reply(result("location", 0, false, "opt-in desligado"))
+            return
+        }
         val lines = mutableListOf<String>()
         lines += "aparelho=${android.os.Build.MODEL}"
         lines += "rede=${networkSummary()}"
@@ -715,8 +769,6 @@ class NextHost(
             PackageManager.PERMISSION_GRANTED
         var located = false
         when {
-            !locationOptIn() ->
-                lines += "localizacao=desligada (opt-in desligado neste aparelho)"
             !fine && !coarse ->
                 lines += "localizacao=sem permissão (ACCESS_FINE_LOCATION não concedida)"
             else -> {
@@ -856,6 +908,17 @@ class NextHost(
     // ------------------------------------------------------------------ 55: casa inteligente
 
     private suspend fun smartHome(feature: Message.Feature, reply: (Message) -> Unit) {
+        // Varrer a rede local revela os aparelhos da casa: só com opt-in local,
+        // desligado por padrão (a tela para ligar é de outra frente).
+        if (!NextPrefs.getBoolean(context, "home_discovery_opt_in", false)) {
+            reply(
+                result(
+                    "smart-home", 0, false,
+                    "Descoberta de casa inteligente desligada neste aparelho (opt-in local desligado).",
+                ),
+            )
+            return
+        }
         val timeoutMs = (if (feature.b > 0) feature.b else 4_000).coerceIn(1_000, 10_000)
         val found = linkedSetOf<String>()
         // SSDP: TVs, lâmpadas, hubs UPnP. Só descoberta — controlar cada marca pede o
@@ -1024,45 +1087,94 @@ class NextHost(
             return
         }
         val manager = context.getSystemService(ActivityManager::class.java)
+        val policy = context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+        val owner = runCatching { policy.isDeviceOwnerApp(context.packageName) }.getOrDefault(false)
         if (feature.a == 0L) {
             runCatching { activity.stopLockTask() }
+            if (owner) {
+                runCatching {
+                    policy.setLockTaskPackages(
+                        android.content.ComponentName(context, NextDeviceAdmin::class.java),
+                        emptyArray(),
+                    )
+                }
+            }
+            NextPrefs.putString(context, "kiosk_package", "")
             reply(result("kiosk", 0, true, "Quiosque desligado."))
+            return
+        }
+        // text="pacote" ou "pacote|hash": hash é o SHA-256 hex do PIN com sal.
+        // PIN puro nunca é aceito nem guardado; formato errado é falha, não chute.
+        val target = feature.text.substringBefore('|').trim().ifBlank { context.packageName }
+        val pinHash = feature.text.substringAfter('|', "").trim()
+        if (pinHash.isNotEmpty() && !PIN_HASH.matches(pinHash)) {
+            reply(result("kiosk", 1, false, "Hash do PIN inválido; nada foi preso."))
+            return
+        }
+        if (!PACKAGE_NAME.matches(target)) {
+            reply(result("kiosk", 1, false, "Nome de pacote inválido: $target"))
+            return
+        }
+        val launch = if (target == context.packageName) null else launchIntent(context, target)
+        if (target != context.packageName && launch == null) {
+            val exists = runCatching { context.packageManager.getPackageInfo(target, 0) }.isSuccess
+            reply(
+                result(
+                    "kiosk", 1, false,
+                    if (exists) "O app $target não tem tela inicial para prender."
+                    else "App não encontrado neste aparelho: $target",
+                ),
+            )
             return
         }
         // Sem ser dono do aparelho (device owner), startLockTask é a "fixação de tela":
         // o Android pede confirmação e a pessoa pode sair com os botões. Quiosque de
         // verdade, sem saída, exige provisionamento como device owner — fora do alcance
         // de um app instalado normalmente, e dito assim na resposta.
-        val owner = runCatching {
-            context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
-                .isDeviceOwnerApp(context.packageName)
-        }.getOrDefault(false)
-        if (owner) {
-            runCatching {
-                context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
-                    .setLockTaskPackages(
+        val started = runCatching {
+            when {
+                owner -> {
+                    // Dono: libera o pacote pedido (e o Synand, para a saída) e abre o
+                    // app já dentro do modo quiosque.
+                    policy.setLockTaskPackages(
                         android.content.ComponentName(context, NextDeviceAdmin::class.java),
-                        arrayOf(context.packageName),
+                        arrayOf(target, context.packageName),
                     )
+                    if (launch != null) {
+                        val options = ActivityOptions.makeBasic().setLockTaskEnabled(true)
+                        activity.startActivity(launch, options.toBundle())
+                    } else {
+                        activity.startLockTask()
+                    }
+                }
+                launch != null -> {
+                    // Fixação de tela prende a tarefa atual: o app pedido abre dentro
+                    // dela (sem NEW_TASK) e é essa tarefa que fica presa.
+                    launch.flags = launch.flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
+                    activity.startActivity(launch)
+                    activity.startLockTask()
+                }
+                else -> activity.startLockTask()
             }
         }
-        runCatching { activity.startLockTask() }
-            .onSuccess {
-                val pinned = manager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-                reply(
-                    result(
-                        "kiosk", 1, pinned,
-                        when {
-                            owner -> "Quiosque ligado (dono do aparelho)."
-                            pinned -> "Tela fixada; sem ser dono do aparelho, dá para sair pelos botões."
-                            else -> "O Android pediu confirmação na tela para fixar."
-                        },
-                    ),
-                )
-            }
-            .onFailure {
-                reply(result("kiosk", 1, false, "Não deu para fixar: ${it.message}"))
-            }
+        started.onSuccess {
+            NextPrefs.putString(context, "kiosk_package", target)
+            if (pinHash.isNotEmpty()) NextPrefs.putString(context, "kiosk_pin_hash", pinHash.lowercase())
+            NextPrefs.putString(context, "kiosk_pin", "") // apaga PIN puro de versões de teste
+            val pinned = manager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+            reply(
+                result(
+                    "kiosk", 1, owner || pinned,
+                    when {
+                        owner -> "Quiosque ligado em $target (dono do aparelho)."
+                        pinned -> "Tela fixada em $target; sem ser dono do aparelho, dá para sair pelos botões."
+                        else -> "Abri $target e pedi a fixação; o Android pede confirmação na tela."
+                    },
+                ),
+            )
+        }.onFailure {
+            reply(result("kiosk", 1, false, "Não deu para prender $target: ${it.message}"))
+        }
     }
 
     // ------------------------------------------------------------------ utilidades
@@ -1139,6 +1251,11 @@ class NextHost(
         private const val UPDATE_ID = 9107
         private const val ALARM_REQUEST = 9108
         private const val TIMER_TOKEN = "synand-next-timer"
+        private const val ALARM_TOKEN = "synand-next-alarm"
+        private const val RATE_LIMIT_MS = 3_000L
+        private val RATE_LIMITED_KINDS = setOf("help", "ir", "task")
+        private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")
+        private val PIN_HASH = Regex("[0-9a-fA-F]{64}")
         private const val HELP_TOKEN = "synand-next-help"
         private const val MAX_IN_PROCESS_MS = 12L * 60 * 60 * 1000
         private const val ACTION_AIRPLANE_SETTINGS = "android.settings.AIRPLANE_MODE_SETTINGS"
@@ -1158,13 +1275,33 @@ class NextHost(
             "home" to Settings.ACTION_HOME_SETTINGS,
         )
 
+        private var alarmRingtone: Ringtone? = null
+        private var lastRingLabel = ""
+        private var lastRingAtMs = 0L
+
         /** Toca o som de alarme e mostra o aviso. Usado pelo alarme e pela tarefa de tocar. */
+        @Synchronized
         fun ringAlarm(context: Context, label: String) {
+            // O broadcast e o toque agendado em processo chegam juntos: o segundo
+            // toque igual, logo em seguida, é o mesmo alarme — não toca de novo.
+            val now = SystemClock.elapsedRealtime()
+            if (label == lastRingLabel && now - lastRingAtMs < 5_000) return
+            lastRingLabel = label
+            lastRingAtMs = now
             val app = context.applicationContext
             runCatching {
                 val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                RingtoneManager.getRingtone(app, uri)?.play()
+                alarmRingtone?.stop()
+                // Referência guardada para o toque não morrer com o receiver, e uso
+                // de alarme para soar como despertador, não como notificação.
+                alarmRingtone = RingtoneManager.getRingtone(app, uri)?.apply {
+                    audioAttributes = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    play()
+                }
             }
             app.getSystemService(Vibrator::class.java)
                 ?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500), -1))
@@ -1245,9 +1382,8 @@ class NextHost(
 }
 
 /**
- * Receptor opcional do alarme: se o coordenador declarar no manifesto
- * (`<receiver android:name=".next.NextAlarmReceiver" android:exported="false"/>`),
- * o PendingIntent do alarme pode apontar para cá e tocar mesmo com o app fechado.
+ * Receptor do alarme, declarado no manifesto com exported=false: o PendingIntent
+ * do setAlarmClock aponta para cá e toca mesmo com o app fechado.
  */
 class NextAlarmReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

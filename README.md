@@ -168,15 +168,18 @@ Limites honestos desta leva:
 - **25 (segunda tela):** usa a API de apresentação do Android quando há tela secundária; Android comum não estende a área de trabalho como um PC.
 - **33 (vários espectadores):** registro de espectadores com limite; captura/controle simultâneos seguem o limite do Android.
 - **38 (legendas/tradução):** reconhecimento de voz do Android + tradução offline de frases comuns pt↔en/es; fora da tabela, não inventa tradução.
-- **43 (clipe/GIF):** gravação curta real da sessão; não é buffer retroativo garantido de 30 s em todo aparelho.
+- **43 (clipe/GIF):** grava os próximos 30 s da sessão e para sozinho; não é buffer retroativo dos últimos 30 s.
 - **51 (localização):** só com opt-in e permissão no contexto; última rede/localização, sem rastreamento contínuo escondido.
 - **55 (casa inteligente):** descoberta SSDP/mDNS na rede; ação só onde o protocolo do aparelho permite, sem fingir controle de luz sem hub.
 - **56 (idiomas):** estrutura `values-en` com navegação e textos novos em inglês; o restante cai para pt-BR até a tradução completa.
 - **67 (infravermelho):** só onde há emissor IR; aprendizado limitado ao que o hardware expõe.
 - **79 (clipboard automático):** desligado por padrão (opt-in), com anti-loop e bloqueio de senhas/códigos/cartões detectados.
+- **113 (NFC):** o Android não tem mais Beam; encostar lê uma tag NDEF com o código de pareamento (tag da casa gravada pelo app) e pareia igual ao QR, com a mesma confirmação.
 - **129 (arrastar janela):** transfere a sessão/app entre aparelhos no melhor esforço; o Android não move janela de outro app como um desktop.
 - **133 (atualização silenciosa):** agendamento um de cada vez respeitando o instalador do Android e suas confirmações.
 - **148 (acessibilidade por câmera):** detecção simples e honesta (piscada/cabeça/sopro); não é controle completo garantido.
 - **175 (modo avião):** app comum não alterna o modo avião no Android; sincroniza economia de bateria e abre o ajuste certo.
 
-Permissões novas, só no contexto e explicadas na tela: NFC (113), localização aproximada/precisa (51, opt-in), infravermelho (67) e alarme exato (42/54).
+Permissões novas, só no contexto e explicadas na tela: NFC (113), localização aproximada/precisa (51, opt-in) e infravermelho (67). O alarme remoto usa o relógio do Android (`setAlarmClock`), sem permissão de alarme exato.
+
+Opt-ins locais, todos desligados por padrão e só ligáveis neste aparelho (nenhum recurso remoto liga o seu): área de transferência automática (79), localização se perder (51), legendas ouvindo aqui (38), acessibilidade por câmera (148), interfone (12) e descoberta da casa (55/8). Convidado não recebe nem manda recursos novos.

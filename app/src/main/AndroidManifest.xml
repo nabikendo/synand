@@ -44,8 +44,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Controle infravermelho universal, nos aparelhos que têm emissor. -->
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
-    <!-- Agendar tarefas e alarmes remotos no horário certo. -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Backup de fotos para a gaveta da casa, só com opt-in no app. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Pedir ajuda (34) e alarme remoto (54) aparecem em tela cheia quando o Android permite. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
@@ -285,5 +287,6 @@
                 android:resource="@xml/control_service" />
         </service>
             <receiver android:name=".next.NextAlarmReceiver" android:exported="false" />
+            <receiver android:name=".next.NextTaskReceiver" android:exported="false" />
     </application>
 </manifest>

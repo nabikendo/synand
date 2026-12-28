@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -41,10 +42,10 @@ fun CommandsScreen(state: ViewerState, model: ViewerModel) {
     BackHandler { model.disconnect() }
     val inbox = LocalContext.current.graph.inbox
     var text by rememberSaveable { mutableStateOf("") }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).safeDrawingPadding().imePadding().padding(24.dp),
-            Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally,
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().imePadding().padding(24.dp),
+            Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {
             Text(stringResource(R.string.commands_title, state.peerName), style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
             val details = listOfNotNull(

@@ -105,12 +105,18 @@ class TogetherAndroidTest {
         fun reply(message: Message) = links.last { !it.isClosed }.send(message)
     }
 
-    /** Os botões já estão na leitura da tela antes de a janela aparecer; um toque nessa hora cai no que está atrás. */
+    /**
+     * Os botões já estão na leitura da tela antes de a janela aceitar toques, e um emulador ocupado leva segundos
+     * nisso. Como uma pessoa faria, toca de novo se a pergunta continuar aberta.
+     */
     private fun answer(label: String) {
-        Device.waitFor("janela da pergunta") {
-            Unit.takeIf { Device.shell("dumpsys window").lines().any { "mCurrentFocus" in it && "AskActivity" in it } }
+        fun asking() = Device.shell("dumpsys window").lines().any { "mCurrentFocus" in it && "AskActivity" in it }
+        Device.waitFor("janela da pergunta") { Unit.takeIf { asking() } }
+        Device.waitFor("resposta aceita", 30_000) {
+            if (!asking()) return@waitFor Unit
+            if (Device.isShowing(label)) Device.tap(label)
+            null
         }
-        Device.tap(label)
     }
 
     private fun openApp() = context.startActivity(
@@ -326,7 +332,8 @@ class TogetherAndroidTest {
             Thread.sleep(3_000)
             null
         }
-        Device.scrollTo("Enviar PDF")
+        // É o último item da página: rola até o fim, sem esperar que ele suba mais.
+        repeat(3) { Device.shell("input swipe 500 1700 500 600 300") }
         Device.screenshot("escanear")
         Device.tap("Enviar PDF")
         val offer = fake.inbox.next<Message.FileOffer>(30_000)
@@ -396,6 +403,7 @@ class TogetherAndroidTest {
     @Test
     fun protetorDeTelaMostraORelogio() {
         val component = "${context.packageName}/${ClockDream::class.java.name}"
+        val stayOn = Device.shell("settings get global stay_on_while_plugged_in").trim().toIntOrNull() ?: 0
         val timeout = Device.shell("settings get system screen_off_timeout").trim().toIntOrNull() ?: 60_000
         Device.shell("settings put secure screensaver_enabled 1")
         Device.shell("settings put secure screensaver_components $component")
@@ -403,15 +411,12 @@ class TogetherAndroidTest {
             // Como na vida real: na tomada e sem uso até a tela dar o tempo. Sem carregador, o Android só apaga a tela.
             Device.shell("settings put secure screensaver_activate_on_sleep 1")
             Device.shell("dumpsys battery set ac 1")
+            // O emulador vem configurado para nunca apagar a tela na tomada.
+            Device.shell("settings put global stay_on_while_plugged_in 0")
             Device.shell("settings put system screen_off_timeout 10000")
             fun started() = "ClockDream" in Device.shell("dumpsys dreams").substringAfter("mCurrentDream", "")
             val opened = runCatching { Device.waitFor("protetor de tela", 40_000) { Unit.takeIf { started() } } }.isSuccess
-            val answer = if (opened) "" else Device.shell("cmd dreams start-dreaming").also { Thread.sleep(4_000) }
-            assertTrue(
-                "não abriu: $answer ${Device.shell("dumpsys dreams")} " +
-                    Device.shell("dumpsys power").lines().filter { "Dream" in it || "akefulness" in it || "mIsPowered" in it || "TimeoutSetting" in it },
-                started(),
-            )
+            assertTrue("não abriu (tela ligada na tomada: $stayOn): ${Device.shell("dumpsys dreams")} ${Device.shell("dumpsys power").take(12_000)}", opened)
             // O fundo é preto; só há pixels claros se o relógio foi desenhado.
             Device.waitFor("relógio desenhado") {
                 val image = Device.capture()
@@ -422,6 +427,7 @@ class TogetherAndroidTest {
             }
         } finally {
             Device.shell("settings put system screen_off_timeout $timeout")
+            Device.shell("settings put global stay_on_while_plugged_in $stayOn")
             Device.shell("dumpsys battery reset")
             Device.shell("input keyevent KEYCODE_WAKEUP")
             Device.shell("input keyevent KEYCODE_HOME")

@@ -410,11 +410,8 @@ class MirrorTest {
         Device.scrollTo("Gravar sessão")
         Device.tap("Gravar sessão")
         inbox.next<Message.Recording> { it.on }
-        // Movimento na tela, para o vídeo ter quadros.
-        repeat(4) {
-            Device.shell("input keyevent KEYCODE_VOLUME_UP")
-            Thread.sleep(500)
-        }
+        // Com a imagem parada, o vídeo ainda precisa durar o tempo da sessão.
+        Thread.sleep(4_000)
         link.end(EndReason.SCREEN_CAPTURE_STOPPED)
         val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val resolver = Device.context.contentResolver
@@ -429,7 +426,7 @@ class MirrorTest {
             it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
         }
         resolver.delete(video, null, null)
-        assertTrue("o vídeo tem $duration ms", duration > 500)
+        assertTrue("o vídeo tem $duration ms", duration > 2_500)
         Device.shell("input keyevent KEYCODE_BACK")
     }
 

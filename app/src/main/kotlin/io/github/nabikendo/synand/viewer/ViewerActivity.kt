@@ -28,6 +28,7 @@ import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.wholeScreenRequest
 import io.github.nabikendo.synand.ui.LockGate
 import io.github.nabikendo.synand.ui.SynandTheme
+import kotlinx.coroutines.delay
 import synand.core.Endpoint
 import synand.core.RemoteButton
 import synand.core.Size
@@ -67,6 +68,14 @@ class ViewerActivity : ComponentActivity() {
             }
             LaunchedEffect(Unit) {
                 RecordingService.active.collect { if (it != model.state.value.recording) model.setRecording(it) }
+            }
+            // O vídeo acaba no último quadro, e a captura só manda quadros quando a tela muda: com a imagem parada,
+            // a gravação sairia mais curta que a sessão. Redesenhar sem mudar nada mantém os quadros chegando.
+            LaunchedEffect(state.recording) {
+                while (state.recording) {
+                    window.decorView.invalidate()
+                    delay(500)
+                }
             }
             LaunchedEffect(phase) {
                 if (phase is ViewerPhase.Showing && !inPip) matchOrientation(phase.size)

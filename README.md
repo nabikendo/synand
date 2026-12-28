@@ -212,3 +212,11 @@ Sugestões levantadas para próximas versões, ainda não implementadas e sem pr
 **67.** Controle infravermelho universal pra TV/ar-condicionado, nos aparelhos que têm emissor IR
 
 **71.** Leitor de código de barras remoto: usar a câmera do outro aparelho pra inventário/biblioteca
+
+**79.** Sincronizar área de transferência automática (opt-in): copiou num aparelho, cola no outro, sem tocar em botão
+
+**82.** Scanner de documentos em lote: câmera do celular escaneia, tablet organiza e gera PDF
+
+**86.** Controle de brilho sincronizado com o ambiente: um aparelho mede a luz e ajusta os outros
+
+**90.** Gaveta de arquivos da casa: pasta compartilhada entre todos os aparelhos pareados, sincronizada na rede local

@@ -233,3 +233,15 @@ Sugestões levantadas para próximas versões, ainda não implementadas e sem pr
 **110.** Medidor de latência detalhado: mostra separadamente rede, codificação e exibição, pra saber onde está o atraso
 
 **111.** Cabo USB-C como caminho principal: detectar os aparelhos ligados por cabo e usar ele, mais rápido e estável que o Wi-Fi
+
+**125.** Modo 120 Hz: em aparelhos com tela rápida, transmitir a 90/120 quadros pra rolagem ficar lisa de verdade
+
+**126.** Codificação por região: só reenviar as partes da tela que mudaram, economizando rede e bateria
+
+**127.** Áudio sem fio de baixa latência: som do outro aparelho com atraso mínimo, pra vídeo não dessincronizar
+
+**129.** Arrastar janela entre aparelhos: começar um app num aparelho e "jogar" a tela pro outro
+
+**133.** Atualização silenciosa da casa: aparelhos atualizam o Synand de madrugada, um de cada vez, sem acordar ninguém
+
+**139.** Teste de bateria comparativo: relatório de saúde e consumo de cada aparelho lado a lado

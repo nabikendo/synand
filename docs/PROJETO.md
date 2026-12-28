@@ -33,7 +33,7 @@
 
 Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
 
-- **0.4.0**, uso diário: 2, 3, 6, 13, 16, 19 (sem pressão nos outros apps), 20, 44, 45, 46, 49, novo visual e Android 13.
+- **0.4.0**, uso diário: 2, 3, 6, 13, 16, 19 (sem pressão nos outros apps), 20, 44, 45, 46, 49 e Android 13. O visual atual continua.
 - **0.5.0**, vários aparelhos: 5, 10, 11, 15, 21, 27, 31, 32, 36, 47, 53.
 - **0.6.0**, além do espelho: 1, 26 (só dentro do Synand), 30, 35, 37, 39, 40, 41.
 - **Sem data:** 25, mostrando só conteúdo do Synand. Estender a tela com outros apps exigiria depuração.

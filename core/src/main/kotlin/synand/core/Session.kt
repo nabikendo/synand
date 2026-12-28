@@ -3,7 +3,7 @@ package synand.core
 /** O que pode ir para a barra da sessão. O nome é gravado nas preferências: não renomear. */
 enum class SessionAction {
     BACK, HOME, RECENTS, NOTIFICATIONS, TOUCHPAD, REMOTE, ZOOM, POINTER, WATCH_ONLY,
-    SCREENSHOT, ANNOTATE, READ_SCREEN, RECORD, SOUND, APPS, MEDIA, INVERT, LOCK,
+    SCREENSHOT, ANNOTATE, READ_SCREEN, RECORD, SOUND, APPS, MEDIA, INVERT, LOCK, HELP,
     ;
 
     /** Só faz sentido quando dá para tocar no outro aparelho. */
@@ -12,7 +12,7 @@ enum class SessionAction {
     companion object {
         val DEFAULT_BAR = listOf(BACK, HOME, RECENTS)
         const val MAX_IN_BAR = 8
-        private val CONTROL_ONLY = setOf(BACK, HOME, RECENTS, NOTIFICATIONS, TOUCHPAD, REMOTE, POINTER, APPS, MEDIA, INVERT, LOCK)
+        private val CONTROL_ONLY = setOf(BACK, HOME, RECENTS, NOTIFICATIONS, TOUCHPAD, REMOTE, POINTER, APPS, MEDIA, INVERT, LOCK, HELP)
 
         fun encodeBar(actions: List<SessionAction>) = actions.joinToString(",") { it.name }
 

@@ -6,30 +6,40 @@ import android.provider.Settings
 import android.os.Build
 import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.host.Notifications
+import io.github.nabikendo.synand.net.Cable
+import io.github.nabikendo.synand.net.DirectLink
 import io.github.nabikendo.synand.net.Discovery
+import io.github.nabikendo.synand.net.HomeNetwork
 import io.github.nabikendo.synand.net.PeerStore
-import io.github.nabikendo.synand.net.wifiSocket
+import io.github.nabikendo.synand.net.socketFor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import synand.core.EndReason
 import synand.core.Endpoint
 import synand.core.GuestTokens
 import synand.core.Identity
+import synand.core.InviteAnswer
+import synand.core.InviteMode
 import synand.core.Link
 import synand.core.Message
 import synand.core.LinkClient
 import synand.core.LinkServer
 import synand.core.PairingTokens
 import synand.core.Peer
+import synand.core.Route
 import synand.core.TrustPolicy
 import synand.core.cleanName
+import synand.core.routeOf
 import java.io.File
 import java.net.BindException
+import java.util.concurrent.CopyOnWriteArrayList
 
 class SynandApp : Application() {
     lateinit var graph: Graph
@@ -40,6 +50,7 @@ class SynandApp : Application() {
         graph = Graph(this)
         graph.server.start()
         graph.discovery.announce(graph.server.port, graph.identity.fingerprint)
+        graph.cable.refresh()
         MainScope().launch {
             graph.peers.all.collect {
                 publishShortcuts(this@SynandApp, it)
@@ -70,14 +81,46 @@ class Graph(private val app: Application) {
     val inbox = Inbox(app, preferences)
     val tvDiscovery = io.github.nabikendo.synand.net.TvDiscovery(app)
 
-    /** Conexão da sessão atual, para arquivos e área de transferência fora da tela de controle. */
-    val activeLink = MutableStateFlow<Link?>(null)
+    /** Conexões das sessões em andamento. Pode haver duas, com dois aparelhos lado a lado. */
+    private val sessions = CopyOnWriteArrayList<Link>()
     val justPaired = MutableSharedFlow<Peer>(extraBufferCapacity = 1)
     val host = HostController(app)
     val discovery = Discovery(app)
 
-    /** Verdadeiro enquanto este aparelho está vendo a tela do outro. */
-    val viewing = MutableStateFlow(false)
+    val cable = Cable(app, { Discovery.serviceName(identity.fingerprint) }) { server.port }
+    val direct = DirectLink(app)
+    val home = HomeNetwork(app)
+
+    private val viewers = mutableSetOf<Any>()
+    private val viewingState = MutableStateFlow(false)
+
+    /** Verdadeiro enquanto este aparelho está vendo a tela de outro. */
+    val viewing: StateFlow<Boolean> = viewingState
+
+    /** Cada tela de controle avisa quando começa e quando termina. */
+    @Synchronized
+    fun setViewing(viewer: Any, on: Boolean) {
+        if (on) viewers += viewer else viewers -= viewer
+        viewingState.value = viewers.isNotEmpty()
+    }
+
+    fun sessionStarted(link: Link) {
+        sessions += link
+    }
+
+    fun sessionEnded(link: Link?) {
+        sessions -= link ?: return
+    }
+
+    fun sessionWith(fingerprint: String): Link? = sessions.lastOrNull { it.peer.fingerprint == fingerprint && !it.isClosed }
+
+    /** Onde procurar um aparelho, do caminho mais rápido para o menos certo. */
+    fun endpointsOf(peer: Peer): List<Endpoint> = listOfNotNull(
+        cable.endpointOf(peer.fingerprint),
+        direct.hostOf(peer.fingerprint)?.let { Endpoint(it, peer.port) },
+        discovery.endpointOf(peer.fingerprint),
+        Endpoint(peer.host, peer.port),
+    ).distinct()
 
     private val trust = object : TrustPolicy {
         override fun isPaired(fingerprint: String) = peers.find(fingerprint) != null
@@ -85,6 +128,7 @@ class Graph(private val app: Application) {
         override fun redeemGuestToken(token: ByteArray) = guestTokens.redeem(token)
         override fun onAccepted(peer: Peer, justPaired: Boolean) {
             if (justPaired) peers.save(peer) else peers.refresh(peer)
+            if (routeOf(peer.host) == Route.DIRECT) direct.remember(peer.fingerprint, peer.host)
             if (justPaired) {
                 this@Graph.justPaired.tryEmit(peer)
                 Notifications.showNewDevice(app, peer)
@@ -115,8 +159,8 @@ class Graph(private val app: Application) {
      * Aparelho antigo não responde: vale o tempo de conectar como medida aproximada.
      */
     suspend fun probe(peer: Peer): Boolean {
-        if (activeLink.value?.peer?.fingerprint == peer.fingerprint) return true
-        val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
+        if (sessionWith(peer.fingerprint) != null) return true
+        val endpoints = endpointsOf(peer)
         val started = System.currentTimeMillis()
         val link = try {
             withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
@@ -158,8 +202,8 @@ class Graph(private val app: Application) {
 
     /** Conexão curta para enviar arquivo a partir do cartão, sem abrir a tela de controle. */
     suspend fun connectForFile(peer: Peer): Link? {
-        activeLink.value?.takeIf { it.peer.fingerprint == peer.fingerprint }?.let { return it }
-        val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
+        sessionWith(peer.fingerprint)?.let { return it }
+        val endpoints = endpointsOf(peer)
         return try {
             val link = withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
             link.statusProvider = { statusMessage(app) }
@@ -179,6 +223,7 @@ class Graph(private val app: Application) {
     /** Esquece um aparelho e encerra o que ele estiver fazendo aqui. */
     fun unpair(fingerprint: String) {
         peers.remove(fingerprint)
+        direct.forget(fingerprint)
         host.stopPeer(fingerprint)
     }
 
@@ -189,7 +234,9 @@ class Graph(private val app: Application) {
     suspend fun changeKeys() {
         val fresh = withContext(Dispatchers.IO) { Identity.generate().also { saveIdentity(identityFile, it) } }
         host.stop()
-        activeLink.value?.close()
+        sessions.forEach(Link::close)
+        cable.disconnect()
+        direct.changeNetwork()
         pairingTokens.revoke()
         guestTokens.revoke()
         // A porta fecha antes de esquecer os pares: nada novo entra com a chave antiga.
@@ -202,11 +249,42 @@ class Graph(private val app: Application) {
         discovery.announce(server.port, fresh.fingerprint)
     }
 
-    private fun openClient() = LinkClient(identity, ::self) { wifiSocket(app) }
+    private fun openClient() = LinkClient(identity, ::self) { socketFor(app, it) }
+
+    /** Entra na rede do outro aparelho, sem roteador, e confere se é ele mesmo. Thread principal. */
+    suspend fun joinDirect(peer: Peer): Boolean {
+        val host = direct.join(direct.networkOf(peer.fingerprint) ?: return false) ?: return false
+        direct.remember(peer.fingerprint, host)
+        return probe(peer)
+    }
+
+    /**
+     * Pede para [peer] abrir a tela ou o som deste aparelho, ou para continuar a sessão com [subject].
+     * Devolve null se ele não respondeu.
+     */
+    suspend fun invite(peer: Peer, mode: InviteMode, subject: String = ""): InviteAnswer? {
+        val answer = CompletableDeferred<InviteAnswer?>()
+        val link = try {
+            withContext(Dispatchers.IO) { client.connect(endpointsOf(peer), peer.fingerprint, server.port) }
+        } catch (_: Exception) {
+            return null
+        }
+        link.start(object : Link.Listener {
+            override fun onMessage(message: Message) {
+                if (message is Message.InviteReply) answer.complete(message.answer)
+            }
+
+            override fun onClosed() {
+                answer.complete(null)
+            }
+        })
+        link.send(Message.Invite(mode, subject))
+        return withTimeoutOrNull(8_000) { answer.await() }.also { link.end(EndReason.FINISHED) }
+    }
 
     /** Faz o outro aparelho tocar. Devolve false se ele não respondeu. */
     suspend fun ring(peer: Peer): Boolean {
-        val endpoints = listOfNotNull(discovery.endpointOf(peer.fingerprint), Endpoint(peer.host, peer.port)).distinct()
+        val endpoints = endpointsOf(peer)
         return try {
             val link = withContext(Dispatchers.IO) { client.connect(endpoints, peer.fingerprint, server.port) }
             link.start(object : Link.Listener {

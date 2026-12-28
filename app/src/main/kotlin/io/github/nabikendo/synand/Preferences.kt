@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import synand.core.EcoMode
 import synand.core.SessionAction
 
 enum class AppStyle { EXPRESSIVE, GLASS }
@@ -54,6 +55,12 @@ class Preferences(context: Context) {
     /** Botões da barra da sessão, na ordem. */
     val sessionBar: StateFlow<List<SessionAction>> = barState
 
+    private val ecoState = MutableStateFlow(prefs.getEnum("eco", EcoMode.AUTO))
+
+    /** Quando pedir imagem mais leve para poupar bateria. */
+    val eco: StateFlow<EcoMode> = ecoState
+
+    fun setEco(value: EcoMode) = save(ecoState, "eco", value.name, value)
     fun setShareNotifications(value: Boolean) = save(shareNotificationsState, "share_notifications", value, value)
     fun setPeerNotifications(value: Boolean) = save(peerNotificationsState, "peer_notifications", value, value)
     fun setCursorThere(value: Boolean) = save(cursorState, "cursor_there", value, value)

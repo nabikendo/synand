@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import synand.core.Caps
 import synand.core.MediaAction
 import synand.core.SessionAction
 
@@ -60,9 +61,37 @@ fun SessionSheets(state: ViewerState, model: ViewerModel, tools: SessionTools) {
         SessionSheet.Apps -> if (state.canTouch) AppsDialog(state, model, close)
         SessionSheet.Media -> if (state.canTouch) MediaDialog(state, model, close)
         SessionSheet.Bar -> BarDialog(close)
+        SessionSheet.HandOver -> if (state.canTouch) HandOverDialog(state, model, close)
         is SessionSheet.Read -> ReadDialog(sheet.picture, close)
         is SessionSheet.Annotate -> AnnotateScreen(sheet.picture, tools.saveScreenshot, close)
     }
+}
+
+/** Aparelhos que podem continuar esta sessão. */
+@Composable
+private fun HandOverDialog(state: ViewerState, model: ViewerModel, onClose: () -> Unit) {
+    val peers by LocalContext.current.graph.peers.all.collectAsStateWithLifecycle()
+    val choices = peers.filter { it.fingerprint != model.currentLink()?.peer?.fingerprint && it.has(Caps.INVITE) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.hand_over)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(if (choices.isEmpty()) R.string.hand_over_none else R.string.hand_over_help, state.peerName))
+                choices.forEach { peer ->
+                    Text(
+                        peer.displayName,
+                        Modifier.fillMaxWidth().clickable {
+                            model.handOver(peer)
+                            onClose()
+                        }.padding(vertical = 16.dp),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable

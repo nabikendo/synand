@@ -132,6 +132,9 @@ class ControlService : AccessibilityService() {
         if (message.visible) drawing().moveCursor(message) else pointerView?.hideCursor()
     }
 
+    /** "Toque aqui": quem ajuda aponta, e a pessoa daqui é que toca. Thread principal. */
+    fun highlight(message: Message.Highlight) = drawing().highlight(message)
+
     private fun drawing(): PointerView = pointerView ?: PointerView(this).also {
         pointerView = it
         val params = overlay(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT).apply {
@@ -293,6 +296,60 @@ private class PointerView(context: android.content.Context) : View(context) {
         invalidate()
     }
 
+    private var target: Point? = null
+
+    /** Conta a partir do primeiro desenho: num aparelho ocupado, a janela demora e comeria o tempo do aviso. */
+    private var targetShownMs = 0L
+    private val tapHere = context.getString(io.github.nabikendo.synand.R.string.tap_here)
+
+    fun highlight(message: Message.Highlight) {
+        target = Point(message.x / 65535f, message.y / 65535f)
+        targetShownMs = 0
+        invalidate()
+    }
+
+    /** Anéis que se fecham no ponto, com o aviso ao lado. O meio fica livre para ver o que há ali. */
+    private fun drawTarget(canvas: Canvas, now: Long) {
+        val point = target ?: return
+        if (targetShownMs == 0L) targetShownMs = now
+        val age = now - targetShownMs
+        if (age > TARGET_MS) {
+            target = null
+            return
+        }
+        val fade = ((TARGET_MS - age) / 400f).coerceIn(0f, 1f)
+        val x = point.x * width
+        val y = point.y * height
+        paint.style = Paint.Style.STROKE
+        repeat(2) { ring ->
+            val step = ((age + ring * RING_MS / 2) % RING_MS).toFloat() / RING_MS
+            paint.color = TARGET_COLOR
+            paint.alpha = (255 * fade * step).toInt()
+            paint.strokeWidth = 5 * density
+            canvas.drawCircle(x, y, (28 + 60 * (1 - step) * (1 - step)) * density, paint)
+        }
+        paint.color = Color.WHITE
+        paint.alpha = (255 * fade).toInt()
+        paint.strokeWidth = 8 * density
+        canvas.drawCircle(x, y, 26 * density, paint)
+        paint.color = TARGET_COLOR
+        paint.alpha = (255 * fade).toInt()
+        paint.strokeWidth = 4 * density
+        canvas.drawCircle(x, y, 26 * density, paint)
+
+        paint.style = Paint.Style.FILL
+        paint.textSize = 16 * density
+        val padding = 14 * density
+        val half = paint.measureText(tapHere) / 2 + padding
+        val centerX = x.coerceIn(half + 8 * density, maxOf(half + 8 * density, width - half - 8 * density))
+        // Embaixo do ponto; perto do fim da tela, em cima.
+        val top = if (y + 110 * density < height) y + 44 * density else y - 84 * density
+        canvas.drawRoundRect(centerX - half, top, centerX + half, top + 40 * density, 20 * density, 20 * density, paint)
+        paint.color = Color.WHITE
+        paint.alpha = (255 * fade).toInt()
+        canvas.drawText(tapHere, centerX - half + padding, top + 26 * density, paint)
+    }
+
     fun hideCursor() {
         trail.clear()
         invalidate()
@@ -303,8 +360,9 @@ private class PointerView(context: android.content.Context) : View(context) {
         strokes.removeAll { it !== current && now - it.endedMs > STROKE_MS }
         for (stroke in strokes) drawStroke(canvas, stroke, now)
         drawCursor(canvas, now)
+        drawTarget(canvas, now)
         // Redesenha só enquanto há algo sumindo: parado, não gasta nem gera quadros de vídeo.
-        if (strokes.any { it !== current } || trail.size > 1) postInvalidateOnAnimation()
+        if (strokes.any { it !== current } || trail.size > 1 || target != null) postInvalidateOnAnimation()
     }
 
     private fun drawStroke(canvas: Canvas, stroke: Stroke, now: Long) {
@@ -350,6 +408,9 @@ private class PointerView(context: android.content.Context) : View(context) {
     private companion object {
         const val STROKE_MS = 3_000L
         const val TRAIL_MS = 600L
+        const val TARGET_MS = 6_000L
+        const val RING_MS = 1_200L
+        val TARGET_COLOR = 0xFFB3261E.toInt()
         val CURSOR_COLOR = 0xFF6750A4.toInt()
     }
 }

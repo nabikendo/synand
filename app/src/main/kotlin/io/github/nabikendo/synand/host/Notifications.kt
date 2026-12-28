@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import synand.core.InviteMode
 import synand.core.Message
 import synand.core.Peer
 
@@ -23,11 +24,59 @@ object Notifications {
             NotificationChannel(MIRROR_CHANNEL, context.getString(R.string.channel_mirror), NotificationManager.IMPORTANCE_LOW),
         )
         val stop = PendingIntent.getService(context, 0, MirrorService.stopIntent(context), PendingIntent.FLAG_IMMUTABLE)
-        val name = (context.graph.host.state.value as? HostController.State.AwaitingConsent)?.peerName.orEmpty()
+        val name = when (val state = context.graph.host.state.value) {
+            is HostController.State.AwaitingConsent -> state.peerName
+            is HostController.State.Mirroring -> state.peerName
+            is HostController.State.Idle -> ""
+        }
         return Notification.Builder(context, MIRROR_CHANNEL)
             .setSmallIcon(R.drawable.ic_mirror)
             .setContentTitle(context.getString(R.string.mirroring_to, name))
             .addAction(Notification.Action.Builder(null, context.getString(R.string.stop), stop).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    /** A sessão passou para outro aparelho: o aviso mostra quem está vendo agora. */
+    fun updateMirroring(context: Context) =
+        context.getSystemService(NotificationManager::class.java).notify(MIRROR_ID, mirroring(context))
+
+    private const val INVITE_ID = 9
+    const val SPEAKER_ID = 10
+
+    /** Outro aparelho quer mostrar a tela aqui, mas o Android não deixa o app abrir sozinho. */
+    fun showInvite(context: Context, open: Intent, peerName: String, mode: InviteMode) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(REQUEST_CHANNEL, context.getString(R.string.channel_request), NotificationManager.IMPORTANCE_HIGH),
+        )
+        val tap = PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val title = when (mode) {
+            InviteMode.WATCH -> R.string.invite_watch
+            InviteMode.LISTEN -> R.string.invite_listen
+            InviteMode.CONTINUE -> R.string.invite_continue
+        }
+        manager.notify(
+            INVITE_ID,
+            Notification.Builder(context, REQUEST_CHANNEL)
+                .setSmallIcon(R.drawable.ic_mirror)
+                .setContentTitle(context.getString(title, peerName))
+                .setContentText(context.getString(R.string.invite_tap))
+                .setContentIntent(tap)
+                .setTimeoutAfter(120_000)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    /** Som do outro aparelho tocando aqui, também com a tela apagada. */
+    fun speaker(context: Context, peerName: String): Notification {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(MIRROR_CHANNEL, context.getString(R.string.channel_mirror), NotificationManager.IMPORTANCE_LOW),
+        )
+        return Notification.Builder(context, MIRROR_CHANNEL)
+            .setSmallIcon(R.drawable.ic_volume)
+            .setContentTitle(context.getString(R.string.speaker_playing, peerName))
             .setOngoing(true)
             .build()
     }

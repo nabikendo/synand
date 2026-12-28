@@ -1,6 +1,11 @@
 package io.github.nabikendo.synand.ui
 
 import android.Manifest
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.nabikendo.synand.net.Cable
+import synand.core.DirectNetwork
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -67,18 +72,37 @@ import synand.core.PairingCode
 import java.io.IOException
 import java.util.concurrent.Executors
 
+/** Endereço que o Android dá ao dono da rede no Wi-Fi Direct. */
+private const val DIRECT_OWNER = "192.168.49.1"
+
 /** Mostra o QR Code. A senha contida nele deixa de valer assim que a pessoa sai desta tela. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ShowCodeScreen(onBack: () -> Unit) {
     val graph = LocalContext.current.graph
     val window = LocalActivity.current?.window
-    val code = remember {
-        val addresses = localAddresses()
-        if (addresses.isEmpty()) {
-            null
-        } else {
-            val token = graph.pairingTokens.issue()
-            PairingCode(graph.deviceName(), addresses, graph.server.port, graph.identity.fingerprint, token).toUri()
+    val token = remember { graph.pairingTokens.issue() }
+    val scope = rememberCoroutineScope()
+    val cable by graph.cable.state.collectAsStateWithLifecycle()
+    var network by remember { mutableStateOf<DirectNetwork?>(null) }
+    var directProblem by remember { mutableStateOf(false) }
+    var starting by remember { mutableStateOf(false) }
+    val onCable = cable is Cable.State.Connected
+    val code = remember(network, onCable) {
+        val hosts = buildList {
+            addAll(localAddresses())
+            if (network != null) add(DIRECT_OWNER)
+            // Pelo cabo, quem lê já sabe o caminho: o endereço só completa o código.
+            if (isEmpty() && onCable) add("127.0.0.1")
+        }.distinct()
+        if (hosts.isEmpty()) null else PairingCode(graph.deviceName(), hosts, graph.server.port, graph.identity.fingerprint, token, direct = network).toUri()
+    }
+    val startDirect = rememberDirectAccess {
+        starting = true
+        scope.launch {
+            network = graph.direct.host()
+            directProblem = network == null
+            starting = false
         }
     }
     DisposableEffect(Unit) {
@@ -89,7 +113,13 @@ fun ShowCodeScreen(onBack: () -> Unit) {
             graph.pairingTokens.revoke()
         }
     }
-    PairingPage(R.string.show_code, if (code == null) R.string.no_wifi else R.string.show_code_help, onBack) {
+    val help = when {
+        network != null -> R.string.direct_code_help
+        directProblem -> R.string.direct_failed
+        code == null -> R.string.no_wifi
+        else -> R.string.show_code_help
+    }
+    PairingPage(R.string.show_code, help, onBack) {
         if (code != null) {
             Image(
                 remember(code) { qrBitmap(code).asImageBitmap() },
@@ -97,6 +127,11 @@ fun ShowCodeScreen(onBack: () -> Unit) {
                 Modifier.sizeIn(maxWidth = 320.dp, maxHeight = 320.dp).fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.extraLargeIncreased),
                 filterQuality = FilterQuality.None,
             )
+        }
+        if (starting) {
+            ContainedLoadingIndicator()
+        } else if (network == null && graph.direct.supported) {
+            FilledTonalButton(startDirect, ButtonDefaults.shapes()) { Text(stringResource(R.string.direct_use)) }
         }
     }
 }
@@ -119,10 +154,23 @@ fun ScanScreen(onBack: () -> Unit) {
     }
     var pairing by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
+    // Código com rede direta, à espera da permissão de aparelhos por perto.
+    var waiting by remember { mutableStateOf<PairingCode?>(null) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
     LaunchedEffect(Unit) { if (!allowed) ask.launch(Manifest.permission.CAMERA) }
 
+    fun start(code: PairingCode) {
+        waiting = null
+        pairing = true
+        scope.launch {
+            problem = pair(context.graph, code)
+            pairing = false
+        }
+    }
+    val joinWaiting = rememberDirectAccess { waiting?.let(::start) }
+
     val message = problem ?: when {
+        waiting != null -> R.string.direct_permission
         pairing -> R.string.pairing
         allowed -> R.string.scan_help
         else -> R.string.camera_needed
@@ -130,13 +178,10 @@ fun ScanScreen(onBack: () -> Unit) {
     PairingPage(R.string.scan_code, message, onBack) {
         when {
             problem != null -> MainButton(R.string.retry, { problem = null })
+            waiting != null -> MainButton(R.string.allow, joinWaiting)
             pairing -> ContainedLoadingIndicator()
             allowed -> CodeCamera { code ->
-                pairing = true
-                scope.launch {
-                    problem = pair(context.graph, code)
-                    pairing = false
-                }
+                if (code.direct != null && context.graph.direct.supported && !context.graph.direct.allowed) waiting = code else start(code)
             }
             else -> MainButton(R.string.allow, { ask.launch(Manifest.permission.CAMERA) })
         }
@@ -159,12 +204,19 @@ private suspend fun pair(graph: Graph, code: PairingCode): Int? = withContext(Di
         }
         return@withContext null
     }
+    var owner: String? = null
     try {
+        val cable = graph.cable.endpointOf(code.fingerprint)
+        // Entrar na rede direta demora: só se não houver cabo.
+        if (cable == null && code.direct != null) owner = withContext(Dispatchers.Main) { graph.direct.join(code.direct!!) }
+        val hosts = (listOfNotNull(owner) + code.hosts).distinct()
         val link = graph.client.connect(
-            code.hosts.map { Endpoint(it, code.port) }, code.fingerprint, graph.server.port, code.token,
+            listOfNotNull(cable) + hosts.map { Endpoint(it, code.port) }, code.fingerprint, graph.server.port, code.token,
         )
         link.close()
         graph.peers.save(link.peer)
+        code.direct?.let { graph.direct.saveNetwork(code.fingerprint, it) }
+        owner?.let { graph.direct.remember(code.fingerprint, it) }
         graph.justPaired.emit(link.peer)
         null
     } catch (_: DeniedException) {

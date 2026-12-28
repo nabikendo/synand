@@ -17,6 +17,7 @@ sealed interface SessionSheet {
     data object Apps : SessionSheet
     data object Media : SessionSheet
     data object Bar : SessionSheet
+    data object HandOver : SessionSheet
     class Read(val picture: Bitmap) : SessionSheet
     class Annotate(val picture: Bitmap) : SessionSheet
 }
@@ -26,6 +27,9 @@ sealed interface SessionSheet {
 class SessionTools {
     var zoom by mutableStateOf(false)
     var pointer by mutableStateOf(false)
+
+    /** Ajudar: tocar na imagem só mostra o lugar no outro aparelho. */
+    var help by mutableStateOf(false)
     var sheet by mutableStateOf<SessionSheet?>(null)
 
     /** A imagem remota como está agora. */
@@ -56,6 +60,7 @@ val SessionAction.look: ActionLook
         SessionAction.MEDIA -> ActionLook(R.drawable.ic_play, R.string.media)
         SessionAction.INVERT -> ActionLook(R.drawable.ic_swap, R.string.invert)
         SessionAction.LOCK -> ActionLook(R.drawable.ic_lock, R.string.lock_and_leave)
+        SessionAction.HELP -> ActionLook(R.drawable.ic_help, R.string.help_mode)
     }
 
 /** Dá para usar agora? Depende do controle e do que a versão do outro aparelho entende. */
@@ -63,6 +68,7 @@ fun SessionAction.available(state: ViewerState): Boolean = when {
     needsControl && !state.canTouch -> false
     this == SessionAction.APPS -> state.offers(Caps.QUICK)
     this == SessionAction.MEDIA -> state.offers(Caps.MEDIA)
+    this == SessionAction.HELP -> state.offers(Caps.HELP)
     this == SessionAction.WATCH_ONLY -> !state.guest
     else -> true
 }
@@ -72,6 +78,7 @@ fun SessionAction.isOn(state: ViewerState, tools: SessionTools): Boolean = when 
     SessionAction.REMOTE -> state.mode == ViewerMode.REMOTE
     SessionAction.ZOOM -> tools.zoom
     SessionAction.POINTER -> tools.pointer
+    SessionAction.HELP -> tools.help
     SessionAction.WATCH_ONLY -> state.watchOnly
     SessionAction.RECORD -> state.recording
     SessionAction.SOUND -> state.soundOn
@@ -89,6 +96,7 @@ fun SessionAction.run(state: ViewerState, model: ViewerModel, tools: SessionTool
         SessionAction.REMOTE -> toggleMode(ViewerMode.REMOTE)
         SessionAction.ZOOM -> tools.zoom = !tools.zoom
         SessionAction.POINTER -> tools.pointer = !tools.pointer
+        SessionAction.HELP -> tools.help = !tools.help
         SessionAction.WATCH_ONLY -> model.setWatchOnly(!state.watchOnly)
         SessionAction.SCREENSHOT -> tools.capture()?.let(tools.saveScreenshot)
         SessionAction.ANNOTATE -> tools.capture()?.let { tools.sheet = SessionSheet.Annotate(it) }

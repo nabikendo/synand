@@ -10,6 +10,8 @@ import org.json.JSONObject
 import synand.core.DeviceKind
 import synand.core.Message
 import synand.core.Peer
+import synand.core.Route
+import synand.core.routeOf
 import java.io.File
 
 /** Aparelhos pareados, com apelido, favorito, último estado conhecido e imagens do cartão. */
@@ -49,8 +51,12 @@ class PeerStore(private val context: Context) {
     fun save(peer: Peer) {
         if (peer.guest) return
         val previous = find(peer.fingerprint)
+        val temporary = previous != null && routeOf(peer.host) != Route.WIFI
         // Apelido e favorito são escolhas locais: a apresentação do outro lado não os apaga.
         val merged = peer.copy(
+            // Cabo e Wi-Fi Direct têm endereços passageiros: guardar um deles perderia o do Wi-Fi.
+            host = if (temporary) previous.host else peer.host,
+            port = if (previous != null && routeOf(peer.host) == Route.CABLE) previous.port else peer.port,
             nickname = previous?.nickname.orEmpty(),
             favorite = previous?.favorite ?: false,
             battery = if (peer.battery >= 0) peer.battery else previous?.battery ?: -1,
@@ -71,9 +77,10 @@ class PeerStore(private val context: Context) {
         store(state.value.map { if (it.fingerprint == fingerprint) change(it) else it })
     }
 
+    /** Espera chegar ao disco: se o app fechasse antes, o aparelho removido voltaria a ser confiável. */
     @Synchronized
     fun remove(fingerprint: String) {
-        store(state.value.filter { it.fingerprint != fingerprint })
+        store(state.value.filter { it.fingerprint != fingerprint }, now = true)
         photoFile(fingerprint).delete()
         lastImageFile(fingerprint).delete()
     }
@@ -90,7 +97,7 @@ class PeerStore(private val context: Context) {
     /** Última imagem vista na sessão com o aparelho. */
     fun lastImageFile(fingerprint: String) = File(context.filesDir, "peer-last-${fingerprint.hashCode()}.jpg")
 
-    private fun store(peers: List<Peer>) {
+    private fun store(peers: List<Peer>, now: Boolean = false) {
         val json = JSONArray(peers.map {
             JSONObject()
                 .put("fingerprint", it.fingerprint).put("name", it.name).put("host", it.host).put("port", it.port)
@@ -98,7 +105,7 @@ class PeerStore(private val context: Context) {
                 .put("caps", it.capabilities).put("battery", it.battery).put("charging", it.charging)
                 .put("nickname", it.nickname).put("favorite", it.favorite).put("lastSeen", it.lastSeenMs)
         })
-        prefs.edit { putString("peers", json.toString()) }
+        prefs.edit(commit = now) { putString("peers", json.toString()) }
         state.value = peers
     }
 

@@ -20,6 +20,17 @@
     <!-- Achar TVs na rede local por SSDP. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
+    <!-- Conectar sem roteador, por Wi-Fi Direct. O endereço de ninguém é usado para saber onde a pessoa está. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation" />
+    <!-- Som do outro aparelho tocando aqui com a tela apagada. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Também roda em Android TV/Google TV, sem exigir tela de toque nem Leanback. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -67,6 +78,29 @@
             android:theme="@style/Theme.Synand.Viewer" />
 
         <activity
+            android:name=".viewer.SideBySideActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.Synand.Viewer" />
+
+        <!-- O Android chama esta tela quando o outro aparelho pede a ligação pelo cabo. -->
+        <activity
+            android:name=".ui.UsbActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Synand.Transparent">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
+                android:resource="@xml/accessory_filter" />
+        </activity>
+
+        <activity
             android:name=".host.ConsentActivity"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -87,6 +121,11 @@
             android:name=".host.MirrorService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
+
+        <service
+            android:name=".viewer.SpeakerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".viewer.RecordingService"

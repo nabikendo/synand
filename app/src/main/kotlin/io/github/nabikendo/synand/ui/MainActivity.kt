@@ -22,7 +22,7 @@ import androidx.compose.runtime.setValue
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 
-private enum class Screen { HOME, SHOW_CODE, SCAN, GUEST, SETTINGS }
+private enum class Screen { HOME, SHOW_CODE, SCAN, GUEST, SETTINGS, HISTORY }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,11 +61,13 @@ class MainActivity : ComponentActivity() {
                                 onScan = { screen = Screen.SCAN },
                                 onGuest = { screen = Screen.GUEST },
                                 onSettings = { screen = Screen.SETTINGS },
+                                onHistory = { screen = Screen.HISTORY },
                             )
                             Screen.SHOW_CODE -> ShowCodeScreen(goHome)
                             Screen.SCAN -> ScanScreen(goHome)
                             Screen.GUEST -> GuestCodeScreen(goHome)
                             Screen.SETTINGS -> SettingsScreen(goHome)
+                            Screen.HISTORY -> HistoryScreen(goHome)
                         }
                     }
                     InboxOverlay()
@@ -77,11 +79,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         graph.discovery.startSearch()
+        graph.home.start()
+        graph.cable.refresh()
         graph.updater.check()
     }
 
     override fun onStop() {
         graph.discovery.stopSearch()
+        graph.home.stop()
         super.onStop()
     }
 }

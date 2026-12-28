@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import synand.core.AccessEntry
+import synand.core.Route
+import synand.core.SessionReport
 import synand.core.TrafficSample
 
 /** Registro local de sessões e amostras de tráfego da última sessão, para o painel. */
@@ -21,7 +23,9 @@ class AccessLog(context: Context) {
     @Synchronized
     fun clear() {
         entriesState.value = emptyList()
-        prefs.edit().remove("entries").apply()
+        reportsState.value = emptyList()
+        trafficState.value = emptyList()
+        prefs.edit { clear() }
     }
 
     fun add(entry: AccessEntry) {
@@ -50,6 +54,44 @@ class AccessLog(context: Context) {
         trafficState.value = trimmed
     }
 
+    private val reportsState = MutableStateFlow(loadReports())
+
+    /** Como foram as últimas sessões abertas daqui, da mais nova para a mais antiga. */
+    val reports: StateFlow<List<SessionReport>> = reportsState
+
+    @Synchronized
+    fun saveReport(report: SessionReport) {
+        val next = (listOf(report) + reportsState.value).take(MAX_REPORTS)
+        prefs.edit {
+            putString(
+                "reports",
+                JSONArray(next.map {
+                    JSONObject().put("peer", it.peerName).put("start", it.startedAtMs).put("end", it.endedAtMs)
+                        .put("route", it.route.name).put("latency", JSONArray(it.latency))
+                        .put("average", it.averageLatencyMs).put("worst", it.worstLatencyMs).put("bytes", it.bytes)
+                        .putOpt("battery", it.batteryUsed).putOpt("peerBattery", it.peerBatteryUsed)
+                }).toString(),
+            )
+        }
+        reportsState.value = next
+    }
+
+    private fun loadReports(): List<SessionReport> {
+        val json = JSONArray(prefs.getString("reports", "[]"))
+        return List(json.length()) {
+            val item = json.getJSONObject(it)
+            val latency = item.optJSONArray("latency") ?: JSONArray()
+            SessionReport(
+                item.optString("peer"), item.optLong("start"), item.optLong("end"),
+                Route.entries.find { route -> route.name == item.optString("route") } ?: Route.WIFI,
+                List(latency.length()) { index -> latency.optInt(index) },
+                item.optInt("average"), item.optInt("worst"), item.optLong("bytes"),
+                if (item.has("battery")) item.optInt("battery") else null,
+                if (item.has("peerBattery")) item.optInt("peerBattery") else null,
+            )
+        }
+    }
+
     private fun load(): List<AccessEntry> {
         val json = JSONArray(prefs.getString("entries", "[]"))
         return List(json.length()) {
@@ -71,5 +113,6 @@ class AccessLog(context: Context) {
 
     private companion object {
         const val MAX_ENTRIES = 50
+        const val MAX_REPORTS = 30
     }
 }

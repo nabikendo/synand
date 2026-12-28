@@ -65,6 +65,7 @@ import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import synand.core.EcoMode
 import io.github.nabikendo.synand.host.NotificationRelay
 import kotlinx.coroutines.launch
 
@@ -74,6 +75,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val preferences = context.graph.preferences
     val style by preferences.style.collectAsStateWithLifecycle()
     val quality by preferences.quality.collectAsStateWithLifecycle()
+    val eco by preferences.eco.collectAsStateWithLifecycle()
     val update by context.graph.updater.updates.collectAsStateWithLifecycle()
 
     Page(stringResource(R.string.settings), onBack = onBack) { padding ->
@@ -99,12 +101,21 @@ fun SettingsScreen(onBack: () -> Unit) {
             Column {
                 SectionTitle(R.string.picture_quality)
                 Column(Modifier.selectableGroup(), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    QualityOption(PictureQuality.AUTO, quality, R.string.quality_auto, R.string.quality_auto_help, preferences::setQuality)
-                    QualityOption(PictureQuality.SHARP, quality, R.string.quality_sharp, R.string.quality_sharp_help, preferences::setQuality)
-                    QualityOption(PictureQuality.LIGHT, quality, R.string.quality_light, R.string.quality_light_help, preferences::setQuality)
+                    ChoiceItem(0, 3, PictureQuality.AUTO, quality, R.string.quality_auto, R.string.quality_auto_help, preferences::setQuality)
+                    ChoiceItem(1, 3, PictureQuality.SHARP, quality, R.string.quality_sharp, R.string.quality_sharp_help, preferences::setQuality)
+                    ChoiceItem(2, 3, PictureQuality.LIGHT, quality, R.string.quality_light, R.string.quality_light_help, preferences::setQuality)
+                }
+            }
+            Column {
+                SectionTitle(R.string.eco_section)
+                Column(Modifier.selectableGroup(), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    ChoiceItem(0, 3, EcoMode.AUTO, eco, R.string.eco_auto, R.string.eco_auto_help, preferences::setEco)
+                    ChoiceItem(1, 3, EcoMode.ON, eco, R.string.eco_always, R.string.eco_always_help, preferences::setEco)
+                    ChoiceItem(2, 3, EcoMode.OFF, eco, R.string.eco_never, R.string.eco_never_help, preferences::setEco)
                 }
             }
             PrivacySection()
+            DirectSection()
             WifiDiagnostics()
             Column {
                 SectionTitle(R.string.to_be_controlled)
@@ -200,18 +211,21 @@ private fun DrawScope.drawSample(card: Color, bar: Color, rim: Color, accent: Co
     drawRoundRect(rim, barTopLeft, barSize, CornerRadius(11.dp.toPx()), Stroke(1.dp.toPx()))
 }
 
+/** Uma opção dentro de um grupo em que só uma vale. */
 @Composable
-private fun QualityOption(
-    option: PictureQuality,
-    current: PictureQuality,
+private fun <T : Enum<T>> ChoiceItem(
+    index: Int,
+    count: Int,
+    option: T,
+    current: T,
     @StringRes title: Int,
     @StringRes help: Int,
-    onSelect: (PictureQuality) -> Unit,
+    onSelect: (T) -> Unit,
 ) {
     SegmentedListItem(
         selected = option == current,
         onClick = { onSelect(option) },
-        shapes = ListItemDefaults.segmentedShapes(option.ordinal, PictureQuality.entries.size),
+        shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.card()),
         trailingContent = { RadioButton(option == current, onClick = null) },
         supportingContent = { Text(stringResource(help)) },
@@ -242,24 +256,16 @@ private fun PrivacySection() {
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micGranted = it }
     Column {
         SectionTitle(R.string.privacy_section)
+        val preferences = graph.preferences
+        Column(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            ToggleItem(0, 5, R.drawable.ic_fingerprint, R.string.biometric_lock, R.string.biometric_lock_help, biometric, preferences::setBiometricLock)
+            ToggleItem(1, 5, R.drawable.ic_clipboard, R.string.clipboard_setting, R.string.clipboard_setting_help, clipboard, preferences::setClipboardSync)
+            ToggleItem(2, 5, R.drawable.ic_volume, R.string.sound_setting, R.string.sound_setting_help, sound, preferences::setSoundOn)
+            ToggleItem(3, 5, R.drawable.ic_watch, R.string.blackout_setting, R.string.blackout_setting_help, blackout, preferences::setPrivacyBlackout)
+            ToggleItem(4, 5, R.drawable.ic_bell, R.string.share_notifications, R.string.share_notifications_help, shareNotifications, preferences::setShareNotifications)
+        }
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp)) {
-                ToggleRow(R.drawable.ic_fingerprint, R.string.biometric_lock, R.string.biometric_lock_help, biometric) {
-                    graph.preferences.setBiometricLock(it)
-                }
-                ToggleRow(R.drawable.ic_clipboard, R.string.clipboard_setting, R.string.clipboard_setting_help, clipboard) {
-                    graph.preferences.setClipboardSync(it)
-                }
-                ToggleRow(R.drawable.ic_volume, R.string.sound_setting, R.string.sound_setting_help, sound) {
-                    graph.preferences.setSoundOn(it)
-                }
-                ToggleRow(R.drawable.ic_watch, R.string.blackout_setting, R.string.blackout_setting_help, blackout) {
-                    graph.preferences.setPrivacyBlackout(it)
-                }
-                ToggleRow(R.drawable.ic_bell, R.string.share_notifications, R.string.share_notifications_help, shareNotifications) {
-                    graph.preferences.setShareNotifications(it)
-                }
-                HorizontalDivider()
                 Text(stringResource(R.string.notification_access), style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
                     stringResource(R.string.notification_access_help),
@@ -395,19 +401,38 @@ private fun openNotificationAccess(context: android.content.Context) {
     context.graph.inbox.events.tryEmit(context.getString(R.string.notification_access_missing))
 }
 
+/** Uma opção de liga e desliga dentro de um grupo de [count]. */
 @Composable
-private fun ToggleRow(icon: Int, title: Int, help: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(icon), null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleSmallEmphasized)
-            Text(
-                stringResource(help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun ToggleItem(index: Int, count: Int, icon: Int, title: Int, help: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    SegmentedListItem(
+        checked = checked,
+        onCheckedChange = onChange,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.card()),
+        leadingContent = { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Switch(checked, onCheckedChange = null) },
+        supportingContent = { Text(stringResource(help)) },
+    ) { Text(stringResource(title)) }
+}
+
+/** Rede própria, para usar o Synand sem roteador. */
+@Composable
+private fun DirectSection() {
+    val graph = LocalContext.current.graph
+    if (!graph.direct.supported) return
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val hosting by graph.direct.hosting.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val turnOn = rememberDirectAccess {
+        scope.launch {
+            if (graph.direct.host() == null) graph.inbox.events.tryEmit(resources.getString(R.string.direct_failed))
         }
-        Switch(checked, onChange)
+    }
+    Column {
+        SectionTitle(R.string.direct_title)
+        ToggleItem(0, 1, R.drawable.ic_wifi, R.string.direct_setting, R.string.direct_setting_help, hosting) {
+            if (it) turnOn() else graph.direct.stop()
+        }
     }
 }
 

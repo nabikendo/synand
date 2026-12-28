@@ -3,7 +3,7 @@ package io.github.nabikendo.synand.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,7 +62,7 @@ fun InboxOverlay() {
                     ),
                     style = MaterialTheme.typography.titleSmallEmphasized,
                 )
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     progress = { current.progress },
                     modifier = Modifier.padding(top = 12.dp),
                 )

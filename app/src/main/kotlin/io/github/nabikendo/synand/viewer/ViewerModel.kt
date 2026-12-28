@@ -8,10 +8,12 @@ import android.view.MotionEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nabikendo.synand.PictureQuality
+import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.Notifications
 import io.github.nabikendo.synand.host.ViewerAudio
 import io.github.nabikendo.synand.statusMessage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import synand.core.AccessEntry
 import synand.core.AdaptiveQuality
 import synand.core.AppEntry
@@ -30,6 +33,8 @@ import synand.core.DeviceKind
 import synand.core.EndReason
 import synand.core.Endpoint
 import synand.core.FULL_PRESSURE
+import synand.core.InviteAnswer
+import synand.core.InviteMode
 import synand.core.Link
 import synand.core.MediaAction
 import synand.core.Message
@@ -38,23 +43,31 @@ import synand.core.OrientationMode
 import synand.core.Peer
 import synand.core.PointerAction
 import synand.core.RemoteButton
+import synand.core.Route
+import synand.core.SessionMeter
 import synand.core.Size
 import synand.core.TextAction
 import synand.core.TouchAction
 import synand.core.TrafficSample
 import synand.core.TvKey
+import synand.core.qualityRequest
+import synand.core.routeOf
+import synand.core.savesBattery
 import synand.core.toWireCoordinate
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
 enum class Ending { FINISHED, UNREACHABLE, NOT_PAIRED, INCOMPATIBLE_VERSION, CONSENT_DENIED, BUSY, CAPTURE_STOPPED, FAILED, CONNECTION_LOST }
-enum class ViewerMode { CONTROL, TOUCHPAD, REMOTE }
+/** SPEAKER é só o som, sem imagem nem controle. */
+enum class ViewerMode { CONTROL, TOUCHPAD, REMOTE, SPEAKER }
 
 sealed interface ViewerPhase {
     data object Connecting : ViewerPhase
     data object AwaitingConsent : ViewerPhase
     data class Showing(val size: Size) : ViewerPhase
+    /** Tocando aqui o som do outro aparelho. */
+    data object Listening : ViewerPhase
     data class Ended(val ending: Ending) : ViewerPhase
 }
 
@@ -87,6 +100,13 @@ data class ViewerState(
     val apps: List<AppEntry>? = null,
     val media: Message.MediaState? = null,
     val notifications: NotificationSharing? = null,
+    val route: Route = Route.WIFI,
+    /** Imagem reduzida para poupar bateria. */
+    val saving: Boolean = false,
+    /** Dados trocados na sessão, e bateria gasta nela em pontos percentuais. */
+    val bytes: Long = 0,
+    val batteryUsed: Int? = null,
+    val peerBatteryUsed: Int? = null,
 ) {
     fun offers(capability: Int) = capabilities and capability != 0
     val canTouch get() = controlEnabled && !watchOnly && !guest
@@ -109,6 +129,8 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     private var sessionStartedMs = 0L
     private var fingerprint: String = ""
     private val trafficSamples = mutableListOf<TrafficSample>()
+    private var meter: SessionMeter? = null
+    private var handOverReply: CompletableDeferred<Boolean>? = null
 
     @Volatile
     private var link: Link? = null
@@ -134,7 +156,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
             return
         }
         graph.host.stop()
-        graph.viewing.value = true
+        graph.setViewing(this, true)
         status.value = ViewerState(
             peerName = peer?.displayName ?: guestName.ifBlank { "Aparelho" },
             peerIsTablet = peer?.isTablet ?: false,
@@ -153,7 +175,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         val endpoints = if (guestEndpoint != null) {
             listOf(guestEndpoint)
         } else {
-            listOfNotNull(graph.discovery.endpointOf(fingerprint), Endpoint(peer!!.host, peer.port)).distinct()
+            graph.endpointsOf(peer!!)
         }
         viewModelScope.launch {
             try {
@@ -175,12 +197,18 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     graph.peers.refresh(opened.peer.copy(lastSeenMs = System.currentTimeMillis()))
                 }
                 link = opened
-                status.update { it.copy(capabilities = opened.peer.capabilities) }
-                graph.activeLink.value = opened
+                val route = routeOf(opened.peer.host)
+                status.update { it.copy(capabilities = opened.peer.capabilities, route = route) }
+                meter = SessionMeter(status.value.peerName, System.currentTimeMillis(), route)
+                graph.sessionStarted(opened)
                 opened.statusProvider = { statusMessage(getApplication()) }
                 opened.start(Listener(opened))
-                val size = pictureSize(screen)
-                opened.send(Message.StartMirror(size.width, size.height))
+                if (mode == ViewerMode.SPEAKER) {
+                    opened.send(Message.StartAudio)
+                } else {
+                    val size = pictureSize(screen)
+                    opened.send(Message.StartMirror(size.width, size.height))
+                }
                 opened.send(Message.StatusRequest)
                 sessionStartedMs = System.currentTimeMillis()
                 startMonitors(opened, thisAttempt)
@@ -213,6 +241,9 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
     private fun startMonitors(opened: Link, thisAttempt: Int) {
         viewModelScope.launch {
             var lastBytes = 0L
+            var own = ownStatus()
+            // É o que o outro lado já faz sem pedido nenhum.
+            var asked = qualityRequest(AdaptiveQuality.LEVELS.last(), saving = false)
             var seq = 0L
             while (thisAttempt == attempt && link === opened) {
                 delay(1_000)
@@ -223,16 +254,60 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 val total = opened.bytesIn.get() + opened.bytesOut.get()
                 trafficSamples += TrafficSample(System.currentTimeMillis(), (total - lastBytes).coerceAtLeast(0))
                 lastBytes = total
-                status.update { it.copy(fps = fps) }
-                if (graph.preferences.quality.value == PictureQuality.AUTO &&
-                    status.value.phase is ViewerPhase.Showing
-                ) {
-                    adaptive.onSample(status.value.latencyMs, fps.toDouble(), System.currentTimeMillis())?.let { level ->
-                        opened.send(Message.Quality(level.maxBitrateKbps, level.maxLong, level.maxShort))
+                val meter = meter
+                val now = status.value
+                meter?.latency(now.latencyMs)
+                meter?.own?.sample(own.battery, own.charging)
+                if (now.battery >= 0) meter?.peer?.sample(now.battery, now.charging)
+                val saving = savesBattery(graph.preferences.eco.value, own.battery, own.charging, now.battery, now.charging)
+                status.update {
+                    it.copy(fps = fps, bytes = total, saving = saving, batteryUsed = meter?.own?.used, peerBatteryUsed = meter?.peer?.used)
+                }
+                if (now.phase is ViewerPhase.Showing) {
+                    val auto = graph.preferences.quality.value == PictureQuality.AUTO
+                    if (auto) adaptive.onSample(now.latencyMs, fps.toDouble(), System.currentTimeMillis())
+                    val wanted = qualityRequest(if (auto) adaptive.level else AdaptiveQuality.LEVELS.last(), saving)
+                    if (wanted != asked) {
+                        opened.send(wanted)
+                        asked = wanted
                     }
                 }
-                if (seq % 15L == 0L) opened.send(Message.StatusRequest)
+                if (seq % 15L == 0L) {
+                    opened.send(Message.StatusRequest)
+                    own = ownStatus()
+                }
             }
+        }
+    }
+
+    private suspend fun ownStatus() = withContext(Dispatchers.IO) { statusMessage(getApplication()) }
+
+    /** "Toque aqui": mostra um lugar na tela do outro aparelho, sem tocar nele. */
+    fun highlight(x: Float, y: Float) {
+        if (!status.value.canTouch) return
+        link?.send(Message.Highlight((x.coerceIn(0f, 1f) * 65535).toInt(), (y.coerceIn(0f, 1f) * 65535).toInt()))
+    }
+
+    /** Passa a sessão para [target], outro aparelho pareado dos dois lados. Esta tela fecha quando ele assumir. */
+    fun handOver(target: Peer) {
+        val source = link ?: return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val reply = CompletableDeferred<Boolean>().also { handOverReply = it }
+            source.send(Message.HandOver(target.fingerprint))
+            val ready = withTimeoutOrNull(5_000) { reply.await() } ?: false
+            val message = if (!ready) {
+                app.getString(R.string.hand_over_unknown, target.displayName, status.value.peerName)
+            } else {
+                when (graph.invite(target, InviteMode.CONTINUE, fingerprint)) {
+                    InviteAnswer.OPENED -> app.getString(R.string.hand_over_done, target.displayName)
+                    InviteAnswer.NEEDS_TAP -> app.getString(R.string.invite_needs_tap, target.displayName)
+                    InviteAnswer.BUSY -> app.getString(R.string.ended_busy, target.displayName)
+                    InviteAnswer.UNKNOWN_DEVICE -> app.getString(R.string.hand_over_unknown, status.value.peerName, target.displayName)
+                    null -> app.getString(R.string.ended_unreachable, target.displayName)
+                }
+            }
+            graph.inbox.events.tryEmit(message)
         }
     }
 
@@ -424,6 +499,8 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         attempt++
         link?.end(EndReason.FINISHED)
         end(Ending.FINISHED)
+        // Quem fecha uma sessão que já tinha caído também quer sair da tela.
+        status.update { it.copy(phase = ViewerPhase.Ended(Ending.FINISHED)) }
     }
 
     override fun onCleared() {
@@ -431,22 +508,26 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
         link?.end(EndReason.FINISHED)
         decoder.release()
         audio.release()
-        graph.viewing.value = false
-        if (graph.activeLink.value === link) graph.activeLink.value = null
+        graph.setViewing(this, false)
+        graph.sessionEnded(link)
+        SpeakerService.stop(getApplication())
         Notifications.cancelAllPeer(getApplication())
     }
 
     private fun end(ending: Ending) {
-        val wasShowing = status.value.phase is ViewerPhase.Showing
+        val phase = status.value.phase
+        val wasShowing = phase is ViewerPhase.Showing || phase is ViewerPhase.Listening
         status.update { if (it.phase is ViewerPhase.Ended) it else it.copy(phase = ViewerPhase.Ended(ending), recording = false) }
-        graph.viewing.value = false
-        if (graph.activeLink.value === link) graph.activeLink.value = null
+        graph.setViewing(this, false)
+        graph.sessionEnded(link)
+        if (phase is ViewerPhase.Listening) SpeakerService.stop(getApplication())
         Notifications.cancelAllPeer(getApplication())
         if (wasShowing && sessionStartedMs > 0) {
             graph.accessLog.add(
                 AccessEntry(status.value.peerName, sessionStartedMs, System.currentTimeMillis(), hosting = false, guest = status.value.guest),
             )
             graph.accessLog.saveTraffic(trafficSamples)
+            meter?.report(System.currentTimeMillis(), status.value.bytes)?.let(graph.accessLog::saveReport)
             sessionStartedMs = 0
         }
     }
@@ -515,11 +596,18 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 }
                 is Message.AudioConfig -> audio.configure(message)
                 is Message.AudioFrame -> audio.submit(message)
-                is Message.AudioState -> status.update {
-                    it.copy(
-                        soundOn = message.enabled,
-                        soundProblem = message.reason.takeIf { reason -> reason.isNotEmpty() },
-                    )
+                is Message.HandOverReply -> handOverReply?.complete(message.ready)
+                is Message.AudioState -> {
+                    val before = status.value
+                    val starts = before.mode == ViewerMode.SPEAKER && before.phase !is ViewerPhase.Listening && before.phase !is ViewerPhase.Ended
+                    if (starts) SpeakerService.start(getApplication(), before.peerName)
+                    status.update {
+                        it.copy(
+                            phase = if (starts) ViewerPhase.Listening else it.phase,
+                            soundOn = message.enabled,
+                            soundProblem = message.reason.takeIf { reason -> reason.isNotEmpty() },
+                        )
+                    }
                 }
                 is Message.Levels -> status.update { it.copy(remoteVolume = message.volume, remoteBrightness = message.brightness) }
                 is Message.AppList -> status.update { it.copy(apps = message.apps) }

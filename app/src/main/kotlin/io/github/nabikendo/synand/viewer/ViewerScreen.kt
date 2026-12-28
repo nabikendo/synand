@@ -108,6 +108,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import synand.core.CameraAction
 import synand.core.Caps
+import synand.core.Message
 import synand.core.NotificationSharing
 import synand.core.PointerAction
 import synand.core.RemoteButton

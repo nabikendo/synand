@@ -289,12 +289,12 @@ private fun NextToggles(peers: List<Peer>, send: (String, Message.Feature) -> Un
                     askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                 } else { locationOptIn = it; NextPrefs.putBoolean(context, "location_opt_in", it) }
             }
-            Row(Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { send(first, Message.Feature("help", 0, 0, graph.deviceName())) }) { Text("Pedir ajuda") }
                 TextButton(onClick = { send(first, Message.Feature("wifi-qr")) }) { Text("Wi-Fi por QR") }
                 TextButton(onClick = { send(first, Message.Feature("update-check")) }) { Text("Atualizar todos") }
             }
-            Row(Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { send(first, Message.Feature("smart-home")) }) { Text("Casa inteligente") }
                 TextButton(onClick = { send(first, Message.Feature("location-report")) }) { Text("Onde está?") }
                 TextButton(onClick = { send(first, Message.Feature("vpn-info")) }) { Text("Fora de casa") }

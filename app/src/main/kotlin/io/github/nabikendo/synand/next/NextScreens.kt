@@ -428,7 +428,7 @@ fun DiagnosticsScreen(
                 else "Nenhum problema na lista.",
             )
         } else {
-            Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, check ->
                     GroupItem(index, shown.size) {
                         DiagnosticRow(check, onFix, onRecheck)
@@ -454,7 +454,7 @@ private fun DiagnosticRow(
         NextCheckStatus.UNKNOWN -> Triple(R.drawable.ic_help, colors.onSurfaceVariant, "Não verificado")
     }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
-        Row(Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (check.status == NextCheckStatus.RUNNING) {
                 CircularProgressIndicator(Modifier.size(24.dp))
             } else {
@@ -472,7 +472,7 @@ private fun DiagnosticRow(
         }
         val fixable = check.status == NextCheckStatus.PROBLEM || check.status == NextCheckStatus.ATTENTION
         if (fixable || onRecheck != null) {
-            Row(Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (fixable) {
                     FilledTonalButton(onClick = { onFix(check) }) {
                         Text(check.fixLabel ?: "Corrigir")
@@ -545,7 +545,7 @@ fun GroupsScreen(
         if (shown.isEmpty()) {
             NextEmpty("Nenhum aparelho aqui ainda.")
         } else {
-            Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, device ->
                     GroupItem(index, shown.size) {
                         GroupDeviceRow(device, groups, onAssign)
@@ -559,7 +559,7 @@ fun GroupsScreen(
             if (groups.isEmpty()) {
                 NextEmpty("Nenhum grupo ainda. Crie o primeiro, como Casa ou Trabalho.")
             } else {
-                Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     groups.forEachIndexed { index, group ->
                         GroupItem(index, groups.size) {
                             Row(
@@ -731,7 +731,7 @@ private fun GroupNameDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     name, { name = it.take(40) }, Modifier.fillMaxWidth(),
                     label = { Text("Nome do grupo") },
@@ -873,15 +873,15 @@ private fun RulesTab(
         error = null
     }
 
-    Column(Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (rules.isEmpty()) {
             NextEmpty("Nenhuma regra ainda. Ex.: ao entrar no Wi-Fi de casa, conectar no tablet.")
         } else {
-            Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 rules.forEachIndexed { index, rule ->
                     GroupItem(index, rules.size) {
                         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp)) {
-                            Row(Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(rule.name, style = MaterialTheme.typography.titleMedium)
                                     Text(
@@ -896,7 +896,7 @@ private fun RulesTab(
                                 }
                                 Switch(rule.enabled, onCheckedChange = { onToggleRule(rule.id, it) })
                             }
-                            Row(Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = {
                                     editingId = rule.id
                                     name = rule.name
@@ -926,7 +926,7 @@ private fun RulesTab(
                         singleLine = true,
                     )
                     Text("Quando", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextTrigger.entries.forEach { option ->
                             NextChip(option.label, trigger == option, { trigger = option })
                         }
@@ -943,7 +943,7 @@ private fun RulesTab(
                         )
                     }
                     Text("Então", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextAction.entries.forEach { option ->
                             NextChip(option.label, action == option, { action = option })
                         }
@@ -959,7 +959,7 @@ private fun RulesTab(
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     saved?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
-                    Row(Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextMainButton(
                             if (editingId == null) "Salvar regra" else "Salvar mudanças",
                             {
@@ -1045,15 +1045,15 @@ private fun TasksTab(
         error = null
     }
 
-    Column(Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (tasks.isEmpty()) {
             NextEmpty("Nenhuma tarefa agendada. Ex.: acordar a tela do tablet às 7h nos dias úteis.")
         } else {
-            Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 tasks.forEachIndexed { index, task ->
                     GroupItem(index, tasks.size) {
                         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp)) {
-                            Row(Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(task.title, style = MaterialTheme.typography.titleMedium)
                                     Text(
@@ -1065,7 +1065,7 @@ private fun TasksTab(
                                 }
                                 Switch(task.enabled, onCheckedChange = { onToggleTask(task.id, it) })
                             }
-                            Row(Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = {
                                     editingId = task.id
                                     title = task.title
@@ -1100,7 +1100,7 @@ private fun TasksTab(
                     }
                     NextClockFields(hourText, minuteText, { hourText = it }, { minuteText = it })
                     Text("Repete", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NEXT_DAY_LABELS.forEachIndexed { index, label ->
                             val day = index + 1
                             NextChip(label, day in days, {
@@ -1115,14 +1115,14 @@ private fun TasksTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text("Ação", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextAction.entries.forEach { option ->
                             NextChip(option.label, action == option, { action = option })
                         }
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     saved?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
-                    Row(Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NextMainButton(
                             if (editingId == null) "Agendar" else "Salvar mudanças",
                             {
@@ -1200,7 +1200,7 @@ private fun AlarmTab(
 
     ContentCard {
         Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
-            Row(Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -1436,7 +1436,7 @@ fun HomeDrawerScreen(
                 },
             )
         } else {
-            Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, file ->
                     GroupItem(index, shown.size) {
                         DrawerFileRow(
@@ -1633,7 +1633,7 @@ fun BatteryCompareScreen(
                 }
             }
 
-            Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, device ->
                     GroupItem(index, shown.size) { BatteryRow(device) }
                 }
@@ -1647,7 +1647,7 @@ private fun BatteryRow(device: NextBatteryDevice) {
     val colors = MaterialTheme.colorScheme
     val alert = device.level <= 20 && !device.charging
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(10.dp)) {
-        Row(Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painterResource(R.drawable.ic_battery), null,
                 tint = if (alert) colors.error else colors.primary,
@@ -1790,7 +1790,7 @@ fun SpeedTestScreen(
         if (history.isNotEmpty()) {
             Column {
                 NextSectionTitle("Testes anteriores")
-                Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     history.forEachIndexed { index, result ->
                         GroupItem(index, history.size) {
                             Row(
@@ -1930,7 +1930,7 @@ fun LatencyScreen(
         if (shown.isNotEmpty()) {
             Column {
                 NextSectionTitle("Últimas amostras")
-                Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     val recent = shown.takeLast(8).reversed()
                     recent.forEachIndexed { index, sample ->
                         GroupItem(index, recent.size) {
@@ -2041,7 +2041,7 @@ fun KioskScreen(
         if (activePackage != null) {
             ContentCard {
                 Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-                    Row(Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
@@ -2079,7 +2079,7 @@ fun KioskScreen(
                 else "Nenhum app com “${search.trim()}”.",
             )
         } else {
-            Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 shown.forEachIndexed { index, app ->
                     GroupItem(index, shown.size) {
                         Row(
@@ -2308,7 +2308,7 @@ fun ReadingScreen(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Row(Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
                     enabled = true
@@ -2422,11 +2422,11 @@ fun VoiceAccessScreen(
             if (commands.isEmpty()) {
                 NextEmpty("Nenhum comando ainda. Crie o primeiro abaixo, como “boa noite” para silenciar.")
             } else {
-                Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     commands.forEachIndexed { index, command ->
                         GroupItem(index, commands.size) {
                             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
-                                Row(Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("“${command.phrase}”", style = MaterialTheme.typography.titleMedium)
                                         Text(
@@ -2440,7 +2440,7 @@ fun VoiceAccessScreen(
                                         onCheckedChange = { onSaveCommand(command.copy(enabled = it)) },
                                     )
                                 }
-                                Row(Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(
                                         onClick = { onTestCommand(command) },
                                         enabled = command.enabled,

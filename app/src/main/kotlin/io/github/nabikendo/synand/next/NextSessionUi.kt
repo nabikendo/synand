@@ -340,7 +340,7 @@ fun MacroBar(
         contentColor = Color.White,
     ) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Row(Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     painterResource(R.drawable.ic_record), null,
                     tint = if (recording) MaterialTheme.colorScheme.error else Color.White,
@@ -386,7 +386,7 @@ fun MacroBar(
                     Text(if (stepCount > 0) "Parar e guardar" else "Toque em algo para gravar")
                 }
             } else {
-                Row(Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalButton(
                         onClick = onStartRecording,
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp),
@@ -483,7 +483,7 @@ fun SessionTimerChip(
             )
         }
         AnimatedVisibility(expanded, enter = fadeIn(), exit = fadeOut()) {
-            Row(Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onExtend != null) {
                     SessionGlassPill(onClick = {
                         expanded = false
@@ -740,7 +740,7 @@ fun VoiceCommandSheet(
         ) {
             Text("Comandos de voz", style = MaterialTheme.typography.titleLargeEmphasized)
 
-            Row(Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     Modifier.size(64.dp)
                         .clickable(role = Role.Button) { if (listening) onStopListening() else onStartListening() }
@@ -773,7 +773,7 @@ fun VoiceCommandSheet(
             }
 
             if (active.isNotEmpty()) {
-                Column(Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     active.forEachIndexed { index, command ->
                         GroupItem(index, active.size) {
                             Row(

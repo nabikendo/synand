@@ -245,3 +245,11 @@ Sugestões levantadas para próximas versões, ainda não implementadas e sem pr
 **133.** Atualização silenciosa da casa: aparelhos atualizam o Synand de madrugada, um de cada vez, sem acordar ninguém
 
 **139.** Teste de bateria comparativo: relatório de saúde e consumo de cada aparelho lado a lado
+
+**148.** Modo acessibilidade total: comandos por piscada, movimento de cabeça ou sopro usando a câmera frontal
+
+**164.** Copiar imagem da tela remota com um toque, direto pra área de transferência
+
+**175.** Sincronizar modo avião e economia de bateria entre os aparelhos com um toque
+
+**181.** Teste de toque remoto: mede o atraso real de toque a toque e mostra uma nota da conexão

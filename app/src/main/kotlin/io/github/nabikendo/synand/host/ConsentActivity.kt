@@ -2,8 +2,6 @@ package io.github.nabikendo.synand.host
 
 import android.app.KeyguardManager
 import android.content.Intent
-import android.media.projection.MediaProjectionConfig
-import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -41,10 +39,7 @@ class ConsentActivity : ComponentActivity() {
 
     private fun ask() {
         // Tela inteira: compartilhar um app só deslocaria os toques.
-        question.launch(
-            getSystemService(MediaProjectionManager::class.java)
-                .createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()),
-        )
+        question.launch(wholeScreenRequest(this))
     }
 
     private fun answer(resultCode: Int, data: Intent?) {

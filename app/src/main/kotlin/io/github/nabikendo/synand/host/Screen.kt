@@ -1,8 +1,12 @@
 package io.github.nabikendo.synand.host
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.view.Display
 import synand.core.Size
 
@@ -12,4 +16,14 @@ fun screenSize(context: Context): Size {
     val point = Point()
     context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealSize(point)
     return Size(point.x, point.y)
+}
+
+/** Pergunta do Android para capturar a tela inteira. No Android 13 não há a opção de compartilhar um app só. */
+fun wholeScreenRequest(context: Context): Intent {
+    val manager = context.getSystemService(MediaProjectionManager::class.java)
+    return if (Build.VERSION.SDK_INT >= 34) {
+        manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+    } else {
+        manager.createScreenCaptureIntent()
+    }
 }

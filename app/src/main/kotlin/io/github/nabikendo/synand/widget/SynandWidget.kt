@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.widget
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -104,7 +105,15 @@ class SynandTileService : TileService() {
         } else {
             ViewerActivity.intent(this, peer.fingerprint)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-        startActivityAndCollapse(pending)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+        } else {
+            collapseOnAndroid13(intent)
+        }
     }
+
+    // Foi trocada pela forma acima só no Android 14, que também a proíbe.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun collapseOnAndroid13(intent: Intent) = startActivityAndCollapse(intent)
 }

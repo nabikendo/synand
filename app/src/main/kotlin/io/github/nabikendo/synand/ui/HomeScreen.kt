@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -105,6 +106,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import synand.core.DetectedTv
 import synand.core.DeviceKind
+import synand.core.Message
 import synand.core.Peer
 import synand.core.formatBytes
 import synand.core.versionMismatch
@@ -168,7 +170,7 @@ fun HomeScreen(
             ActionBar {
                 PairButton(R.drawable.ic_qr, R.string.show_code, onShowCode)
                 PairButton(R.drawable.ic_scan, R.string.scan_code, onScan)
-                PairButton(R.drawable.ic_key, R.string.guest_code, onGuest)
+                PairButton(R.drawable.ic_key, R.string.guest_short, onGuest)
             }
         },
         snackbar = snackbar,
@@ -311,12 +313,7 @@ private fun StatsPanel() {
                     )
                     LinearProgressIndicator(progress = { own.battery / 100f }, modifier = Modifier.fillMaxWidth())
                 }
-                if (own.storageFreeMb > 0) {
-                    StatLine(R.drawable.ic_file, stringResource(R.string.storage_free, formatBytes(own.storageFreeMb * 1024 * 1024)))
-                }
-                if (own.ramFreeMb > 0) {
-                    StatLine(R.drawable.ic_mirror, stringResource(R.string.ram_free, formatBytes(own.ramFreeMb * 1024 * 1024)))
-                }
+                HealthLines(own)
             }
         }
         ContentCard {
@@ -380,6 +377,22 @@ private fun StatsPanel() {
                 }
             }
         }
+    }
+}
+
+/** Espaço, memória e temperatura. O que o aparelho não informou não aparece. */
+@Composable
+private fun HealthLines(status: Message.Status) {
+    if (status.storageFreeMb > 0) {
+        StatLine(R.drawable.ic_file, stringResource(R.string.storage_free, formatBytes(status.storageFreeMb * 1024 * 1024)))
+    }
+    if (status.ramFreeMb > 0) {
+        StatLine(R.drawable.ic_mirror, stringResource(R.string.ram_free, formatBytes(status.ramFreeMb * 1024 * 1024)))
+    }
+    status.temperatureTenths?.let { tenths ->
+        // Acima disso o Android começa a reduzir brilho e desempenho.
+        val hot = tenths >= 430
+        StatLine(R.drawable.ic_temperature, stringResource(if (hot) R.string.temperature_hot else R.string.temperature, tenths / 10))
     }
 }
 
@@ -561,6 +574,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
         }
     }
 
+    val health by graph.peers.health.collectAsStateWithLifecycle()
     val mismatch = versionMismatch(appVersion(context), peer.appVersion, peer.capabilities)
     ContentCard(
         modifier
@@ -692,7 +706,9 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
                 onRing = {
                     scope.launch {
                         graph.inbox.events.tryEmit(resources.getString(R.string.ring_sent, peer.displayName))
-                        graph.ring(peer)
+                        if (!graph.ring(peer)) {
+                            graph.inbox.events.tryEmit(resources.getString(R.string.ended_unreachable, peer.displayName))
+                        }
                     }
                 },
                 onSendFile = { pickFile.launch("*/*") },
@@ -711,6 +727,9 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
                     color = if (peer.battery <= 15 && !peer.charging) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
+        }
+        health[peer.fingerprint]?.let { status ->
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) { HealthLines(status) }
         }
         if (mismatch) {
             Surface(
@@ -764,7 +783,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, modifier: Modifier) {
             title = { Text(stringResource(R.string.unpair_title, peer.displayName)) },
             text = { Text(stringResource(R.string.unpair_body)) },
             confirmButton = {
-                TextButton({ graph.peers.remove(peer.fingerprint) }) { Text(stringResource(R.string.unpair)) }
+                TextButton({ graph.unpair(peer.fingerprint) }) { Text(stringResource(R.string.unpair)) }
             },
             dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -867,11 +886,15 @@ private fun RowScope.PairButton(icon: Int, label: Int, onClick: () -> Unit) {
     TextButton(
         onClick,
         ButtonDefaults.shapes(),
-        Modifier.weight(1f, fill = false),
+        Modifier.weight(1f),
         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp))
-        Text(stringResource(label), maxLines = 1)
+        // Ícone em cima: lado a lado, os três nomes não cabem num celular.
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

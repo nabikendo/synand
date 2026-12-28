@@ -93,12 +93,15 @@ class Link internal constructor(
     private val closed = AtomicBoolean()
     private var listener: Listener? = null
 
+    val isClosed: Boolean get() = closed.get()
+
     fun start(listener: Listener) {
         this.listener = listener
         thread(name = "synand-leitura", isDaemon = true) { readLoop(listener) }
         thread(name = "synand-escrita", isDaemon = true) { writeLoop() }
     }
 
+    /** A mensagem só sai depois de [start]; antes disso, fica na fila. */
     fun send(message: Message) {
         if (!queue.offer(message)) listener?.onCongestion()
     }

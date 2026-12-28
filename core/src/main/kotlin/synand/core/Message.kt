@@ -46,6 +46,8 @@ sealed interface Message {
         val ramFreeMb: Long,
         val wifiDbm: Int,
         val uptimeMin: Long,
+        /** Temperatura da bateria em décimos de grau; null quando o aparelho não informa. */
+        val temperatureTenths: Int? = null,
     ) : Message
     data class TextInput(val action: TextAction, val text: String) : Message
     data class Clipboard(val text: String) : Message
@@ -61,13 +63,51 @@ sealed interface Message {
     data object Invert : Message
     data object InvertAccepted : Message
     data object Ring : Message
-    data class Pointer(val action: PointerAction, val x: Int, val y: Int, val color: Int) : Message
+    /** [pressure] vai de 0 a 255 e só varia com caneta; dedo manda sempre o valor cheio. */
+    data class Pointer(
+        val action: PointerAction, val x: Int, val y: Int, val color: Int, val pressure: Int = FULL_PRESSURE,
+    ) : Message
     data class Quality(val maxBitrateKbps: Int, val maxLong: Int, val maxShort: Int) : Message
     data class Orientation(val mode: OrientationMode) : Message
     data class Recording(val on: Boolean) : Message
     /** Brilho da tela espelhada: 0 apaga (privacidade), 1 é o normal. A captura não muda. */
     data class DimLevel(val level: Float) : Message
     data class RemoteKey(val key: TvKey) : Message
+
+    // Daqui para baixo, 0.4.0. Só vão para quem anuncia o recurso em Caps.
+    /** Volume e brilho atuais, em porcentagem; -1 quando não dá para mudar. */
+    data class Levels(val volume: Int, val brightness: Int) : Message
+    data class SetVolume(val percent: Int) : Message
+    data class SetBrightness(val percent: Int) : Message
+    data object AppListRequest : Message
+    data class AppList(val apps: List<AppEntry>) : Message
+    data class OpenApp(val packageName: String) : Message
+
+    /** Liga ou desliga o envio de [MediaState] enquanto os controles de mídia estão abertos. */
+    data class MediaWatch(val on: Boolean) : Message
+    data class MediaState(
+        /** Falso quando falta o acesso às notificações: aí só as teclas de mídia funcionam. */
+        val access: Boolean,
+        val app: String = "",
+        val title: String = "",
+        val artist: String = "",
+        val playing: Boolean = false,
+        val positionMs: Long = 0,
+        val durationMs: Long = 0,
+        val canSeek: Boolean = false,
+        /** Botões próprios do player, como legenda e faixa de áudio, quando ele os oferece ao Android. */
+        val extras: List<MediaExtra> = emptyList(),
+    ) : Message
+    data class MediaCommand(val action: MediaAction, val positionMs: Long = 0, val extra: String = "") : Message
+
+    data class NotificationWatch(val on: Boolean) : Message
+    data class NotificationAccess(val state: NotificationSharing) : Message
+    data class NotificationPosted(val key: String, val app: String, val title: String, val text: String) : Message
+    data class NotificationRemoved(val key: String) : Message
+    data class NotificationOpen(val key: String) : Message
+
+    /** Onde está o cursor de quem controla, para desenhar na tela controlada. */
+    data class Cursor(val x: Int, val y: Int, val visible: Boolean) : Message
 
     /** Tipo que esta versão não conhece; é ignorado para permitir versões diferentes nos dois aparelhos. */
     data class Unknown(val type: Int) : Message
@@ -86,8 +126,18 @@ object Caps {
     const val GUEST = 64
     const val TV_REMOTE = 128
     const val INVERT = 256
-    const val ALL = STATUS or AUDIO or FILES or CLIPBOARD or KEYBOARD or POINTER or GUEST or TV_REMOTE or INVERT
+    const val QUICK = 512
+    const val MEDIA = 1024
+    const val NOTIFICATIONS = 2048
+    const val CURSOR = 4096
+    const val ALL = STATUS or AUDIO or FILES or CLIPBOARD or KEYBOARD or POINTER or GUEST or TV_REMOTE or INVERT or
+        QUICK or MEDIA or NOTIFICATIONS or CURSOR
 }
+
+const val FULL_PRESSURE = 255
+
+data class AppEntry(val packageName: String, val label: String)
+data class MediaExtra(val id: String, val label: String)
 
 /** Como um aparelho se apresenta ao outro. Os campos novos vão no fim e são opcionais no fio. */
 data class DeviceInfo(
@@ -109,6 +159,9 @@ enum class FileState { ACCEPTED, REJECTED, DONE, ERROR, CANCELLED }
 enum class PointerAction { BEGIN, MOVE, END, CLEAR }
 enum class OrientationMode { FREE, PORTRAIT, LANDSCAPE }
 enum class TvKey { UP, DOWN, LEFT, RIGHT, OK, VOLUME_UP, VOLUME_DOWN, MUTE, PLAY_PAUSE, MENU }
+
+enum class MediaAction { PLAY_PAUSE, PREVIOUS, NEXT, REWIND, FORWARD, SEEK, EXTRA }
+enum class NotificationSharing { ON, OFF_THERE, NEEDS_PERMISSION }
 
 /** Formato no fio: tipo (1 byte), tamanho (4 bytes) e conteúdo. */
 object Wire {
@@ -207,10 +260,11 @@ object Wire {
             out.writeLong(message.ramFreeMb)
             out.writeShort(message.wifiDbm)
             out.writeLong(message.uptimeMin)
+            out.writeShort(message.temperatureTenths ?: NO_TEMPERATURE)
             18
         }
         is Message.TextInput -> { out.writeByte(message.action.ordinal); out.writeUTF(message.text.take(4000)); 19 }
-        is Message.Clipboard -> { out.writeUTF(message.text.take(60_000)); 20 }
+        is Message.Clipboard -> { out.writeUTF(utfPrefix(message.text)); 20 }
         is Message.ClipboardRequest -> 21
         is Message.FileOffer -> {
             out.writeLong(message.id); out.writeUTF(message.name.take(180)); out.writeLong(message.size)
@@ -232,7 +286,7 @@ object Wire {
         is Message.Ring -> 32
         is Message.Pointer -> {
             out.writeByte(message.action.ordinal); out.writeShort(message.x); out.writeShort(message.y)
-            out.writeInt(message.color); 33
+            out.writeInt(message.color); out.writeByte(message.pressure); 33
         }
         is Message.Quality -> {
             out.writeInt(message.maxBitrateKbps); out.writeShort(message.maxLong); out.writeShort(message.maxShort); 34
@@ -241,6 +295,37 @@ object Wire {
         is Message.Recording -> { out.writeBoolean(message.on); 36 }
         is Message.DimLevel -> { out.writeFloat(message.level.coerceIn(0f, 1f)); 37 }
         is Message.RemoteKey -> { out.writeByte(message.key.ordinal); 38 }
+        is Message.Levels -> { out.writeByte(message.volume); out.writeByte(message.brightness); 39 }
+        is Message.SetVolume -> { out.writeByte(message.percent.coerceIn(0, 100)); 40 }
+        is Message.SetBrightness -> { out.writeByte(message.percent.coerceIn(0, 100)); 41 }
+        is Message.AppListRequest -> 42
+        is Message.AppList -> {
+            out.writeList(message.apps, MAX_APPS) { writeUTF(it.packageName.take(255)); writeUTF(it.label.take(80)) }
+            43
+        }
+        is Message.OpenApp -> { out.writeUTF(message.packageName.take(255)); 44 }
+        is Message.MediaWatch -> { out.writeBoolean(message.on); 45 }
+        is Message.MediaState -> {
+            out.writeBoolean(message.access)
+            out.writeUTF(message.app.take(80)); out.writeUTF(message.title.take(200)); out.writeUTF(message.artist.take(200))
+            out.writeBoolean(message.playing)
+            out.writeLong(message.positionMs); out.writeLong(message.durationMs)
+            out.writeBoolean(message.canSeek)
+            out.writeList(message.extras, MAX_EXTRAS) { writeUTF(it.id.take(255)); writeUTF(it.label.take(80)) }
+            46
+        }
+        is Message.MediaCommand -> {
+            out.writeByte(message.action.ordinal); out.writeLong(message.positionMs); out.writeUTF(message.extra.take(255)); 47
+        }
+        is Message.NotificationWatch -> { out.writeBoolean(message.on); 48 }
+        is Message.NotificationAccess -> { out.writeByte(message.state.ordinal); 49 }
+        is Message.NotificationPosted -> {
+            out.writeUTF(message.key.take(1000)); out.writeUTF(message.app.take(80))
+            out.writeUTF(message.title.take(200)); out.writeUTF(message.text.take(1000)); 50
+        }
+        is Message.NotificationRemoved -> { out.writeUTF(message.key.take(1000)); 51 }
+        is Message.NotificationOpen -> { out.writeUTF(message.key.take(1000)); 52 }
+        is Message.Cursor -> { out.writeShort(message.x); out.writeShort(message.y); out.writeBoolean(message.visible); 53 }
         is Message.Unknown -> throw IllegalArgumentException("Não se envia mensagem desconhecida")
     }
 
@@ -290,11 +375,13 @@ object Wire {
         18 -> Message.Status(
             input.readByte().toInt(), input.readBoolean(), input.readUTF(), input.readEnum(),
             input.readLong(), input.readLong(), input.readShort().toInt(), input.readLong(),
+            // A 0.3.x não envia a temperatura.
+            if (input.available() >= 2) input.readShort().toInt().takeIf { it != NO_TEMPERATURE } else null,
         )
         19 -> Message.TextInput(input.readEnum(), input.readUTF())
         20 -> Message.Clipboard(input.readUTF())
         21 -> Message.ClipboardRequest
-        22 -> Message.FileOffer(input.readLong(), cleanName(input.readUTF()), input.readLong(), input.readUTF())
+        22 -> Message.FileOffer(input.readLong(), safeFileName(input.readUTF()), input.readLong(), input.readUTF())
         23 -> {
             if (size < 16) throw IOException("Pedaço de arquivo incompleto")
             Message.FileChunk(input.readLong(), input.readLong(), ByteArray(size - 16).also { input.readFully(it) })
@@ -311,13 +398,67 @@ object Wire {
         30 -> Message.Invert
         31 -> Message.InvertAccepted
         32 -> Message.Ring
-        33 -> Message.Pointer(input.readEnum(), input.readUnsignedShort(), input.readUnsignedShort(), input.readInt())
+        33 -> Message.Pointer(
+            input.readEnum(), input.readUnsignedShort(), input.readUnsignedShort(), input.readInt(),
+            // A 0.3.x não envia a pressão.
+            if (input.available() > 0) input.readUnsignedByte() else FULL_PRESSURE,
+        )
         34 -> Message.Quality(input.readInt(), input.readUnsignedShort(), input.readUnsignedShort())
         35 -> Message.Orientation(input.readEnum())
         36 -> Message.Recording(input.readBoolean())
         37 -> Message.DimLevel(input.readFloat().coerceIn(0f, 1f))
         38 -> Message.RemoteKey(input.readEnum())
+        39 -> Message.Levels(input.readByte().toInt(), input.readByte().toInt())
+        40 -> Message.SetVolume(input.readUnsignedByte().coerceAtMost(100))
+        41 -> Message.SetBrightness(input.readUnsignedByte().coerceAtMost(100))
+        42 -> Message.AppListRequest
+        43 -> Message.AppList(input.readList(MAX_APPS) { AppEntry(readUTF(), cleanText(readUTF())) })
+        44 -> Message.OpenApp(input.readUTF())
+        45 -> Message.MediaWatch(input.readBoolean())
+        46 -> Message.MediaState(
+            input.readBoolean(), cleanText(input.readUTF()), cleanText(input.readUTF()), cleanText(input.readUTF()),
+            input.readBoolean(), input.readLong(), input.readLong(), input.readBoolean(),
+            input.readList(MAX_EXTRAS) { MediaExtra(readUTF(), cleanText(readUTF())) },
+        )
+        47 -> Message.MediaCommand(input.readEnum(), input.readLong(), input.readUTF())
+        48 -> Message.NotificationWatch(input.readBoolean())
+        49 -> Message.NotificationAccess(input.readEnum())
+        50 -> Message.NotificationPosted(input.readUTF(), cleanText(input.readUTF()), cleanText(input.readUTF()), input.readUTF())
+        51 -> Message.NotificationRemoved(input.readUTF())
+        52 -> Message.NotificationOpen(input.readUTF())
+        53 -> Message.Cursor(input.readUnsignedShort(), input.readUnsignedShort(), input.readBoolean())
         else -> Message.Unknown(type)
+    }
+
+    /** Começo do texto que cabe em writeUTF, cujo limite é em bytes: letra acentuada ocupa 2 e emoji, 6. */
+    internal fun utfPrefix(text: String): String {
+        var bytes = 0
+        for (i in text.indices) {
+            val code = text[i].code
+            bytes += if (code in 1..0x7F) 1 else if (code <= 0x7FF) 2 else 3
+            // Não separa as duas metades de um emoji.
+            if (bytes > MAX_UTF_BYTES) return text.substring(0, if (text[i].isLowSurrogate()) i - 1 else i)
+        }
+        return text
+    }
+
+    private const val MAX_UTF_BYTES = 65_535
+    private const val NO_TEMPERATURE = -32_768
+    private const val MAX_APPS = 1_000
+    private const val MAX_EXTRAS = 12
+
+    /** Texto de uma linha vindo do outro aparelho, sem caracteres de controle. */
+    private fun cleanText(raw: String) = raw.filterNot { it.isISOControl() }.trim()
+
+    private fun <T> DataOutputStream.writeList(items: List<T>, max: Int, write: DataOutputStream.(T) -> Unit) {
+        writeShort(minOf(items.size, max))
+        items.take(max).forEach { write(it) }
+    }
+
+    private fun <T> DataInputStream.readList(max: Int, readItem: DataInputStream.() -> T): List<T> {
+        val count = readUnsignedShort()
+        if (count > max) throw IOException("Lista grande demais: $count")
+        return List(count) { readItem() }
     }
 
     private fun DataOutputStream.writeBlob(bytes: ByteArray) {

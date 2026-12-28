@@ -15,9 +15,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -57,15 +57,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -76,8 +78,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
@@ -86,8 +92,12 @@ import io.github.nabikendo.synand.ui.LocalStyle
 import io.github.nabikendo.synand.ui.MainButton
 import io.github.nabikendo.synand.ui.clearGlass
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import synand.core.Caps
+import synand.core.NotificationSharing
 import synand.core.PointerAction
 import synand.core.RemoteButton
+import synand.core.SessionAction
 import synand.core.TextAction
 import synand.core.ThreeFinger
 import synand.core.ThreeFingerGesture
@@ -95,6 +105,7 @@ import synand.core.TouchAction
 import synand.core.TouchpadCursor
 import synand.core.TvKey
 import synand.core.Zoom
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -144,6 +155,10 @@ private fun Mirror(
     BackHandler { if (state.canTouch) model.press(RemoteButton.BACK) else model.disconnect() }
     val ratio = phase.size.width.toFloat() / phase.size.height
     var textureView by remember { mutableStateOf<TextureView?>(null) }
+    val tools = remember { SessionTools() }
+    tools.capture = { textureView?.bitmap }
+    tools.saveScreenshot = onScreenshot
+    tools.toggleRecording = onRecordToggle
 
     // Última imagem para o cartão do aparelho, de tempos em tempos e ao sair.
     LaunchedEffect(phase) {
@@ -159,20 +174,16 @@ private fun Mirror(
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val spaceAtSide = maxWidth / maxHeight > ratio
         RemoteSurface(
-            model, state,
+            model, state, tools,
             Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = spaceAtSide),
         ) { textureView = it }
         if (!inPip) {
             StatusChip(state)
             if (!state.controlEnabled && !state.guest) ControlOffNotice(state.peerName)
             if (state.guest) GuestNotice()
-            Controls(
-                state, model, vertical = spaceAtSide,
-                onScreenshot = { textureView?.bitmap?.let(onScreenshot) },
-                onRecordToggle = onRecordToggle,
-                onPip = onPip,
-            )
+            Controls(state, model, tools, vertical = spaceAtSide, screenWidth = maxWidth, onPip = onPip)
             if (state.mode == ViewerMode.REMOTE) RemotePad(state, model)
+            SessionSheets(state, model, tools)
         }
     }
 }
@@ -241,12 +252,14 @@ private fun BoxScope.ControlOffNotice(peerName: String) {
 private fun RemoteSurface(
     model: ViewerModel,
     state: ViewerState,
+    tools: SessionTools,
     modifier: Modifier,
     onTexture: (TextureView) -> Unit,
 ) {
     var zoom by remember { mutableStateOf(Zoom()) }
-    var zoomMode by rememberSaveable { mutableStateOf(false) }
-    var pointerMode by rememberSaveable { mutableStateOf(false) }
+    val zoomMode = tools.zoom
+    val pointerMode = tools.pointer
+    val scope = rememberCoroutineScope()
     val cursor = remember { TouchpadCursor() }
     var touchpadLast by remember { mutableStateOf(Offset.Zero) }
     var touchpadMoved by remember { mutableStateOf(false) }
@@ -255,23 +268,20 @@ private fun RemoteSurface(
     var touchpadScroll by remember { mutableStateOf(0f) }
     val touchpadHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var cursorPos by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
-    val strokes = remember { mutableStateListOf<List<Offset>>() }
-    var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    val strokes = remember { mutableStateListOf<InkStroke>() }
+    var currentStroke by remember { mutableStateOf<InkStroke?>(null) }
     val threeFinger = remember { ThreeFingerGesture() }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var threeFingerActive by remember { mutableStateOf(false) }
 
-    // O painel "Mais opções" liga/desliga zoom e ponteiro por estes sinais simples.
+    // Zoom e ponteiro são ligados pela barra ou pelo painel e não combinam com touchpad e controle remoto.
     LaunchedEffect(state.mode) {
         if (state.mode != ViewerMode.CONTROL) {
-            zoomMode = false
-            pointerMode = false
+            tools.zoom = false
+            tools.pointer = false
         }
     }
-    ViewerToggles.zoomMode = zoomMode
-    ViewerToggles.setZoomMode = { zoomMode = it; if (!it) zoom = Zoom() }
-    ViewerToggles.pointerMode = pointerMode
-    ViewerToggles.setPointerMode = { pointerMode = it }
+    LaunchedEffect(zoomMode) { if (!zoomMode) zoom = Zoom() }
 
     Box(modifier) {
         AndroidView(
@@ -307,27 +317,31 @@ private fun RemoteSurface(
             Modifier.fillMaxSize().onSizeChanged { boxSize = it }
                 .then(
                     when {
-                        pointerMode -> Modifier.pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = { offset ->
-                                    val x = offset.x / size.width
-                                    val y = offset.y / size.height
-                                    currentStroke = listOf(Offset(x, y))
-                                    model.pointer(PointerAction.BEGIN, x, y)
-                                },
-                                onDrag = { change, _ ->
-                                    val x = change.position.x / size.width
-                                    val y = change.position.y / size.height
-                                    currentStroke = currentStroke + Offset(x, y)
-                                    model.pointer(PointerAction.MOVE, x, y)
-                                },
-                                onDragEnd = {
-                                    strokes += currentStroke
-                                    currentStroke = emptyList()
-                                    model.pointer(PointerAction.END, 0f, 0f)
-                                },
-                            )
-                        }
+                        pointerMode -> Modifier.inkInput(
+                            onBegin = { point ->
+                                currentStroke = InkStroke(listOf(point), POINTER_COLOR)
+                                val (x, y) = zoom.toPicture(point, boxSize)
+                                model.pointer(PointerAction.BEGIN, x, y, point.pressure)
+                            },
+                            onMove = { point ->
+                                currentStroke = currentStroke?.let { InkStroke(it.points + point, it.color) }
+                                val (x, y) = zoom.toPicture(point, boxSize)
+                                model.pointer(PointerAction.MOVE, x, y, point.pressure)
+                            },
+                            onEnd = {
+                                val finished = currentStroke
+                                currentStroke = null
+                                model.pointer(PointerAction.END, 0f, 0f)
+                                if (finished != null) {
+                                    strokes += finished
+                                    // Some daqui no mesmo tempo em que some lá.
+                                    scope.launch {
+                                        delay(3_000)
+                                        strokes -= finished
+                                    }
+                                }
+                            },
+                        )
                         zoomMode || state.watchOnly -> Modifier
                             .pointerInput(Unit) {
                                 detectTapGestures(onDoubleTap = { zoom = Zoom() })
@@ -388,6 +402,7 @@ private fun RemoteSurface(
                                         touchpadLast = Offset(event.x, event.y)
                                         cursor.move(dx, dy, boxSize.width.toFloat(), boxSize.height.toFloat())
                                         cursorPos = Offset(cursor.x, cursor.y)
+                                        model.cursor(cursor.x, cursor.y)
                                         if (touchpadPressed) {
                                             model.syntheticTouch(TouchAction.MOVE, cursor.x, cursor.y)
                                         }
@@ -463,28 +478,22 @@ private fun RemoteSurface(
                 drawCircle(Color(0xFF8E7CC3), radius = 4.dp.toPx(), center = center)
             }
         }
-        if (pointerMode || strokes.isNotEmpty()) {
+        if (currentStroke != null || strokes.isNotEmpty()) {
             Canvas(Modifier.fillMaxSize()) {
-                for (stroke in strokes + listOf(currentStroke)) {
-                    if (stroke.size < 2) continue
-                    val path = Path().apply {
-                        moveTo(stroke.first().x * size.width, stroke.first().y * size.height)
-                        stroke.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
-                    }
-                    drawPath(path, Color(0xFFFF3B30), style = Stroke(4.dp.toPx()))
-                }
+                val visible = strokes + listOfNotNull(currentStroke)
+                drawIntoCanvas { drawInk(it.nativeCanvas, visible, size.width, size.height) }
             }
         }
     }
 }
 
-/** Sinais simples entre a superfície e o painel de opções, sem estado global de verdade. */
-object ViewerToggles {
-    var zoomMode = false
-    var setZoomMode: (Boolean) -> Unit = {}
-    var pointerMode = false
-    var setPointerMode: (Boolean) -> Unit = {}
-}
+private const val POINTER_COLOR = 0xFFFF3B30.toInt()
+
+/** Onde o ponto da tela cai na imagem, descontando o zoom. */
+private fun Zoom.toPicture(point: InkPoint, box: IntSize) = Offset(
+    (point.x - offsetX / box.width.coerceAtLeast(1)) / scale,
+    (point.y - offsetY / box.height.coerceAtLeast(1)) / scale,
+)
 
 @Composable
 private fun BoxScope.RemotePad(state: ViewerState, model: ViewerModel) {
@@ -521,11 +530,12 @@ private fun BoxScope.RemotePad(state: ViewerState, model: ViewerModel) {
 private fun BoxScope.Controls(
     state: ViewerState,
     model: ViewerModel,
+    tools: SessionTools,
     vertical: Boolean,
-    onScreenshot: () -> Unit,
-    onRecordToggle: () -> Unit,
+    screenWidth: Dp,
     onPip: () -> Unit,
 ) {
+    val bar by LocalContext.current.graph.preferences.sessionBar.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(true) }
     var more by rememberSaveable { mutableStateOf(false) }
     val side = if (vertical) Alignment.CenterEnd else Alignment.BottomCenter
@@ -537,12 +547,19 @@ private fun BoxScope.Controls(
     }
 
     val buttons = @Composable {
-        if (state.canTouch) {
-            Control(R.drawable.ic_back, R.string.back) { model.press(RemoteButton.BACK) }
-            Control(R.drawable.ic_home, R.string.home) { model.press(RemoteButton.HOME) }
-            Control(R.drawable.ic_recents, R.string.recents) { model.press(RemoteButton.RECENTS) }
-        } else if (state.controlEnabled) {
-            Control(R.drawable.ic_touch, R.string.resume_touch) { model.setWatchOnly(false) }
+        val actions = @Composable {
+            if (!state.canTouch && state.controlEnabled) {
+                Control(R.drawable.ic_touch, R.string.resume_touch) { model.setWatchOnly(false) }
+            }
+            bar.filter { it.available(state) }.forEach { action ->
+                Control(action.look.icon, action.look.label, action.isOn(state, tools)) { action.run(state, model, tools) }
+            }
+        }
+        // Mais opções, fechar e recolher ficam sempre à vista; se faltar espaço, só os escolhidos rolam.
+        if (vertical) {
+            Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) { actions() }
+        } else {
+            Row(Modifier.widthIn(max = (screenWidth - 176.dp).coerceAtLeast(48.dp)).horizontalScroll(rememberScrollState())) { actions() }
         }
         Control(R.drawable.ic_more, R.string.more_options) { more = !more }
         Control(R.drawable.ic_close, R.string.disconnect) { model.disconnect() }
@@ -567,7 +584,7 @@ private fun BoxScope.Controls(
             showMore,
             enter = scaleIn(motion.defaultSpatialSpec(), 0.9f, origin) + fadeIn(motion.fastEffectsSpec()),
             exit = scaleOut(motion.fastSpatialSpec(), 0.95f, origin) + fadeOut(motion.fastEffectsSpec()),
-        ) { MorePanel(state, model, onScreenshot, onRecordToggle, onPip) { more = false } }
+        ) { MorePanel(state, model, tools, onPip) { more = false } }
     }
     if (vertical) {
         Row(Modifier.align(side).padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -586,8 +603,7 @@ private fun BoxScope.Controls(
 private fun MorePanel(
     state: ViewerState,
     model: ViewerModel,
-    onScreenshot: () -> Unit,
-    onRecordToggle: () -> Unit,
+    tools: SessionTools,
     onPip: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -599,6 +615,16 @@ private fun MorePanel(
         val link = model.currentLink()
         if (uri != null && link != null) graph.inbox.sendFile(link, uri)
     }
+    val peerNotifications by graph.preferences.peerNotifications.collectAsStateWithLifecycle()
+    val cursorThere by graph.preferences.cursorThere.collectAsStateWithLifecycle()
+    val open = @Composable { action: SessionAction ->
+        if (action.available(state)) {
+            PanelAction(action.look.icon, action.look.label) {
+                action.run(state, model, tools)
+                onDone()
+            }
+        }
+    }
     Surface(
         Modifier.widthIn(max = 360.dp).heightIn(max = 560.dp),
         shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -606,6 +632,21 @@ private fun MorePanel(
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly, R.string.watch_only_help)
+            if (state.canTouch && state.offers(Caps.QUICK) && (state.remoteVolume >= 0 || state.remoteBrightness >= 0)) {
+                Text(
+                    stringResource(R.string.quick_on, state.peerName),
+                    Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                if (state.remoteVolume >= 0) {
+                    LevelSlider(R.drawable.ic_volume, R.string.quick_volume, state.remoteVolume, model::setRemoteVolume)
+                }
+                if (state.remoteBrightness >= 0) {
+                    LevelSlider(R.drawable.ic_brightness_low, R.string.quick_brightness, state.remoteBrightness, model::setRemoteBrightness)
+                }
+            }
+            open(SessionAction.APPS)
+            open(SessionAction.MEDIA)
             if (state.canTouch) {
                 PanelAction(R.drawable.ic_swap, R.string.invert) { model.invert() }
                 PanelAction(R.drawable.ic_notifications, R.string.notifications) {
@@ -614,7 +655,7 @@ private fun MorePanel(
                 }
                 PanelAction(R.drawable.ic_lock, R.string.lock_and_leave, model::lockAndDisconnect)
             }
-            PanelSwitch(R.drawable.ic_zoom, R.string.zoom, ViewerToggles.zoomMode, { ViewerToggles.setZoomMode(it) }, R.string.zoom_help)
+            PanelSwitch(R.drawable.ic_zoom, R.string.zoom, tools.zoom, { tools.zoom = it }, R.string.zoom_help)
             PanelSwitch(
                 R.drawable.ic_touch, R.string.touchpad,
                 state.mode == ViewerMode.TOUCHPAD,
@@ -627,11 +668,24 @@ private fun MorePanel(
                 { model.setMode(if (it) ViewerMode.REMOTE else ViewerMode.CONTROL) },
                 R.string.remote_help,
             )
-            PanelSwitch(R.drawable.ic_pointer, R.string.pointer, ViewerToggles.pointerMode, { ViewerToggles.setPointerMode(it) }, R.string.pointer_help)
-            if (ViewerToggles.pointerMode) {
+            PanelSwitch(R.drawable.ic_pointer, R.string.pointer, tools.pointer, { tools.pointer = it }, R.string.pointer_help)
+            if (tools.pointer) {
                 PanelAction(R.drawable.ic_close, R.string.pointer_clear) {
                     model.pointer(PointerAction.CLEAR, 0f, 0f)
                 }
+            }
+            if (state.canTouch && state.offers(Caps.CURSOR)) {
+                PanelSwitch(R.drawable.ic_touch, R.string.cursor_there, cursorThere, model::setCursorThere, R.string.cursor_there_help)
+            }
+            if (!state.guest && state.offers(Caps.NOTIFICATIONS)) {
+                PanelSwitch(
+                    R.drawable.ic_bell, R.string.peer_notifications, peerNotifications, model::setPeerNotifications,
+                    when (state.notifications.takeIf { peerNotifications }) {
+                        NotificationSharing.OFF_THERE -> R.string.peer_notifications_off
+                        NotificationSharing.NEEDS_PERMISSION -> R.string.peer_notifications_permission
+                        else -> R.string.peer_notifications_help
+                    },
+                )
             }
             PanelSwitch(R.drawable.ic_volume, R.string.sound, state.soundOn, model::setSound, R.string.sound_help)
             if (state.soundOn) {
@@ -679,12 +733,11 @@ private fun MorePanel(
                     }
                 }
             }
-            PanelAction(R.drawable.ic_camera, R.string.screenshot) {
-                onScreenshot()
-                onDone()
-            }
+            open(SessionAction.SCREENSHOT)
+            open(SessionAction.ANNOTATE)
+            open(SessionAction.READ_SCREEN)
             PanelAction(R.drawable.ic_record, if (state.recording) R.string.record_stop else R.string.record) {
-                onRecordToggle()
+                tools.toggleRecording()
                 onDone()
             }
             PanelAction(R.drawable.ic_pip, R.string.pip) {
@@ -697,6 +750,10 @@ private fun MorePanel(
             }
             PanelAction(R.drawable.ic_clipboard, R.string.clipboard_ask) {
                 model.currentLink()?.let(graph.inbox::requestClipboard)
+            }
+            PanelAction(R.drawable.ic_settings, R.string.bar_title) {
+                tools.sheet = SessionSheet.Bar
+                onDone()
             }
         }
     }
@@ -715,6 +772,18 @@ private fun PanelSwitch(@DrawableRes icon: Int, @StringRes label: Int, on: Boole
 }
 
 @Composable
+private fun LevelSlider(@DrawableRes icon: Int, @StringRes label: Int, percent: Int, onChange: (Int) -> Unit) {
+    val name = stringResource(label)
+    Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Icon(painterResource(icon), null)
+        Slider(
+            percent / 100f, { onChange((it * 100).roundToInt()) },
+            Modifier.weight(1f).semantics { contentDescription = name },
+        )
+    }
+}
+
+@Composable
 private fun PanelAction(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
     ListItem(
         onClick = onClick,
@@ -724,8 +793,9 @@ private fun PanelAction(@DrawableRes icon: Int, @StringRes label: Int, onClick: 
 }
 
 @Composable
-private fun Control(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
-    IconButton(onClick, IconButtonDefaults.shapes()) { Icon(painterResource(icon), stringResource(label)) }
+private fun Control(@DrawableRes icon: Int, @StringRes label: Int, on: Boolean = false, onClick: () -> Unit) {
+    val colors = if (on) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.iconButtonColors()
+    IconButton(onClick, IconButtonDefaults.shapes(), colors = colors) { Icon(painterResource(icon), stringResource(label)) }
 }
 
 @Composable

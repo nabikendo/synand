@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import synand.core.DeviceKind
+import synand.core.Message
 import synand.core.Peer
 import java.io.File
 
@@ -20,10 +22,28 @@ class PeerStore(private val context: Context) {
     private val latencyState = MutableStateFlow<Map<String, Long>>(emptyMap())
     val latency: StateFlow<Map<String, Long>> = latencyState
 
+    /** Espaço, memória e temperatura informados por último. Só em memória: envelhecem rápido. */
+    private val healthState = MutableStateFlow<Map<String, Message.Status>>(emptyMap())
+    val health: StateFlow<Map<String, Message.Status>> = healthState
+
     fun find(fingerprint: String): Peer? = state.value.find { it.fingerprint == fingerprint }
 
+    /** O favorito ou, sem favorito, o último que a pessoa abriu. */
     fun favoriteOrLast(): Peer? =
-        state.value.lastOrNull { it.favorite } ?: state.value.lastOrNull()
+        state.value.lastOrNull { it.favorite }
+            ?: prefs.getString("last_used", null)?.let(::find)
+            ?: state.value.lastOrNull()
+
+    fun markUsed(fingerprint: String) = prefs.edit { putString("last_used", fingerprint) }
+
+    /**
+     * Atualiza o que se sabe de um aparelho pareado. Se ele foi despareado enquanto a resposta vinha,
+     * não faz nada: guardar de novo devolveria a confiança que a pessoa tirou.
+     */
+    @Synchronized
+    fun refresh(peer: Peer) {
+        if (find(peer.fingerprint) != null) save(peer)
+    }
 
     @Synchronized
     fun save(peer: Peer) {
@@ -37,7 +57,13 @@ class PeerStore(private val context: Context) {
             charging = if (peer.battery >= 0) peer.charging else previous?.charging ?: false,
             lastSeenMs = if (peer.lastSeenMs > 0) peer.lastSeenMs else previous?.lastSeenMs ?: 0,
         )
-        store(state.value.filter { it.fingerprint != peer.fingerprint } + merged)
+        store(
+            if (previous == null) {
+                state.value + merged
+            } else {
+                state.value.map { if (it.fingerprint == peer.fingerprint) merged else it }
+            },
+        )
     }
 
     @Synchronized
@@ -51,6 +77,8 @@ class PeerStore(private val context: Context) {
         photoFile(fingerprint).delete()
         lastImageFile(fingerprint).delete()
     }
+
+    fun setHealth(fingerprint: String, status: Message.Status) = healthState.update { it + (fingerprint to status) }
 
     fun setLatency(fingerprint: String, ms: Long) {
         latencyState.value = latencyState.value + (fingerprint to ms)

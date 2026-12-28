@@ -19,12 +19,14 @@ extensions.configure<ApplicationExtension> {
 
     defaultConfig {
         applicationId = "io.github.nabikendo.synand"
-        minSdk = 34
+        minSdk = 33
         // Com alvo 37, o app teria que pedir a permissão de rede local; com 36 ela já vem concedida.
         targetSdk = 36
         // 1.2.3 vira 10203: cresce junto com a versão, como o Android exige para atualizar.
         versionCode = appVersion.split(".").fold(0) { code, part -> code * 100 + part.toInt() }
         versionName = appVersion
+        // O leitor de texto traz uma biblioteca grande por processador. Celulares, tablets e TVs são ARM.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -40,6 +42,10 @@ extensions.configure<ApplicationExtension> {
     }
 
     buildTypes {
+        debug {
+            // O emulador do CI.
+            ndk { abiFilters += "x86_64" }
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("synand") ?: signingConfigs.getByName("debug")
@@ -74,6 +80,7 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.coroutines.android)
     implementation(libs.zxing.core)
+    implementation(libs.mlkit.text)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)

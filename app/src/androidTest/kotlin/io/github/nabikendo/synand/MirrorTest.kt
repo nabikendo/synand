@@ -1,11 +1,14 @@
 package io.github.nabikendo.synand
 
+import android.content.ContentUris
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
+import android.media.MediaMetadataRetriever
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.util.Log
 import android.view.MotionEvent
 import android.view.PixelCopy
@@ -23,6 +26,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import synand.core.AppEntry
+import synand.core.Caps
 import synand.core.DeviceInfo
 import synand.core.EndReason
 import synand.core.Endpoint
@@ -33,6 +38,7 @@ import synand.core.LinkServer
 import synand.core.Message
 import synand.core.Peer
 import synand.core.RemoteButton
+import synand.core.SessionAction
 import synand.core.TouchAction
 import synand.core.TrustPolicy
 import java.util.concurrent.CountDownLatch
@@ -271,7 +277,7 @@ class MirrorTest {
             override fun redeemToken(token: ByteArray) = false
             override fun onAccepted(peer: Peer, justPaired: Boolean) = Unit
         }
-        val server = LinkServer(identity, { DeviceInfo("Tablet de teste", isTablet = true) }, trustAll, 0) { link ->
+        val server = LinkServer(identity, { DeviceInfo("Tablet de teste", isTablet = true, capabilities = Caps.ALL) }, trustAll, 0) { link ->
             link.start(inbox)
             accepted += link
         }
@@ -335,6 +341,48 @@ class MirrorTest {
     }
 
     @Test
+    fun barraEscolhidaAbreAnotacaoAppsEMidia() {
+        graph.preferences.setSessionBar(listOf(SessionAction.ANNOTATE, SessionAction.APPS, SessionAction.MEDIA, SessionAction.HOME))
+        try {
+            withViewer("ferramentas") {
+                Device.tap("Anotar na imagem")
+                Device.shell("input swipe ${picture.centerX() - 200} ${picture.centerY()} ${picture.centerX() + 200} ${picture.centerY()} 400")
+                Device.screenshot("ferramentas-4-anotar")
+                Device.tap("Cancelar")
+                assertTrue("riscar não pode tocar no outro aparelho", inbox.messages.none { it is Message.Touch })
+
+                Device.tap("Abrir app")
+                inbox.next<Message.AppListRequest>()
+                link.send(Message.AppList(listOf(AppEntry("com.exemplo.camera", "Câmera de teste"))))
+                Device.screenshot("ferramentas-5-apps")
+                Device.tap("Câmera de teste")
+                assertEquals("com.exemplo.camera", inbox.next<Message.OpenApp>().packageName)
+
+                Device.tap("Controles de mídia")
+                assertTrue(inbox.next<Message.MediaWatch>().on)
+                link.send(Message.MediaState(true, "Player", "Filme de teste", "", true, 5_000, 60_000, true))
+                Device.tap("Pausar")
+                inbox.next<Message.MediaCommand>()
+                Device.screenshot("ferramentas-6-midia")
+                Device.tap("Fechar")
+                assertTrue(!inbox.next<Message.MediaWatch>().on)
+
+                link.send(Message.Levels(40, 60))
+                Device.tap("Mais opções")
+                Device.screenshot("ferramentas-7-painel")
+                Device.shell("input keyevent KEYCODE_BACK")
+                Thread.sleep(1_000)
+                assertTrue("voltar só fecha o painel", inbox.messages.none { it is Message.Press })
+                Device.tap("Início")
+                assertEquals(RemoteButton.HOME, inbox.next<Message.Press>().button)
+                link.end(EndReason.FINISHED)
+            }
+        } finally {
+            graph.preferences.setSessionBar(SessionAction.DEFAULT_BAR)
+        }
+    }
+
+    @Test
     fun soVerSeguraOsToquesAteAPessoaVoltarATocar() {
         graph.preferences.setStyle(AppStyle.GLASS)
         withViewer("vidro", watchOnly = true) {
@@ -353,6 +401,36 @@ class MirrorTest {
             inbox.next<Message.Lock>()
             assertEquals(EndReason.FINISHED, inbox.next<Message.End>().reason)
         }
+    }
+
+    @Test
+    fun gravarASessaoSalvaUmVideo() = withViewer("gravacao") {
+        val started = System.currentTimeMillis() / 1000 - 1
+        Device.tap("Mais opções")
+        Device.scrollTo("Gravar sessão")
+        Device.tap("Gravar sessão")
+        inbox.next<Message.Recording> { it.on }
+        // Movimento na tela, para o vídeo ter quadros.
+        repeat(4) {
+            Device.shell("input keyevent KEYCODE_VOLUME_UP")
+            Thread.sleep(500)
+        }
+        link.end(EndReason.SCREEN_CAPTURE_STOPPED)
+        val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val resolver = Device.context.contentResolver
+        val video = Device.waitFor("vídeo salvo") {
+            resolver.query(
+                videos, arrayOf(MediaStore.Video.Media._ID),
+                "${MediaStore.Video.Media.DATE_ADDED} >= ? AND ${MediaStore.Video.Media.IS_PENDING} = 0", arrayOf("$started"), null,
+            )?.use { if (it.moveToFirst()) ContentUris.withAppendedId(videos, it.getLong(0)) else null }
+        }
+        val duration = MediaMetadataRetriever().use {
+            it.setDataSource(Device.context, video)
+            it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+        }
+        resolver.delete(video, null, null)
+        assertTrue("o vídeo tem $duration ms", duration > 500)
+        Device.shell("input keyevent KEYCODE_BACK")
     }
 
     @Test

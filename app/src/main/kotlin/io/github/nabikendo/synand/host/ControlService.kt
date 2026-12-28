@@ -8,16 +8,20 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.content.pm.ActivityInfo
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.media.AudioManager
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import io.github.nabikendo.synand.deviceKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import synand.core.DeviceKind
 import synand.core.GestureEngine
 import synand.core.Message
 import synand.core.OrientationMode
@@ -25,6 +29,7 @@ import synand.core.PointerAction
 import synand.core.RemoteButton
 import synand.core.TvKey
 import synand.core.fromWireCoordinate
+import synand.core.strokeWidth
 
 /** Executa neste aparelho os toques feitos no outro. Só funciona se a pessoa ligar a Acessibilidade do Synand. */
 class ControlService : AccessibilityService() {
@@ -91,59 +96,56 @@ class ControlService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
     }
 
-    /** Baixa o brilho com uma janela invisível de 1 pixel, sem mexer na configuração do aparelho. Thread principal. */
-    fun dim(on: Boolean) {
+    /** Baixa o brilho sem mexer na configuração do aparelho. Thread principal. */
+    fun dim(on: Boolean) = overrideBrightness(if (on) 0.01f else null)
+
+    /** Brilho da tela física: 1 normal, 0 o mínimo que o painel permite. A captura não muda. Thread principal. */
+    fun dimLevel(level: Float) = overrideBrightness(if (level >= 0.99f) null else level.coerceAtLeast(0.001f))
+
+    /** Brilho escolhido por quem controla. Vale até o fim da sessão. Thread principal. */
+    fun brightness(percent: Int) = overrideBrightness((percent / 100f).coerceIn(0.01f, 1f))
+
+    /** Uma janela invisível de 1 pixel pede o brilho; sem ela, volta o do aparelho. */
+    private fun overrideBrightness(level: Float?) {
         val windows = getSystemService(WindowManager::class.java)
         dimmer?.let(windows::removeView)
         dimmer = null
-        if (!on) return
-        val params = WindowManager.LayoutParams(
-            1, 1,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply { screenBrightness = 0.01f }
-        dimmer = View(this).also { windows.addView(it, params) }
+        if (level == null) return
+        dimmer = View(this).also { windows.addView(it, overlay(1, 1).apply { screenBrightness = level }) }
     }
 
-    /** Brilho da tela física: 1 normal, 0 apagada (privacidade). A captura não muda. Thread principal. */
-    fun dimLevel(level: Float) {
-        if (level >= 0.99f) {
-            dim(false)
-            return
-        }
-        val windows = getSystemService(WindowManager::class.java)
-        dimmer?.let(windows::removeView)
-        val params = WindowManager.LayoutParams(
-            1, 1,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply { screenBrightness = level.coerceIn(0f, 1f).let { if (it == 0f) 0.001f else it } }
-        dimmer = View(this).also { windows.addView(it, params) }
-    }
+    /** Janela por cima de tudo que não recebe toques nem teclas. */
+    private fun overlay(width: Int, height: Int) = WindowManager.LayoutParams(
+        width, height,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        PixelFormat.TRANSLUCENT,
+    )
 
     /** Desenho do ponteiro de quem controla, por cima de tudo e sem capturar toques. Thread principal. */
     fun pointer(message: Message.Pointer) {
-        val windows = getSystemService(WindowManager::class.java)
-        if (message.action == PointerAction.CLEAR) {
-            pointerView?.let(windows::removeView)
-            pointerView = null
-            return
+        if (message.action == PointerAction.CLEAR) removeDrawing() else drawing().add(message)
+    }
+
+    /** Cursor com rastro, para quem está perto ver onde o outro está mexendo. Thread principal. */
+    fun cursor(message: Message.Cursor) {
+        if (message.visible) drawing().moveCursor(message) else pointerView?.hideCursor()
+    }
+
+    private fun drawing(): PointerView = pointerView ?: PointerView(this).also {
+        pointerView = it
+        val params = overlay(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT).apply {
+            // Cobre também as barras do sistema e o recorte da câmera: as coordenadas são da tela inteira.
+            flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            setFitInsetsTypes(0)
         }
-        val view = pointerView ?: PointerView(this).also {
-            pointerView = it
-            windows.addView(
-                it,
-                WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                    PixelFormat.TRANSLUCENT,
-                ),
-            )
-        }
-        view.add(message)
+        getSystemService(WindowManager::class.java).addView(it, params)
+    }
+
+    private fun removeDrawing() {
+        pointerView?.let(getSystemService(WindowManager::class.java)::removeView)
+        pointerView = null
     }
 
     /** Segura a orientação com uma janela invisível que pede a orientação desejada. Thread principal. */
@@ -152,12 +154,7 @@ class ControlService : AccessibilityService() {
         orientationView?.let(windows::removeView)
         orientationView = null
         if (mode == OrientationMode.FREE) return
-        val params = WindowManager.LayoutParams(
-            1, 1,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
+        val params = overlay(1, 1).apply {
             screenOrientation = if (mode == OrientationMode.PORTRAIT) {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             } else {
@@ -167,7 +164,10 @@ class ControlService : AccessibilityService() {
         orientationView = View(this).also { windows.addView(it, params) }
     }
 
-    /** Teclas de controle remoto: direção vira deslize, OK vira toque no centro, volume é do sistema. */
+    /**
+     * Teclas de controle remoto. Na TV, direção e OK são as teclas de verdade, que movem o foco. Em celular e
+     * tablet, que não têm foco, direção vira deslize e OK vira toque no centro.
+     */
     fun tvKey(key: TvKey) {
         val audio = getSystemService(AudioManager::class.java)
         when (key) {
@@ -179,10 +179,15 @@ class ControlService : AccessibilityService() {
                 audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
             }
             TvKey.MENU -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-            TvKey.OK -> tapCenter()
-            TvKey.UP, TvKey.DOWN, TvKey.LEFT, TvKey.RIGHT -> swipe(key)
+            TvKey.OK -> if (!dpad(GLOBAL_ACTION_DPAD_CENTER)) tapCenter()
+            TvKey.UP -> if (!dpad(GLOBAL_ACTION_DPAD_UP)) swipe(key)
+            TvKey.DOWN -> if (!dpad(GLOBAL_ACTION_DPAD_DOWN)) swipe(key)
+            TvKey.LEFT -> if (!dpad(GLOBAL_ACTION_DPAD_LEFT)) swipe(key)
+            TvKey.RIGHT -> if (!dpad(GLOBAL_ACTION_DPAD_RIGHT)) swipe(key)
         }
     }
+
+    private fun dpad(action: Int) = deviceKind(this) == DeviceKind.TV && performGlobalAction(action)
 
     private fun tapCenter() {
         val screen = screenSize(this)
@@ -251,53 +256,100 @@ class ControlService : AccessibilityService() {
     }
 }
 
-/** Traços do ponteiro, em coordenadas proporcionais. Somem sozinhos depois de alguns segundos. */
+/** Traços do ponteiro e cursor com rastro, em coordenadas proporcionais. Somem sozinhos. */
 private class PointerView(context: android.content.Context) : View(context) {
-    private data class Stroke(val points: MutableList<Pair<Float, Float>>, val color: Int, var bornMs: Long)
+    private class Point(val x: Float, val y: Float, val pressure: Float = 1f, val atMs: Long = SystemClock.uptimeMillis())
+    private class Stroke(val points: MutableList<Point>, val color: Int, var endedMs: Long = 0)
 
     private val strokes = mutableListOf<Stroke>()
     private var current: Stroke? = null
+    private val trail = ArrayDeque<Point>()
+    private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
 
     fun add(message: Message.Pointer) {
-        val x = message.x / 65535f
-        val y = message.y / 65535f
+        val point = Point(message.x / 65535f, message.y / 65535f, message.pressure / 255f)
         when (message.action) {
             PointerAction.BEGIN -> {
-                current = Stroke(mutableListOf(x to y), message.color, System.currentTimeMillis())
-                strokes += current!!
+                current?.endedMs = SystemClock.uptimeMillis()
+                strokes += Stroke(mutableListOf(point), message.color).also { current = it }
             }
-            PointerAction.MOVE -> current?.points?.add(x to y)
-            PointerAction.END -> current = null
+            PointerAction.MOVE -> current?.points?.add(point)
+            PointerAction.END -> {
+                current?.endedMs = SystemClock.uptimeMillis()
+                current = null
+            }
             PointerAction.CLEAR -> strokes.clear()
         }
         invalidate()
-        postDelayed({ invalidate() }, 3_000)
+    }
+
+    fun moveCursor(message: Message.Cursor) {
+        trail.addLast(Point(message.x / 65535f, message.y / 65535f))
+        while (trail.size > 200) trail.removeFirst()
+        invalidate()
+    }
+
+    fun hideCursor() {
+        trail.clear()
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
-        val now = System.currentTimeMillis()
-        strokes.removeAll { now - it.bornMs > 3_000 && it !== current }
-        for (stroke in strokes) {
-            val age = (now - stroke.bornMs).coerceAtLeast(0)
-            val alpha = if (stroke === current) 255 else (255 * (1f - age / 3_000f)).toInt().coerceIn(0, 255)
-            paint.color = stroke.color
-            paint.alpha = alpha
-            paint.strokeWidth = width * 0.008f
-            val path = Path()
-            stroke.points.forEachIndexed { index, (x, y) ->
-                if (index == 0) path.moveTo(x * width, y * height) else path.lineTo(x * width, y * height)
-            }
-            canvas.drawPath(path, paint)
-            stroke.points.lastOrNull()?.let { (x, y) ->
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(x * width, y * height, width * 0.012f, paint)
-                paint.style = Paint.Style.STROKE
-            }
+        val now = SystemClock.uptimeMillis()
+        strokes.removeAll { it !== current && now - it.endedMs > STROKE_MS }
+        for (stroke in strokes) drawStroke(canvas, stroke, now)
+        drawCursor(canvas, now)
+        // Redesenha só enquanto há algo sumindo: parado, não gasta nem gera quadros de vídeo.
+        if (strokes.any { it !== current } || trail.size > 1) postInvalidateOnAnimation()
+    }
+
+    private fun drawStroke(canvas: Canvas, stroke: Stroke, now: Long) {
+        val fade = if (stroke === current) 1f else 1f - (now - stroke.endedMs).toFloat() / STROKE_MS
+        paint.color = stroke.color
+        // A transparência vai no conjunto: segmentos separados se sobrepõem nas emendas.
+        val layer = canvas.saveLayerAlpha(null, (255 * fade.coerceIn(0f, 1f)).toInt())
+        paint.style = Paint.Style.STROKE
+        val full = width * 0.008f
+        stroke.points.zipWithNext { from, to ->
+            paint.strokeWidth = strokeWidth(full, to.pressure)
+            canvas.drawLine(from.x * width, from.y * height, to.x * width, to.y * height, paint)
         }
+        paint.style = Paint.Style.FILL
+        stroke.points.last().let { canvas.drawCircle(it.x * width, it.y * height, width * 0.012f, paint) }
+        canvas.restoreToCount(layer)
+    }
+
+    private fun drawCursor(canvas: Canvas, now: Long) {
+        while (trail.size > 1 && now - trail.first().atMs > TRAIL_MS) trail.removeFirst()
+        val tip = trail.lastOrNull() ?: return
+        paint.style = Paint.Style.STROKE
+        paint.color = CURSOR_COLOR
+        trail.zipWithNext { from, to ->
+            val life = 1f - (now - to.atMs).toFloat() / TRAIL_MS
+            if (life <= 0f) return@zipWithNext
+            paint.alpha = (170 * life).toInt()
+            paint.strokeWidth = 9 * density * life
+            canvas.drawLine(from.x * width, from.y * height, to.x * width, to.y * height, paint)
+        }
+        val x = tip.x * width
+        val y = tip.y * height
+        paint.style = Paint.Style.FILL
+        paint.color = CURSOR_COLOR
+        canvas.drawCircle(x, y, 9 * density, paint)
+        // Borda branca para aparecer sobre fundo escuro também.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.5f * density
+        paint.color = Color.WHITE
+        canvas.drawCircle(x, y, 9 * density, paint)
+    }
+
+    private companion object {
+        const val STROKE_MS = 3_000L
+        const val TRAIL_MS = 600L
+        val CURSOR_COLOR = 0xFF6750A4.toInt()
     }
 }

@@ -20,6 +20,8 @@ import io.github.nabikendo.synand.statusMessage
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import synand.core.AccessEntry
 import synand.core.PointerAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 import synand.core.EndReason
 import synand.core.Link
 import synand.core.Message
+import synand.core.NotificationSharing
 
 /**
  * Lado de quem é espelhado. Recebe o pedido do outro aparelho, busca a confirmação na tela, transmite a
@@ -45,12 +48,17 @@ class HostController(private val context: Context) {
         var audio: HostAudio? = null
         var startedAtMs = 0L
         var recording = false
+        var media: HostMedia? = null
+
+        /** Brilho escolhido à distância; null enquanto vale o do aparelho. */
+        var brightness: Int? = null
     }
 
     /** Quem está vendo esta tela está gravando a sessão. */
     private val recordingState = MutableStateFlow(false)
     val recording: StateFlow<Boolean> = recordingState
 
+    private val background = CoroutineScope(Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
     private val status = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = status
@@ -89,6 +97,7 @@ class HostController(private val context: Context) {
             }
 
             override fun onClosed() {
+                context.graph.inbox.onLinkClosed(link)
                 main.post { session?.takeIf { it.link === link }?.let { finish(it, null) } }
             }
         })
@@ -151,7 +160,22 @@ class HostController(private val context: Context) {
         session?.let { finish(it, EndReason.FAILED) }
     }
 
+    /** Encerra a sessão do convidado, se houver uma: o código dele foi revogado. */
+    fun stopGuest() {
+        session?.takeIf { it.link.peer.guest }?.let { finish(it, EndReason.FINISHED) }
+    }
+
+    /** O aparelho deixou de ser pareado: se estiver vendo esta tela, para agora. */
+    fun stopPeer(fingerprint: String) {
+        session?.takeIf { it.link.peer.fingerprint == fingerprint }?.let { finish(it, EndReason.FINISHED) }
+    }
+
     private fun handle(link: Link, message: Message) {
+        // Despareado com a conexão ainda aberta: não vale mais nada do que ele mandar.
+        if (!link.peer.guest && context.graph.peers.find(link.peer.fingerprint) == null) {
+            link.close()
+            return
+        }
         if (message is Message.StartMirror) {
             begin(link, message)
             return
@@ -168,12 +192,35 @@ class HostController(private val context: Context) {
             is Message.End -> finish(session, null)
             is Message.RequestKeyFrame -> session.encoder?.refresh()
             is Message.Press -> if (control) ControlService.current.value?.press(message.button)
-            is Message.Dim -> if (control) ControlService.current.value?.dim(message.on)
-            is Message.DimLevel -> if (control) ControlService.current.value?.dimLevel(message.level)
+            is Message.Dim -> if (control) {
+                session.brightness = null
+                ControlService.current.value?.dim(message.on)
+            }
+            is Message.DimLevel -> if (control) {
+                session.brightness = null
+                ControlService.current.value?.dimLevel(message.level)
+            }
             is Message.Lock -> if (control) ControlService.current.value?.lock()
-            is Message.RemoteKey -> if (control) ControlService.current.value?.tvKey(message.key)
+            is Message.RemoteKey -> if (control) {
+                ControlService.current.value?.tvKey(message.key)
+                session.sendLevels()
+            }
             is Message.Pointer -> if (control) ControlService.current.value?.pointer(message)
             is Message.Orientation -> if (control) ControlService.current.value?.orientation(message.mode)
+            is Message.Cursor -> if (control) ControlService.current.value?.cursor(message)
+            is Message.SetVolume -> if (control) setMusicVolume(context, message.percent)
+            is Message.SetBrightness -> if (control) {
+                session.brightness = message.percent
+                ControlService.current.value?.brightness(message.percent)
+            }
+            is Message.AppListRequest -> if (control) background.launch { link.send(Message.AppList(installedApps(context))) }
+            is Message.OpenApp -> if (control) openApp(message.packageName)
+            is Message.MediaWatch -> if (control) {
+                if (message.on) media(session).start() else session.media?.stop()
+            }
+            is Message.MediaCommand -> if (control) media(session).command(message)
+            is Message.NotificationWatch -> if (control) watchNotifications(link, message.on)
+            is Message.NotificationOpen -> if (control) NotificationRelay.open(message.key)
             is Message.TextInput -> if (control) SynandKeyboard.current?.type(message)
             is Message.Quality -> if (session === confirmed) session.encoder?.setQuality(message)
             is Message.SetAudio -> if (session === confirmed) setAudio(session, message.enabled)
@@ -191,6 +238,27 @@ class HostController(private val context: Context) {
         }
     }
 
+    private fun openApp(packageName: String) {
+        // Só o serviço de Acessibilidade pode abrir telas com o Synand em segundo plano.
+        val control = ControlService.current.value ?: return
+        val intent = launchIntent(context, packageName) ?: return
+        runCatching { control.startActivity(intent) }
+    }
+
+    private fun media(session: Session) = session.media ?: HostMedia(context, session.link::send).also { session.media = it }
+
+    private fun watchNotifications(link: Link, on: Boolean) {
+        NotificationRelay.sink = null
+        if (!on) return
+        val sharing = when {
+            !context.graph.preferences.shareNotifications.value -> NotificationSharing.OFF_THERE
+            !NotificationRelay.hasAccess(context) -> NotificationSharing.NEEDS_PERMISSION
+            else -> NotificationSharing.ON
+        }
+        if (sharing == NotificationSharing.ON) NotificationRelay.sink = link::send
+        link.send(Message.NotificationAccess(sharing))
+    }
+
     private fun setAudio(session: Session, enabled: Boolean) {
         if (!enabled) {
             session.audio?.stop()
@@ -204,6 +272,7 @@ class HostController(private val context: Context) {
             return
         }
         val projection = session.projection ?: return
+        session.audio?.stop()
         val audio = HostAudio(projection, session.link::send) { state -> session.link.send(state) }
         session.audio = audio
         audio.start()
@@ -234,6 +303,11 @@ class HostController(private val context: Context) {
     }
 
     private fun begin(link: Link, request: Message.StartMirror) {
+        val guests = context.graph.guestTokens
+        if (link.peer.guest && !guests.isActive) {
+            link.end(EndReason.FINISHED)
+            return
+        }
         val previous = session
         val busy = context.graph.viewing.value ||
             (previous != null && previous.link.peer.fingerprint != link.peer.fingerprint)
@@ -244,6 +318,10 @@ class HostController(private val context: Context) {
         previous?.let { finish(it, EndReason.FINISHED) }
         val next = Session(link, request)
         session = next
+        if (link.peer.guest) {
+            // O convite vale até a hora mostrada na tela, inclusive para quem já entrou.
+            main.postDelayed({ finish(next, EndReason.FINISHED) }, guests.expiresAtMs - System.currentTimeMillis())
+        }
         status.value = State.AwaitingConsent(link.peer.name)
         next.sendState()
         askConsent()
@@ -264,6 +342,8 @@ class HostController(private val context: Context) {
         recordingState.value = false
         Notifications.cancelRecording(context)
         if (context.graph.activeLink.value === ending.link) context.graph.activeLink.value = null
+        NotificationRelay.sink = null
+        ending.media?.stop()
         ending.audio?.stop()
         ending.encoder?.stop()
         ending.projection?.stop()
@@ -283,6 +363,13 @@ class HostController(private val context: Context) {
             ),
         )
         link.send(statusMessage(context))
+        sendLevels()
+    }
+
+    private fun Session.sendLevels() {
+        if (this !== confirmed || link.peer.guest) return
+        val now = currentLevels(context)
+        link.send(brightness?.let { now.copy(brightness = it) } ?: now)
     }
 
     private fun isAppVisible(): Boolean {

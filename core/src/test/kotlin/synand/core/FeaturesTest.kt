@@ -106,6 +106,49 @@ class FeaturesTest {
     }
 
     @Test
+    fun `tela parada nao derruba a qualidade nem impede de voltar`() {
+        val quality = AdaptiveQuality()
+        for (second in 1..30) assertNull(quality.onSample(20, if (second % 2 == 0) 5.0 else 0.0, second * 1_000L))
+        assertEquals("Nítida", quality.level.label)
+        // Rede ruim de verdade: atraso subindo e poucos quadros.
+        assertEquals("Equilibrada", quality.onSample(150, 8.0, 31_000)?.label)
+        assertNull(quality.onSample(20, 0.0, 32_000))
+        assertEquals("Nítida", quality.onSample(20, 0.0, 38_500)?.label)
+    }
+
+    @Test
+    fun `texto copiado longo e cortado no limite do fio sem quebrar`() {
+        fun roundTrip(text: String): String {
+            val input = java.io.DataInputStream(java.io.ByteArrayInputStream(Wire.encode(Message.Clipboard(text))))
+            return (Wire.read(input) as Message.Clipboard).text
+        }
+        assertEquals("ç".repeat(30_000), roundTrip("ç".repeat(30_000)))
+        assertEquals("ç".repeat(32_767), roundTrip("ç".repeat(40_000)))
+        assertEquals("a" + "😀".repeat(10_922), roundTrip("a" + "😀".repeat(20_000)))
+        assertEquals("a".repeat(65_535), roundTrip("a".repeat(70_000)))
+    }
+
+    @Test
+    fun `nome longo de arquivo mantem a extensao`() {
+        val name = "Contrato de prestação de serviços assinado em 2026-12-27 (revisado).pdf"
+        val input = java.io.DataInputStream(java.io.ByteArrayInputStream(Wire.encode(Message.FileOffer(1, name, 9, "application/pdf"))))
+        assertEquals(name, (Wire.read(input) as Message.FileOffer).name)
+        val cut = safeFileName("x".repeat(300) + ".jpeg")
+        assertEquals(120, cut.length)
+        assertEquals("x".repeat(115) + ".jpeg", cut)
+    }
+
+    @Test
+    fun `descricao da TV so e buscada na propria TV`() {
+        fun tv(location: String) = DetectedTv("TV", "192.168.0.9", location)
+        assertEquals(9197 to "/dmr?a=1", Ssdp.descriptionTarget(tv("http://192.168.0.9:9197/dmr?a=1")))
+        assertEquals(80 to "/", Ssdp.descriptionTarget(tv("http://192.168.0.9")))
+        assertNull(Ssdp.descriptionTarget(tv("http://192.168.0.1/admin")))
+        assertNull(Ssdp.descriptionTarget(tv("file:///etc/passwd")))
+        assertNull(Ssdp.descriptionTarget(tv("nada disso")))
+    }
+
+    @Test
     fun `zoom mantem o ponto sob os dedos e nao foge da tela`() {
         val zoom = Zoom().pinch(500f, 500f, 2f, 0f, 0f, 1000f, 1000f)
         assertEquals(2f, zoom.scale)

@@ -58,6 +58,8 @@ fun versionMismatch(mine: String, theirs: String, theirCapabilities: Int): Boole
 /**
  * Qualidade adaptativa: com atraso alto, pede imagem menor e taxa menor; com a rede folgada,
  * volta ao tamanho cheio. Sobe devagar e desce rápido, como o controle de taxa do codificador.
+ *
+ * Quem manda é o atraso. Poucos quadros sozinhos não querem dizer nada: tela parada quase não gera quadros.
  */
 class AdaptiveQuality {
     data class Level(val maxBitrateKbps: Int, val maxLong: Int, val maxShort: Int, val label: String)
@@ -69,8 +71,8 @@ class AdaptiveQuality {
     /** Devolve o nível novo quando muda, ou null. [latencyMs] negativo significa "sem medida". */
     fun onSample(latencyMs: Long, fps: Double, nowMs: Long): Level? {
         val index = LEVELS.indexOf(level)
-        val bad = latencyMs > 220 || (fps in 0.1..12.0)
-        val good = latencyMs in 0..90 && fps >= 24
+        val bad = latencyMs > 220 || (latencyMs > 120 && fps in 0.1..12.0)
+        val good = latencyMs in 0..90
         return when {
             bad && index > 0 -> change(LEVELS[index - 1], nowMs)
             good && index < LEVELS.lastIndex -> {
@@ -180,9 +182,13 @@ fun safeFileName(raw: String): String {
         .filterNot { it.isISOControl() }
         .trim()
         .trim('.')
-        .take(120)
-    return base.ifEmpty { "arquivo" }
+    if (base.length <= MAX_FILE_NAME) return base.ifEmpty { "arquivo" }
+    // Encurta o nome, nunca a extensão: sem ela o Android não sabe abrir o arquivo.
+    val extension = base.substringAfterLast('.', "").takeIf { it.length in 1..10 }?.let { ".$it" }.orEmpty()
+    return base.take(MAX_FILE_NAME - extension.length).trimEnd() + extension
 }
+
+private const val MAX_FILE_NAME = 120
 
 const val FILE_CHUNK_BYTES = 64 * 1024
 const val FILE_WINDOW = 8
@@ -228,6 +234,17 @@ object Ssdp {
             Regex("(?i)MAC=([0-9a-f]{2}(?::[0-9a-f]{2}){5})").find(wake)?.groupValues?.get(1)?.uppercase()
         }.orEmpty()
         return DetectedTv(name = server.ifBlank { "TV" }.take(60), host = host, location = location, mac = mac)
+    }
+
+    /**
+     * Porta e caminho da descrição da TV. Só vale se o endereço for o da própria TV que respondeu:
+     * uma resposta forjada não pode mandar o app buscar algo em outro lugar.
+     */
+    fun descriptionTarget(tv: DetectedTv): Pair<Int, String>? {
+        val uri = runCatching { java.net.URI(tv.location) }.getOrNull() ?: return null
+        if (!"http".equals(uri.scheme, ignoreCase = true) || uri.host != tv.host) return null
+        val path = uri.rawPath.orEmpty().ifEmpty { "/" } + uri.rawQuery?.let { "?$it" }.orEmpty()
+        return (if (uri.port in 1..65535) uri.port else 80) to path
     }
 
     /** Nome, fabricante e modelo do XML de descrição UPnP da TV. */

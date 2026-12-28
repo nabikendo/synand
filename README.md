@@ -3,7 +3,7 @@
 Aplicativo Android para ver e controlar um aparelho pelo outro (celular, tablet e Android TV) no mesmo Wi-Fi.
 O mesmo app é instalado nos dois.
 
-> **Requisito:** Android 14 ou mais novo. A próxima versão terá suporte ao **Android 13 ou superior**.
+> **Requisito:** Android 13 ou mais novo.
 
 As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/PROJETO.md).
 
@@ -22,12 +22,16 @@ tráfego da última sessão e acessos recentes.
 
 Durante a sessão, o painel de opções traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),
 controle remoto para TV (D-pad, OK, volume), som do outro aparelho, teclado de quem controla, ponteiro de apresentação,
-escurecer ou apagar a tela do controlado, travar a orientação, captura da tela remota, gravação, janela flutuante (PiP),
+escurecer a tela do controlado até o brilho mínimo, travar a orientação, captura da tela remota, gravação, janela flutuante (PiP),
 envio de arquivos, copiar e colar, inverter quem controla e bloquear e sair. Gestos de três dedos: para a esquerda volta,
 para cima vai ao início, para a direita abre os recentes e para baixo as notificações.
 
+Pelo mesmo painel dá para mudar **volume e brilho** do outro aparelho, **abrir um app** dele, usar os **controles de mídia**,
+receber aqui as **notificações** de lá, **ler texto, links e QR Codes** da imagem, **anotar** sobre ela (com a pressão da caneta)
+e **personalizar a barra** da sessão.
+
 Também tem widget de tela inicial e botão nas Configurações Rápidas para reconectar, código de **convidado** (só ver, expira
-em 15 minutos, sem parear), trava do app com digital, diagnóstico de Wi-Fi e registro de acessos em **Configurações**.
+em 15 minutos, sem parear), trava do app com digital (vale também para o widget e os atalhos), diagnóstico de Wi-Fi e registro de acessos em **Configurações**.
 
 ### TVs
 
@@ -48,6 +52,11 @@ em 15 minutos, sem parear), trava do app com digital, diagnóstico de Wi-Fi e re
 - Copiar e colar entre aparelhos é **opt-in** em Configurações e só acontece quando você toca no botão. Arquivos pedem
   confirmação no destino e são salvos em `Downloads/Synand`; capturas em `Pictures/Synand` e gravações em `Movies/Synand`,
   sempre com indicador de gravação nos dois lados.
+- **Acesso às notificações:** só se você liberar. Serve para mandar as notificações a quem controla (opção à parte, desligada
+  por padrão) e para mostrar o que está tocando. Convidados não recebem nada disso.
+- **Lista de apps:** o Synand só vê os apps que aparecem na tela inicial, e só a envia a um aparelho pareado, durante a sessão.
+- A leitura de texto usa o ML Kit do Google com o modelo dentro do app, sem internet. O envio de estatísticas de uso dessa
+  biblioteca foi retirado.
 - Para digitar no outro aparelho, ative o **teclado Synand** nele (Configurações do Synand explica). Ele só escreve o que
   chega do aparelho pareado.
 
@@ -94,25 +103,25 @@ Sugestões levantadas para próximas versões. **Ainda não estão implementadas
 a lista serve para escolher o que fazer depois, pelo número.
 
 1. Espelhar só um app, em vez da tela inteira
-2. Notificações do aparelho controlado no seu aparelho
-3. Copiar texto da tela remota com OCR local
+2. Notificações do aparelho controlado no seu aparelho — *feito na 0.4.0*
+3. Copiar texto da tela remota com OCR local — *feito na 0.4.0*
 4. Perfis por aparelho e grupos (Casa/Trabalho)
 5. Dois aparelhos lado a lado no tablet
-6. Comandos rápidos: volume, brilho, abrir app específico
+6. Comandos rápidos: volume, brilho, abrir app específico — *feito na 0.4.0*
 7. Modo cinema, tela cheia limpa pra vídeo
 8. Conectar fora de casa via VPN/Tailscale
 9. Automações, ex. conectar ao chegar no Wi-Fi de casa
 10. Modo eco pra poupar bateria
 11. Modo ajuda, com destaque animado de onde tocar
 12. Conversa por voz durante a sessão (interfone)
-13. Cursor visível com rastro no aparelho controlado — *parcial: o touchpad já mostra cursor e o ponteiro desenha na tela do outro aparelho*
+13. Cursor visível com rastro no aparelho controlado — *feito na 0.4.0*
 14. Macros: gravar e repetir sequências de ações
 15. Transmitir a tela do celular/tablet pra TV — *parcial: com o Synand instalado numa Android TV já dá para ver o celular nela; falta o modo dedicado*
-16. Controle de mídia completo (play, legenda, faixa de áudio) — *parcial: o controle remoto já tem play/pause e volume*
+16. Controle de mídia completo (play, legenda, faixa de áudio) — *feito na 0.4.0; legenda e faixa de áudio dependem de o player oferecer*
 17. Timer pra desligar a TV ou encerrar a sessão
 18. Gamepad, mouse e teclado Bluetooth no controle
-19. Caneta (S Pen) com pressão pra desenhar/anotar
-20. Saúde do aparelho no cartão: armazenamento, memória, temperatura — *parcial: armazenamento e memória já aparecem; temperatura, não*
+19. Caneta (S Pen) com pressão pra desenhar/anotar — *feito na 0.4.0; nos outros apps a caneta é toque comum*
+20. Saúde do aparelho no cartão: armazenamento, memória, temperatura — *feito na 0.4.0*
 21. Painel da casa: impressora, roteador e outros itens da rede
 22. Teste de velocidade entre os aparelhos
 23. Atualizar todos os aparelhos em lote
@@ -136,12 +145,12 @@ a lista serve para escolher o que fazer depois, pelo número.
 41. Protetor de tela do tablet com relógio e status da casa
 42. Agendar tarefas remotas (abrir app, atualizar de madrugada)
 43. Clipe dos últimos 30 segundos / GIF da sessão
-44. Anotar sobre a captura de tela e salvar
-45. Detectar QR code/link na tela remota e abrir no seu aparelho
-46. Segurança reforçada: revogar pareamento, trocar chaves, alerta de aparelho novo
+44. Anotar sobre a captura de tela e salvar — *feito na 0.4.0*
+45. Detectar QR code/link na tela remota e abrir no seu aparelho — *feito na 0.4.0*
+46. Segurança reforçada: revogar pareamento, trocar chaves, alerta de aparelho novo — *feito na 0.4.0*
 47. Histórico de qualidade da conexão, com gráfico
 48. Atalhos dinâmicos no ícone do app, um por aparelho — *já existe desde a 0.2.0*
-49. Barra de ações da sessão personalizável
+49. Barra de ações da sessão personalizável — *feito na 0.4.0*
 50. Modo leitura da tela remota: inverter cores, ampliar texto
 51. Última rede/localização do aparelho perdido, só com permissão
 52. Teste de compatibilidade ao parear aparelho novo, com relatório

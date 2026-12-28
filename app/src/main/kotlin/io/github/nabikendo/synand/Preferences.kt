@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import synand.core.SessionAction
 
 enum class AppStyle { EXPRESSIVE, GLASS }
 
@@ -35,6 +36,28 @@ class Preferences(context: Context) {
 
     /** Apagar a tela do aparelho controlado durante a sessão. */
     val privacyBlackout: StateFlow<Boolean> = blackoutState
+
+    private val shareNotificationsState = MutableStateFlow(prefs.getBoolean("share_notifications", false))
+    private val peerNotificationsState = MutableStateFlow(prefs.getBoolean("peer_notifications", true))
+    private val cursorState = MutableStateFlow(prefs.getBoolean("cursor_there", false))
+    private val barState = MutableStateFlow(SessionAction.decodeBar(prefs.getString("session_bar", null)))
+
+    /** Mandar as notificações deste aparelho para quem o controla. Desligado por padrão, por privacidade. */
+    val shareNotifications: StateFlow<Boolean> = shareNotificationsState
+
+    /** Mostrar aqui as notificações do aparelho controlado, se ele permitir. */
+    val peerNotifications: StateFlow<Boolean> = peerNotificationsState
+
+    /** Desenhar o cursor na tela do aparelho controlado. */
+    val cursorThere: StateFlow<Boolean> = cursorState
+
+    /** Botões da barra da sessão, na ordem. */
+    val sessionBar: StateFlow<List<SessionAction>> = barState
+
+    fun setShareNotifications(value: Boolean) = save(shareNotificationsState, "share_notifications", value, value)
+    fun setPeerNotifications(value: Boolean) = save(peerNotificationsState, "peer_notifications", value, value)
+    fun setCursorThere(value: Boolean) = save(cursorState, "cursor_there", value, value)
+    fun setSessionBar(value: List<SessionAction>) = save(barState, "session_bar", SessionAction.encodeBar(value), value)
 
     fun setStyle(value: AppStyle) = save(styleState, "style", value.name, value)
     fun setQuality(value: PictureQuality) = save(qualityState, "quality", value.name, value)

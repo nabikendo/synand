@@ -93,6 +93,7 @@ class HostAudio(
         try {
             while (running) {
                 val read = recorder.read(buffer, 0, buffer.size)
+                if (read < 0) throw IllegalStateException("A captura de som parou: $read")
                 if (read > 0) {
                     val index = encoder.dequeueInputBuffer(10_000)
                     if (index >= 0) {
@@ -141,6 +142,14 @@ class ViewerAudio {
     private val handler = Handler(thread.looper)
     private var codec: MediaCodec? = null
     private var track: AudioTrack? = null
+    private val pending = ArrayDeque<Message.AudioFrame>()
+    private val freeInputs = ArrayDeque<Int>()
+
+    /** Quanto som já saiu do decodificador. */
+    @Volatile
+    var decodedBytes = 0L
+        private set
+
     @Volatile
     var volume = 1f
         set(value) {
@@ -186,33 +195,53 @@ class ViewerAudio {
 
     fun submit(frame: Message.AudioFrame) {
         handler.post {
-            val decoder = codec ?: return@post
-            try {
-                val index = decoder.dequeueInputBuffer(0)
-                if (index < 0) return@post
+            if (codec == null) return@post
+            pending.addLast(frame)
+            // Som atrasado não serve: melhor pular um pedaço do que ficar cada vez mais fora da imagem.
+            while (pending.size > MAX_PENDING) pending.removeFirst()
+            feed()
+        }
+    }
+
+    /** O decodificador avisa quando tem espaço ([MediaCodec.Callback]); pedir espaço a ele lançaria um erro. */
+    private fun feed() {
+        val decoder = codec ?: return
+        try {
+            while (freeInputs.isNotEmpty() && pending.isNotEmpty()) {
+                val frame = pending.removeFirst()
+                val index = freeInputs.first()
                 val input = decoder.getInputBuffer(index)!!
-                if (frame.data.size > input.capacity()) return@post
-                input.clear()
+                if (frame.data.size > input.capacity()) continue
+                freeInputs.removeFirst()
                 input.put(frame.data)
                 decoder.queueInputBuffer(index, 0, frame.data.size, frame.ptsUs, 0)
-            } catch (_: IllegalStateException) {
-                // Decodificador fechando; o próximo AudioConfig reabre.
             }
+        } catch (e: IllegalStateException) {
+            Log.w("Synand", "Som interrompido", e)
+            close()
         }
     }
 
     private val callback = object : MediaCodec.Callback() {
-        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
+        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
+            if (codec !== this@ViewerAudio.codec) return
+            freeInputs.addLast(index)
+            feed()
+        }
+
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+            if (codec !== this@ViewerAudio.codec) return
             try {
                 val buffer = codec.getOutputBuffer(index)
                 if (buffer != null && info.size > 0) {
                     buffer.position(info.offset).limit(info.offset + info.size)
                     val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
+                    decodedBytes += bytes.size
                     track?.write(bytes, 0, bytes.size)
                 }
                 codec.releaseOutputBuffer(index, false)
-            } catch (_: IllegalStateException) {
+            } catch (e: IllegalStateException) {
+                Log.w("Synand", "Som interrompido", e)
             }
         }
 
@@ -228,6 +257,8 @@ class ViewerAudio {
         codec = null
         track?.release()
         track = null
+        pending.clear()
+        freeInputs.clear()
     }
 
     fun release() {
@@ -235,5 +266,10 @@ class ViewerAudio {
             close()
             thread.quit()
         }
+    }
+
+    private companion object {
+        /** Cerca de meio segundo de som. */
+        const val MAX_PENDING = 24
     }
 }

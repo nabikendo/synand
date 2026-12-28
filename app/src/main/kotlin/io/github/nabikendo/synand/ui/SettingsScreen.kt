@@ -1,25 +1,8 @@
 package io.github.nabikendo.synand.ui
 
 import android.Manifest
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
-import androidx.compose.material3.Icon
-import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
@@ -33,18 +16,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,17 +51,20 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
-import synand.core.EcoMode
 import io.github.nabikendo.synand.host.NotificationRelay
 import kotlinx.coroutines.launch
+import synand.core.EcoMode
 
 @Composable
 fun SettingsScreen(onNews: () -> Unit, onBack: () -> Unit) {
@@ -169,21 +166,16 @@ private fun StyleOption(
         if (selected) colors.primary else Color.Transparent, MaterialTheme.motionScheme.fastEffectsSpec(), label = "contorno",
     )
     val shape = MaterialTheme.shapes.extraLargeIncreased
-    val card = colors.card(option)
     ContentCard(
         modifier.border(3.dp, outline, shape).clip(shape)
             .selectable(selected, role = Role.RadioButton) { onSelect(option) },
     ) {
         Box(
             Modifier.fillMaxWidth().padding(12.dp).height(116.dp).clip(MaterialTheme.shapes.large).drawBehind {
-                if (option == AppStyle.GLASS) {
-                    drawGlassBackground(colors.surfaceContainer, colors.primaryContainer, colors.tertiaryContainer)
-                } else {
-                    drawRect(colors.surfaceContainer)
-                }
+                drawRect(colors.surfaceContainer)
                 drawSample(
-                    card = card,
-                    bar = if (option == AppStyle.GLASS) colors.surfaceBright.copy(alpha = 0.45f) else colors.primaryContainer,
+                    card = colors.card(),
+                    bar = if (option == AppStyle.GLASS) colors.surfaceBright.copy(alpha = 0.72f) else colors.surfaceContainerHighest,
                     rim = if (option == AppStyle.GLASS) Color.White.copy(alpha = 0.8f) else Color.Transparent,
                     accent = colors.primary,
                 )

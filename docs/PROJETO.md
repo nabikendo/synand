@@ -36,6 +36,7 @@
    som, tela na TV por convite, economia de bateria, histórico com gráfico, itens da rede de casa e ícone novo.
 7. **Perfil e novidades** (0.6.0): perfil do aparelho com nome próprio e tempo em sessão, novidades antes de baixar, números grandes,
    botões que reagem ao toque e itens agrupados.
+8. **Vidro e navegação** (0.6.1): Vidro com fundo liso, abas com botão + e layout próprio para tablet.
 
 Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
 
@@ -84,11 +85,14 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
 
 - As cores vêm do papel de parede, em claro e escuro, nos dois estilos.
 - **Expressivo** usa os componentes, as formas e as molas do Material 3 Expressive.
-- **Vidro** fica só no que flutua: botões do topo e barra do rodapé. Eles desfocam e refratam o conteúdo que passa atrás. Os
-  cartões são apenas translúcidos, menos no Perfil, onde são foscos: o fundo é desfocado uma vez e reaproveitado. Com o contraste aumentado no Android, o app volta ao Expressivo, que é opaco. No emulador
-  também: sem GPU de verdade, o desfoque saía preto e levava segundos por quadro. A escolha continua guardada e vale nos
-  aparelhos. O conteúdo é desenhado direto na tela; a camada do desfoque guarda só uma cópia para as barras, então uma falha
-  dela nunca apaga a tela.
+- **Vidro** fica só no que flutua: botões do topo e barra de abas. O fundo é liso e os cartões são opacos; formas coloridas atrás
+  de cartões translúcidos deixavam a tela poluída. O vidro é bem fosco, para o que passa atrás virar cor e não forma. Com o
+  contraste aumentado no Android, o app volta ao Expressivo, que é opaco. No emulador também: sem GPU de verdade, o desfoque saía
+  preto e levava segundos por quadro. A escolha continua guardada e vale nos aparelhos. O conteúdo é desenhado direto na tela; a
+  camada do desfoque guarda só uma cópia para as barras, então uma falha dela nunca apaga a tela.
+- **Navegação** pelo espaço da janela, não pelo tipo de aparelho, como nas orientações da Apple para iPadOS: abas embaixo até
+  600 dp de largura (ou com menos de 480 dp de altura), abas no topo acima disso e barra lateral a partir de 900 dp, que a pessoa
+  pode trocar pelas abas. As abas só navegam; os jeitos de parear ficam no **+** ou, na barra lateral, numa seção própria.
 - Sobre o vídeo, o vidro é transparente e sem desfoque. O vídeo vai direto para a tela, sem passar pelo app, e desfocá-lo
   custaria atraso.
 - O desenho do aparelho acende quando ele está no Wi-Fi. O estado também aparece escrito.

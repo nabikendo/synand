@@ -10,6 +10,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
@@ -19,12 +20,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.nabikendo.synand.host.ControlService
 import io.github.nabikendo.synand.host.screenSize
-import synand.core.Link
-import synand.core.Message
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import synand.core.Link
+import synand.core.Message
 
 /** Comandos usados pelos testes para preparar e observar o emulador. */
 object Device {
@@ -95,10 +96,21 @@ object Device {
 
     fun onMain(action: () -> Unit) = instrumentation.runOnMainSync(action)
 
-    /** Toca no controle com este texto ou descrição, como uma pessoa faria. */
+    /**
+     * Toca no controle com este texto ou descrição, como uma pessoa faria. Espera ele ficar parado: uma janela que
+     * cresce quando os dados chegam muda os botões de lugar, e o toque na primeira posição vista cairia fora.
+     */
     fun tap(label: String) {
-        val bounds = waitFor("\"$label\" na tela") {
-            findOnScreen(label)?.let { node -> Rect().also(node::getBoundsInScreen) }
+        var last: Rect? = null
+        var since = 0L
+        val bounds = waitFor("\"$label\" parado na tela") {
+            val now = SystemClock.uptimeMillis()
+            val seen = findOnScreen(label)?.let { node -> Rect().also(node::getBoundsInScreen) }?.takeUnless { it.isEmpty }
+            if (seen != last) {
+                last = seen
+                since = now
+            }
+            seen?.takeIf { now - since >= 300 }
         }
         shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
         // Espera a animação assentar, para o próximo toque não cair num controle em movimento.

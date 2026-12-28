@@ -11,7 +11,7 @@ As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/P
 
 1. Baixe o APK da [última versão](https://github.com/nabikendo/synand/releases/latest), em **Assets**, e instale nos dois
    aparelhos.
-2. Em um, toque em **Mostrar código**. No outro, toque em **Ler código** e aponte a câmera.
+2. Em um, toque em **+** e em **Mostrar código**. No outro, em **+** e **Ler código**, e aponte a câmera.
 3. No aparelho que será controlado, ligue **Toques à distância** (Acessibilidade).
 4. No outro, toque em **Controlar** e confirme a captura na tela do aparelho espelhado.
 
@@ -34,7 +34,10 @@ versão e latência, com **Controlar**, **Só ver** e **Touchpad**. Dá para ren
 aparelho tocar e enviar arquivo pelo menu do cartão. Em tablet ou paisagem aparece um painel lateral com este aparelho,
 tráfego da última sessão e acessos recentes.
 
-O **Perfil**, ao lado das Configurações, mostra a bateria, os aparelhos pareados e o tempo em sessão deste aparelho, com o uso
+No celular, as abas **Conexões**, **Histórico** e **Perfil** ficam embaixo, com o **+** para parear ao lado. Em janelas maiores elas
+vão para o topo; com largura de sobra, como num tablet deitado, viram uma barra lateral, que dá para esconder.
+
+O **Perfil** mostra a bateria, os aparelhos pareados e o tempo em sessão deste aparelho, com o uso
 dos últimos sete dias. Ali também se troca o nome que os outros veem.
 
 Durante a sessão, o painel de opções traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),

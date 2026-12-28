@@ -1,23 +1,26 @@
-Synand 0.6.0
+Synand 0.6.1
 
-Um perfil para este aparelho, novidades para ler antes de atualizar e números mais fáceis de ver. Funciona com a 0.5.0 no outro aparelho.
+O estilo Vidro ficou limpo, a navegação foi refeita e o tablet ganhou um layout próprio. Funciona com a 0.5.0 e a 0.6.0 no outro aparelho.
 
-## Perfil
+## Estilo Vidro
 
-- **Este aparelho num lugar só**: bateria, quantos estão pareados, tempo em sessão e o uso de cada dia da semana. Abre pelo botão novo ao lado das Configurações.
-- **Troque o nome** que os outros aparelhos veem, sem mudar o do Android.
-- **Mostrar código** para parear também fica ali.
+- **Fundo liso e cartões opacos**, sem as formas coloridas que atrapalhavam a leitura.
+- O vidro fica só nos botões do topo e na barra de abas, e está mais fosco.
 
-## Novidades antes de baixar
+## Navegação
 
-- O aviso de versão nova agora abre uma tela com tudo o que muda e o tamanho do download. Só baixa quando você toca em **Atualizar**.
-- Vale a partir da próxima atualização: esta ainda aparece no cartão antigo.
+- **Conexões**, **Histórico** e **Perfil** agora são abas, sempre à mão.
+- O botão **+** ao lado delas mostra ou lê um código para parear e cria o código de convidado.
 
-## Visual
+## Tablet e telas largas
 
-- **Números grandes** para bateria, atraso e dados.
-- **Botões que reagem**: o nome engrossa enquanto você toca.
-- **Itens agrupados** no registro de acessos e em Na sua rede.
+- **Barra lateral** com as abas, as Configurações e as opções de parear. Dá para esconder, e o app lembra a escolha.
+- Em telas médias, as abas ficam no topo.
+- Conexões, Histórico e Perfil usam colunas quando há espaço.
+
+## Correção
+
+- "Última sessão" não diz mais "Nenhuma sessão ainda" quando já existe uma.
 
 ## Instalar
 
@@ -29,4 +32,4 @@ Requer Android 13 ou mais novo.
 ## Limites desta versão
 
 - Cabo, conexão sem roteador e captura de som ainda não foram testados em aparelhos reais.
-- O tempo em sessão começa pelas sessões que ainda estão no registro. **Limpar registro** também zera esse tempo.
+- O efeito do Vidro também não: o emulador usado nos testes não o mostra.

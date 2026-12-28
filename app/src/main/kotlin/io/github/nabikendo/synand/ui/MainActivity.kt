@@ -6,84 +6,49 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
 
-private enum class Screen { HOME, SHOW_CODE, SCAN, GUEST, SETTINGS, HISTORY, PROFILE, NEWS }
+private enum class Screen(val tab: Tab? = null) {
+    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SynandTheme {
-                var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
-                val snackbar = remember { SnackbarHostState() }
-                val goHome = { screen = Screen.HOME }
-                // O código e as novidades abrem de mais de um lugar e voltam para ele.
-                var origin by rememberSaveable { mutableStateOf(Screen.HOME) }
-                val openFrom = { from: Screen, target: Screen ->
-                    origin = from
-                    screen = target
-                }
-                val goBack = { screen = if (screen == Screen.SHOW_CODE || screen == Screen.NEWS) origin else Screen.HOME }
-                LaunchedEffect(Unit) {
-                    graph.justPaired.collect { peer ->
-                        screen = Screen.HOME
-                        snackbar.showSnackbar(getString(R.string.paired_with, peer.displayName))
-                    }
-                }
-                LaunchedEffect(Unit) {
-                    graph.inbox.events.collect { message -> snackbar.showSnackbar(message) }
-                }
-                LockGate {
-                    BackHandler(enabled = screen != Screen.HOME, onBack = goBack)
-                    val motion = MaterialTheme.motionScheme
-                    AnimatedContent(
-                        screen,
-                        transitionSpec = {
-                            val side = if (targetState == Screen.HOME) -1 else 1
-                            slideInHorizontally(motion.defaultSpatialSpec()) { it / 4 * side } + fadeIn(motion.defaultEffectsSpec()) togetherWith
-                                slideOutHorizontally(motion.fastSpatialSpec()) { -it / 4 * side } + fadeOut(motion.fastEffectsSpec())
-                        },
-                        label = "tela",
-                    ) { current ->
-                        when (current) {
-                            Screen.HOME -> HomeScreen(
-                                snackbar,
-                                onShowCode = { openFrom(Screen.HOME, Screen.SHOW_CODE) },
-                                onScan = { screen = Screen.SCAN },
-                                onGuest = { screen = Screen.GUEST },
-                                onSettings = { screen = Screen.SETTINGS },
-                                onHistory = { screen = Screen.HISTORY },
-                                onProfile = { screen = Screen.PROFILE },
-                                onNews = { openFrom(Screen.HOME, Screen.NEWS) },
-                            )
-                            Screen.SHOW_CODE -> ShowCodeScreen(goBack)
-                            Screen.SCAN -> ScanScreen(goHome)
-                            Screen.GUEST -> GuestCodeScreen(goHome)
-                            Screen.SETTINGS -> SettingsScreen(onNews = { openFrom(Screen.SETTINGS, Screen.NEWS) }, onBack = goHome)
-                            Screen.HISTORY -> HistoryScreen(goHome)
-                            Screen.PROFILE -> ProfileScreen(onShowCode = { openFrom(Screen.PROFILE, Screen.SHOW_CODE) }, onBack = goHome)
-                            Screen.NEWS -> NewsScreen { if (screen == Screen.NEWS) goBack() }
-                        }
-                    }
-                    InboxOverlay()
-                }
-            }
+            SynandTheme { AppScreens() }
         }
     }
 
@@ -99,5 +64,111 @@ class MainActivity : ComponentActivity() {
         graph.discovery.stopSearch()
         graph.home.stop()
         super.onStop()
+    }
+}
+
+/** Todas as telas, com a navegação no lugar que couber na janela. */
+@Composable
+fun AppScreens() {
+    val graph = LocalContext.current.graph
+    val resources = LocalResources.current
+    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    val snackbar = remember { SnackbarHostState() }
+    // Cada tela aberta por cima volta para onde estava; as abas voltam para a primeira.
+    var origin by rememberSaveable { mutableStateOf(Screen.HOME) }
+    val open = { target: Screen ->
+        // Pela barra lateral dá para ir de uma dessas telas a outra: a volta continua sendo a aba.
+        if (screen.tab != null) origin = screen
+        screen = target
+    }
+    val goBack = { screen = if (screen.tab == null) origin else Screen.HOME }
+    LaunchedEffect(Unit) {
+        graph.justPaired.collect { peer ->
+            screen = Screen.HOME
+            snackbar.showSnackbar(resources.getString(R.string.paired_with, peer.displayName))
+        }
+    }
+    LaunchedEffect(Unit) {
+        graph.inbox.events.collect { message -> snackbar.showSnackbar(message) }
+    }
+    LockGate {
+        BackHandler(enabled = screen != Screen.HOME, onBack = goBack)
+        val motion = MaterialTheme.motionScheme
+        val glass = LocalStyle.current == AppStyle.GLASS
+        val backdrop = if (glass) rememberBackdrop() else null
+        val saved = rememberSaveableStateHolder()
+        val sidebar by graph.preferences.sidebar.collectAsStateWithLifecycle()
+        BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
+            val placement = navPlacement(maxWidth, maxHeight, sidebar)
+            val showSidebar = if (canShowSidebar(maxWidth)) ({ graph.preferences.setSidebar(true) }) else null
+            val select = { chosen: Tab -> screen = Screen.entries.first { it.tab == chosen } }
+            val pairing = listOf(
+                PairOption(R.drawable.ic_qr, R.string.show_code) { open(Screen.SHOW_CODE) },
+                PairOption(R.drawable.ic_scan, R.string.scan_code) { open(Screen.SCAN) },
+                PairOption(R.drawable.ic_key, R.string.guest_code) { open(Screen.GUEST) },
+            )
+            val fade by animateFloatAsState(
+                if (placement == NavPlacement.BOTTOM && screen.tab != null) 1f else 0f, motion.defaultEffectsSpec(), label = "esmaecer",
+            )
+            AnimatedContent(
+                screen,
+                Modifier.padding(start = if (placement == NavPlacement.SIDE) SidebarWidth else 0.dp)
+                    .then(if (backdrop == null) Modifier else Modifier.behindGlass(backdrop).graphicsLayer())
+                    .fadeUnderNavBar(MaterialTheme.colorScheme.surfaceContainer) { fade },
+                transitionSpec = {
+                    val side = if (targetState.ordinal < initialState.ordinal) -1 else 1
+                    slideInHorizontally(motion.defaultSpatialSpec()) { it / 4 * side } + fadeIn(motion.defaultEffectsSpec()) togetherWith
+                        slideOutHorizontally(motion.fastSpatialSpec()) { -it / 4 * side } + fadeOut(motion.fastEffectsSpec())
+                },
+                label = "tela",
+            ) { current ->
+                // As abas guardam a posição da rolagem ao trocar de uma para outra.
+                val space = if (current.tab != null || placement == NavPlacement.SIDE) placement else NavPlacement.NONE
+                CompositionLocalProvider(LocalNavPlacement provides space) {
+                    if (current.tab != null) {
+                        saved.SaveableStateProvider(current) {
+                            when (current) {
+                                Screen.HISTORY -> HistoryScreen()
+                                Screen.PROFILE -> ProfileScreen()
+                                else -> HomeScreen(
+                                    snackbar,
+                                    onSettings = { open(Screen.SETTINGS) },
+                                    onHistory = { screen = Screen.HISTORY },
+                                    onNews = { open(Screen.NEWS) },
+                                )
+                            }
+                        }
+                    } else {
+                        when (current) {
+                            Screen.SHOW_CODE -> ShowCodeScreen(goBack)
+                            Screen.SCAN -> ScanScreen(goBack)
+                            Screen.GUEST -> GuestCodeScreen(goBack)
+                            Screen.NEWS -> NewsScreen { if (screen == Screen.NEWS) goBack() }
+                            else -> SettingsScreen(onNews = { screen = Screen.NEWS }, onBack = goBack)
+                        }
+                    }
+                }
+            }
+            // Guarda a última aba para a barra não pular enquanto sai.
+            var tab by remember { mutableStateOf(screen.tab ?: Tab.DEVICES) }
+            screen.tab?.let { tab = it }
+            CompositionLocalProvider(LocalBackdrop provides backdrop) {
+                AnimatedVisibility(
+                    screen.tab != null && placement != NavPlacement.SIDE, Modifier.fillMaxSize(),
+                    enter = fadeIn(motion.defaultEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec()),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        NavBar(placement == NavPlacement.TOP, tab, select, pairing, showSidebar.takeIf { placement == NavPlacement.TOP })
+                    }
+                }
+            }
+            if (placement == NavPlacement.SIDE) {
+                Sidebar(
+                    screen.tab, screen == Screen.SETTINGS, select, onSettings = { open(Screen.SETTINGS) },
+                    pairing, onHide = { graph.preferences.setSidebar(false) },
+                )
+            }
+        }
+        InboxOverlay()
     }
 }

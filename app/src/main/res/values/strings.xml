@@ -5,7 +5,7 @@
     <!-- Início -->
     <string name="this_device">Este aparelho: %1$s</string>
     <string name="my_devices">Meus aparelhos</string>
-    <string name="no_devices">Abra o Synand nos dois aparelhos. Em um, toque em Mostrar código; no outro, em Ler código.</string>
+    <string name="no_devices">Abra o Synand nos dois aparelhos e toque em +. Em um, escolha Mostrar código; no outro, Ler código.</string>
     <string name="device_available">Disponível no Wi-Fi</string>
     <string name="device_not_found">Não encontrado agora. Abra o Synand nele.</string>
     <string name="see_and_control">Ver e controlar</string>
@@ -34,7 +34,7 @@
     <string name="style_expressive">Expressivo</string>
     <string name="style_expressive_help">Cores cheias e formas do Android</string>
     <string name="style_glass">Vidro</string>
-    <string name="style_glass_help">Barras translúcidas sobre o conteúdo</string>
+    <string name="style_glass_help">Barras de vidro fosco sobre fundo liso</string>
     <string name="picture_quality">Imagem do outro aparelho</string>
     <string name="quality_sharp">Nítida</string>
     <string name="quality_sharp_help">Texto bem definido, no tamanho desta tela</string>
@@ -52,6 +52,13 @@
     <string name="news_subtitle">Você tem a %1$s. O download tem %2$s.</string>
     <string name="news_empty">Esta versão foi publicada sem notas.</string>
     <string name="profile">Perfil</string>
+    <string name="tab_history">Histórico</string>
+    <string name="pair">Parear</string>
+    <string name="pair_section">Parear aparelho</string>
+    <string name="sidebar_show">Mostrar barra lateral</string>
+    <string name="sidebar_hide">Esconder barra lateral</string>
+    <string name="menu_open">Aberto</string>
+    <string name="menu_closed">Fechado</string>
     <string name="profile_ready">Tudo pronto para conectar</string>
     <string name="profile_not_ready">Falta pouco para ser controlado</string>
     <string name="profile_devices">Aparelhos</string>
@@ -78,7 +85,7 @@
 
     <!-- Pareamento -->
     <string name="show_code">Mostrar código</string>
-    <string name="show_code_help">No outro aparelho, abra o Synand e toque em Ler código. Os dois precisam estar no mesmo Wi-Fi.</string>
+    <string name="show_code_help">No outro aparelho, abra o Synand, toque em + e em Ler código. Os dois precisam estar no mesmo Wi-Fi.</string>
     <string name="no_wifi">Este aparelho não está no Wi-Fi. Conecte e tente de novo.</string>
     <string name="qr_code">QR Code de pareamento</string>
     <string name="scan_code">Ler código</string>
@@ -134,7 +141,6 @@
 
     <!-- Conexões -->
     <string name="connections">Conexões</string>
-    <string name="connections_subtitle">Este aparelho, o Wi-Fi de casa e quem está por perto</string>
     <string name="online_count">%1$d de %2$d online</string>
     <string name="search_devices">Buscar aparelho</string>
     <string name="filter_all">Todos</string>
@@ -192,7 +198,6 @@
     <string name="wake_no_mac">Esta TV não informou o endereço para acordar. Informe o MAC dela para tentar.</string>
     <string name="tv_mac">Endereço MAC da TV</string>
     <string name="tv_detected">Detectada na rede</string>
-    <string name="guest_short">Convidado</string>
     <string name="guest_code">Código de convidado</string>
     <string name="guest_help">Quem ler vê esta tela por 15 minutos, sem tocar e sem parear. O código expira sozinho.</string>
     <string name="guest_active">Convidado conectado: só vendo, sem tocar.</string>
@@ -424,11 +429,11 @@
     <string name="cable_connect">Ligar pelo cabo</string>
     <string name="cable_connecting">Ligando pelo cabo. Aceite o pedido que aparecer nos dois aparelhos.</string>
     <string name="cable_connected">Ligado a %1$s pelo cabo.</string>
-    <string name="cable_unpaired">Ligado pelo cabo. Para usar, toque em Mostrar código em um aparelho e em Ler código no outro.</string>
+    <string name="cable_unpaired">Ligado pelo cabo. Para usar, toque em + e escolha Mostrar código em um aparelho e Ler código no outro.</string>
     <string name="cable_failed">O cabo não ligou os aparelhos. Use um cabo de dados e tente pelo outro lado: nas opções de USB do Android, troque qual aparelho controla a conexão. Alguns aparelhos não aceitam esta ligação.</string>
     <string name="direct_title">Conexão sem roteador</string>
     <string name="direct_use">Conectar sem Wi-Fi</string>
-    <string name="direct_code_help">Os aparelhos vão se ligar direto um ao outro, sem roteador nem internet. No outro, toque em Ler código.</string>
+    <string name="direct_code_help">Os aparelhos vão se ligar direto um ao outro, sem roteador nem internet. No outro, toque em + e em Ler código.</string>
     <string name="direct_hosting">A rede direta deste aparelho está ligada.</string>
     <string name="direct_joined">Ligado direto ao outro aparelho.</string>
     <string name="direct_stop">Desligar</string>

@@ -261,6 +261,8 @@ class ManyDevicesTest {
         Device.screenshot("historico")
         Device.shell("input keyevent KEYCODE_BACK")
         Thread.sleep(1_000)
+        Device.tap("Parear")
+        Device.screenshot("parear")
         Device.tap("Mostrar código")
         // A tela do código bloqueia capturas de propósito: aqui basta ela abrir.
         Device.waitFor("tela do código") {
@@ -287,6 +289,7 @@ class ManyDevicesTest {
             Device.tap("Trocar o nome deste aparelho")
             Device.waitFor("janela do nome") { Unit.takeIf { Device.isShowing("Salvar") } }
             Device.tap("Cancelar")
+            Device.tap("Parear")
             Device.tap("Mostrar código")
             Device.waitFor("tela do código") {
                 Unit.takeIf { Device.isShowing(Device.context.getString(R.string.qr_code)) || Device.isShowing(Device.context.getString(R.string.direct_use)) }

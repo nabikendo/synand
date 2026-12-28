@@ -3,7 +3,7 @@ package io.github.nabikendo.synand.ui
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -76,10 +76,12 @@ fun Page(
     content: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
     val glass = LocalStyle.current == AppStyle.GLASS
+    val nav = LocalNavPlacement.current
     val colors = MaterialTheme.colorScheme
     val backdrop = if (glass) rememberBackdrop() else null
     // Em telas largas, título e conteúdo recuam juntos e continuam alinhados.
-    val side = ((LocalWindowInfo.current.containerDpSize.width - maxWidth) / 2).coerceAtLeast(0.dp)
+    val sidebar = if (nav == NavPlacement.SIDE) SidebarWidth else 0.dp
+    val side = ((LocalWindowInfo.current.containerDpSize.width - sidebar - maxWidth) / 2).coerceAtLeast(0.dp)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
         Scaffold(
@@ -87,7 +89,9 @@ fun Page(
             containerColor = colors.surfaceContainer,
             floatingActionButtonPosition = FabPosition.Center,
             floatingActionButton = { bottomBar?.invoke() },
-            snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
+            snackbarHost = {
+                if (snackbar != null) SnackbarHost(snackbar, Modifier.padding(bottom = if (nav == NavPlacement.BOTTOM) BottomNavSpace - 12.dp else 0.dp))
+            },
             topBar = {
                 LargeFlexibleTopAppBar(
                     title = { Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.SemiBold) },
@@ -99,7 +103,7 @@ fun Page(
                     subtitle = subtitle?.let { { Text(it) } },
                     navigationIcon = { if (onBack != null) BarButton(R.drawable.ic_back, R.string.back, onBack) },
                     actions = { action() },
-                    windowInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = side, right = side)),
+                    windowInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = side, top = if (nav == NavPlacement.TOP) TopNavSpace else 0.dp, right = side)),
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = if (glass) Color.Transparent else colors.surfaceContainer,
                         scrolledContainerColor = if (glass) Color.Transparent else colors.surfaceContainer,
@@ -114,13 +118,16 @@ fun Page(
                 top = insets.calculateTopPadding() + 8.dp,
                 end = insets.calculateEndPadding(direction) + side + 16.dp,
                 // Espaço para o fim da lista não ficar preso atrás da barra flutuante.
-                bottom = insets.calculateBottomPadding() + if (bottomBar != null) 104.dp else 24.dp,
+                bottom = insets.calculateBottomPadding() + when {
+                    nav == NavPlacement.BOTTOM -> BottomNavSpace
+                    bottomBar != null -> 104.dp
+                    else -> 24.dp
+                },
             )
             Box(
                 Modifier.fillMaxSize().then(
-                    if (backdrop == null) Modifier else Modifier.behindGlass(backdrop).drawBehind {
-                        drawGlassBackground(colors.surfaceContainer, colors.primaryContainer, colors.tertiaryContainer)
-                    },
+                    // Fundo liso: o vidro das barras já tem o conteúdo para mostrar.
+                    if (backdrop == null) Modifier else Modifier.behindGlass(backdrop).background(colors.surfaceContainer),
                 ),
             ) { content(padding) }
         }
@@ -165,17 +172,15 @@ fun ActionBar(content: @Composable RowScope.() -> Unit) {
     )
 }
 
-/** Cartão do conteúdo. No estilo Vidro é só translúcido: o vidro mesmo fica reservado aos controles. */
+/** Cartão do conteúdo, opaco nos dois estilos: o vidro fica reservado aos controles. */
 @Composable
 fun ContentCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalStyle.current == AppStyle.GLASS
     Surface(
         modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLargeIncreased,
         color = colors.card(),
         contentColor = colors.onSurface,
-        border = if (glass) BorderStroke(1.dp, Color.White.copy(alpha = if (colors.isLight) 0.6f else 0.14f)) else null,
     ) { Column(content = content) }
 }
 

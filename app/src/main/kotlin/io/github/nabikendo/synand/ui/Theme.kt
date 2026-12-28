@@ -29,10 +29,8 @@ val LocalStyle = staticCompositionLocalOf { AppStyle.EXPRESSIVE }
 
 val ColorScheme.isLight get() = surface.luminance() > 0.5f
 
-/** Cor dos cartões. No Vidro eles são translúcidos, mas sem desfoque: isso fica reservado aos controles. */
-@Composable
-fun ColorScheme.card(style: AppStyle = LocalStyle.current): Color =
-    if (style == AppStyle.GLASS) surfaceBright.copy(alpha = 0.6f) else surfaceBright
+/** Cor dos cartões. */
+fun ColorScheme.card(): Color = surfaceBright
 
 /** Usa as cores do papel de parede, como os apps do próprio aparelho. */
 @Composable

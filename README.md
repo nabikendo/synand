@@ -227,3 +227,9 @@ Sugestões levantadas para próximas versões, ainda não implementadas e sem pr
 **86.** Controle de brilho sincronizado com o ambiente: um aparelho mede a luz e ajusta os outros
 
 **90.** Gaveta de arquivos da casa: pasta compartilhada entre todos os aparelhos pareados, sincronizada na rede local
+
+**109.** Modo baixa latência: prioriza velocidade sobre qualidade (resolução menor, codificação rápida, descarta quadro em vez de atrasar) pra chegar perto do piso de ms
+
+**110.** Medidor de latência detalhado: mostra separadamente rede, codificação e exibição, pra saber onde está o atraso
+
+**111.** Cabo USB-C como caminho principal: detectar os aparelhos ligados por cabo e usar ele, mais rápido e estável que o Wi-Fi

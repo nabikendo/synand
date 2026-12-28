@@ -11,6 +11,7 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -119,6 +120,33 @@ class TunnelTest {
         toB.output.write("lixo Syn Synand".toByteArray().copyOf(9))
         val ends = tunnels(echoServer().localPort, echoServer().localPort, toB = toB)
         echo(ends.a.socket(), byteArrayOf(1, 2, 3))
+    }
+
+    /** Fala direto no cabo, para escolher a ordem em que cada pedaço chega. */
+    private fun Wire.send(type: Int, id: Int, body: ByteArray) =
+        output.write(ByteBuffer.allocate(9 + body.size).put(type.toByte()).putInt(id).putInt(body.size).put(body).array())
+
+    private fun Wire.greet(first: Boolean, instance: Long) =
+        send('S'.code, 0x796E616E, ByteBuffer.allocate(12).put(if (first) 1 else 0).putLong(instance).put("cel".toByteArray()).array())
+
+    @Test
+    fun `apresentacao atrasada nao derruba conexoes mas app reaberto sim`() {
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).also { open += it }
+        val toB = Wire()
+        val toA = Wire()
+        val names = LinkedBlockingQueue<String>()
+        open += Tunnel(toB.input, toA.output, false, "tablet", { server.localPort }, { names += it }, {}).also(Tunnel::start)
+        thread(isDaemon = true) { runCatching { while (toA.input.read() >= 0) Unit } }
+        // A resposta pode sair antes da primeira apresentação do mesmo lado.
+        toB.greet(first = false, instance = 7)
+        assertEquals("cel", names.poll(5, TimeUnit.SECONDS))
+        toB.send(1, 1, ByteArray(0))
+        val accepted = server.accept().apply { soTimeout = 5_000 }
+        toB.greet(first = true, instance = 7)
+        toB.send(2, 1, byteArrayOf(9))
+        assertEquals(9, accepted.getInputStream().read())
+        toB.greet(first = true, instance = 8)
+        assertEquals(-1, accepted.getInputStream().read())
     }
 
     @Test

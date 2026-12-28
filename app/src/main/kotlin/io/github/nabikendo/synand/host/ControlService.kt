@@ -297,17 +297,22 @@ private class PointerView(context: android.content.Context) : View(context) {
     }
 
     private var target: Point? = null
+
+    /** Conta a partir do primeiro desenho: num aparelho ocupado, a janela demora e comeria o tempo do aviso. */
+    private var targetShownMs = 0L
     private val tapHere = context.getString(io.github.nabikendo.synand.R.string.tap_here)
 
     fun highlight(message: Message.Highlight) {
         target = Point(message.x / 65535f, message.y / 65535f)
+        targetShownMs = 0
         invalidate()
     }
 
     /** Anéis que se fecham no ponto, com o aviso ao lado. O meio fica livre para ver o que há ali. */
     private fun drawTarget(canvas: Canvas, now: Long) {
         val point = target ?: return
-        val age = now - point.atMs
+        if (targetShownMs == 0L) targetShownMs = now
+        val age = now - targetShownMs
         if (age > TARGET_MS) {
             target = null
             return

@@ -108,11 +108,14 @@ object Device {
         return (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let { find(it, label) } }
     }
 
-    fun screenshot(name: String): Bitmap {
-        val bitmap = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+    /** Só a imagem. Gravar o arquivo leva segundos no emulador, tempo demais para o que some sozinho. */
+    fun capture(): Bitmap = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+
+    fun screenshot(name: String): Bitmap = capture().also { save(name, it) }
+
+    fun save(name: String, bitmap: Bitmap) {
         val folder = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
         File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        return bitmap
     }
 }
 

@@ -38,9 +38,15 @@ class ScreenEncoder(
     private var encoder: Encoder? = null
     private var display: VirtualDisplay? = null
 
+    private val recheck = Runnable { guarded(::matchScreen) }
+
     private val rotationListener = object : DisplayManager.DisplayListener {
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == Display.DEFAULT_DISPLAY) guarded(::matchScreen)
+            if (displayId != Display.DEFAULT_DISPLAY) return
+            guarded(::matchScreen)
+            // O aviso pode chegar antes de o app receber o tamanho novo; com o aparelho ocupado, demora mais de um segundo.
+            handler.removeCallbacks(recheck)
+            RECHECKS_MS.forEach { handler.postDelayed(recheck, it) }
         }
 
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -255,6 +261,7 @@ class ScreenEncoder(
 
     private companion object {
         const val TAG = "Synand"
+        val RECHECKS_MS = longArrayOf(200, 600, 1_500, 4_000)
         const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
     }
 }

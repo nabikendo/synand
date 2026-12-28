@@ -1,6 +1,7 @@
 package io.github.nabikendo.synand
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.nabikendo.synand.host.HostController
@@ -111,11 +112,10 @@ class ManyDevicesTest {
         Device.shell("input keyevent KEYCODE_HOME")
         Thread.sleep(1_500)
         val radius = 26 * Device.context.resources.displayMetrics.density
-        fun ring() = Device.screenshot("ajuda-la").let { it.getPixel(it.width / 2 - radius.toInt(), it.height / 4) }
-        fun isRing(color: Int) = abs(Color.red(color) - 0xB3) < 20 && abs(Color.green(color) - 0x26) < 20 && abs(Color.blue(color) - 0x1E) < 20
+        fun isRing(image: Bitmap) = image.getPixel(image.width / 2 - radius.toInt(), image.height / 4).let { color -> abs(Color.red(color) - 0xB3) < 20 && abs(Color.green(color) - 0x26) < 20 && abs(Color.blue(color) - 0x1E) < 20 }
         link.send(Message.Highlight(65535 / 2, 65535 / 4))
-        Device.waitFor("destaque na tela") { Unit.takeIf { isRing(ring()) } }
-        Device.waitFor("destaque sumir") { Unit.takeIf { !isRing(ring()) } }
+        Device.save("ajuda-la", Device.waitFor("destaque na tela") { Device.capture().takeIf(::isRing) })
+        Device.waitFor("destaque sumir") { Unit.takeIf { !isRing(Device.capture()) } }
     }
 
     @Test
@@ -259,7 +259,10 @@ class ManyDevicesTest {
         Device.shell("input keyevent KEYCODE_BACK")
         Thread.sleep(1_000)
         Device.tap("Mostrar código")
-        Device.screenshot("mostrar-codigo")
+        // A tela do código bloqueia capturas de propósito: aqui basta ela abrir.
+        Device.waitFor("tela do código") {
+            Unit.takeIf { Device.isShowing(Device.context.getString(R.string.qr_code)) || Device.isShowing(Device.context.getString(R.string.direct_use)) }
+        }
         graph.accessLog.clear()
         assertTrue(graph.accessLog.reports.value.isEmpty())
     }

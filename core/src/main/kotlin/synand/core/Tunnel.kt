@@ -10,6 +10,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
@@ -39,6 +40,12 @@ class Tunnel(
     private val closed = AtomicBoolean()
     private val ready = AtomicBoolean()
     private val nextId = AtomicInteger(if (initiator) 1 else 2)
+
+    /** Distingue esta ligação de outra que o mesmo aparelho abra depois. */
+    private val instance = SecureRandom().nextLong()
+
+    /** Só a thread de leitura usa. */
+    private var peerInstance: Long? = null
     private val streams = ConcurrentHashMap<Int, Stream>()
     private val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
 
@@ -124,19 +131,26 @@ class Tunnel(
     }
 
     private fun onGreeting(body: ByteArray) {
-        if (body.isEmpty()) throw IOException("Apresentação inválida")
-        val first = body[0].toInt() == 1
+        if (body.size < GREETING_FIXED) throw IOException("Apresentação inválida")
+        val fields = ByteBuffer.wrap(body)
+        val first = fields.get().toInt() == 1
+        val instance = fields.getLong()
+        // O outro lado reabriu o app: as conexões antigas não existem mais para ele. Já uma apresentação repetida
+        // da mesma ligação pode chegar atrasada e não derruba nada.
+        if (peerInstance != instance) dropStreams()
+        peerInstance = instance
         if (first) {
-            // O outro lado acabou de abrir o app: as conexões antigas não existem mais para ele.
-            dropStreams()
             // Em outra thread: se os dois só escrevessem ao mesmo tempo, ninguém leria e o cabo travaria.
             thread(name = "synand-cabo-ola", isDaemon = true) { greet(first = false) }
         }
-        if (ready.compareAndSet(false, true)) onReady(String(body, 1, body.size - 1, Charsets.UTF_8))
+        if (ready.compareAndSet(false, true)) onReady(String(body, GREETING_FIXED, body.size - GREETING_FIXED, Charsets.UTF_8))
     }
 
-    private fun greet(first: Boolean) =
-        write(HELLO, HELLO_ID, byteArrayOf(if (first) 1 else 0) + name.take(MAX_NAME).toByteArray())
+    private fun greet(first: Boolean) {
+        val label = name.take(MAX_NAME).toByteArray()
+        val body = ByteBuffer.allocate(GREETING_FIXED + label.size).put(if (first) 1 else 0).putLong(instance).put(label)
+        write(HELLO, HELLO_ID, body.array())
+    }
 
     private fun write(type: Int, id: Int, body: ByteArray = EMPTY, length: Int = body.size) {
         val packet = ByteBuffer.allocate(HEADER + length).put(type.toByte()).putInt(id).putInt(length).put(body, 0, length)
@@ -261,6 +275,9 @@ class Tunnel(
         const val HEADER = 9
         const val MAX_PAYLOAD = 16 * 1024
         const val MAX_NAME = 200
+
+        /** Primeira ou resposta (1 byte) e o número da ligação (8). O resto é o nome. */
+        const val GREETING_FIXED = 9
         const val WINDOW = 256 * 1024
         val EMPTY = ByteArray(0)
 

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -93,7 +94,7 @@ fun DeviceBackdrop(lit: Boolean, content: @Composable BoxScope.() -> Unit) {
     val progress by animateFloatAsState(if (lit) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "forma")
     val color = MaterialTheme.colorScheme.tertiaryContainer
     Box(
-        Modifier.fillMaxSize().drawBehind {
+        Modifier.fillMaxSize().clipToBounds().drawBehind {
             val side = size.minDimension * 1.18f
             val path = morph.toPath(progress.coerceIn(0f, 1f))
             path.transform(Matrix().apply { scale(side, side) })

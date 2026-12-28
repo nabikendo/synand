@@ -69,6 +69,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -356,10 +357,7 @@ private fun StatsPanel(onHistory: () -> Unit) {
                     }
                 }
                 if (own.battery >= 0) {
-                    StatLine(
-                        R.drawable.ic_battery,
-                        stringResource(if (own.charging) R.string.battery_charging else R.string.battery_level, own.battery),
-                    )
+                    BigNumbers(listOf(batteryNumber(own.battery, own.charging)))
                     BatteryBar(own.battery, own.charging)
                 }
                 HealthLines(own)
@@ -390,45 +388,45 @@ private fun StatsPanel(onHistory: () -> Unit) {
                             previous = point
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text(formatBytes(total), style = MaterialTheme.typography.titleMediumEmphasized)
-                        Text(
-                            formatBytes(peak) + "/s",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    val fastest = bytesNumber(peak, stringResource(R.string.number_peak))
+                    BigNumbers(
+                        listOf(
+                            bytesNumber(total, stringResource(R.string.number_data)),
+                            BigNumber(fastest.value, fastest.unit + "/s", fastest.label),
+                        ),
+                    )
                 }
                 reports.firstOrNull()?.let { last ->
-                    if (last.latency.isNotEmpty()) {
-                        StatLine(R.drawable.ic_chart, stringResource(R.string.history_latency, last.averageLatencyMs, last.worstLatencyMs))
-                    }
-                    last.batteryUsed?.let { StatLine(R.drawable.ic_battery, stringResource(R.string.usage_battery_here, it)) }
+                    val numbers = latencyNumbers(last) + batteryNumbers(last.batteryUsed, null)
+                    if (numbers.isNotEmpty()) BigNumbers(numbers)
                     FilledTonalButton(onHistory, ButtonDefaults.shapes()) { Text(stringResource(R.string.history_open)) }
                 }
             }
         }
         if (entries.isNotEmpty()) {
-            ContentCard {
-                Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.access_log), style = MaterialTheme.typography.titleMediumEmphasized)
-                    entries.take(5).forEach { entry ->
-                        Text(
-                            stringResource(
-                                if (entry.hosting) R.string.access_hosting else R.string.access_viewing,
-                                entry.peerName,
-                            ) + if (entry.guest) stringResource(R.string.access_guest) else "",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            stringResource(
-                                R.string.access_duration,
-                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.startedAtMs)),
-                                entry.durationMin,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            val recent = entries.take(5)
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                SectionTitle(R.string.access_log)
+                recent.forEachIndexed { index, entry ->
+                    GroupItem(index, recent.size) {
+                        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                            Text(
+                                stringResource(
+                                    if (entry.hosting) R.string.access_hosting else R.string.access_viewing,
+                                    entry.peerName,
+                                ) + if (entry.guest) stringResource(R.string.access_guest) else "",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                stringResource(
+                                    R.string.access_duration,
+                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.startedAtMs)),
+                                    entry.durationMin,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -754,10 +752,6 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                                 stringResource(R.string.version_old)
                             },
                         )
-                        latency[peer.fingerprint]?.let {
-                            append(" · ")
-                            append(stringResource(R.string.latency_ms, it))
-                        }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -803,13 +797,16 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                 onUnpair = { confirming = true },
             )
         }
-        if (peer.battery >= 0) {
+        val delay = latency[peer.fingerprint]
+        if (peer.battery >= 0 || delay != null) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
-                StatLine(
-                    R.drawable.ic_battery,
-                    stringResource(if (peer.charging) R.string.battery_charging else R.string.battery_level, peer.battery),
+                BigNumbers(
+                    listOfNotNull(
+                        if (peer.battery >= 0) batteryNumber(peer.battery, peer.charging) else null,
+                        delay?.let { BigNumber(it.toString(), " ms", stringResource(R.string.number_delay)) },
+                    ),
                 )
-                BatteryBar(peer.battery, peer.charging)
+                if (peer.battery >= 0) BatteryBar(peer.battery, peer.charging)
             }
         }
         health[peer.fingerprint]?.let { status ->
@@ -948,7 +945,7 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
                     onControl, ButtonDefaults.shapesFor(height), Modifier.weight(1.4f).animateWidth(touches[0]).heightIn(min = height),
                     colors = if (isVisible) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
                     contentPadding = padding, interactionSource = touches[0],
-                ) { Text(stringResource(R.string.control), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1) }
+                ) { LivelyLabel(R.string.control, touches[0], MaterialTheme.typography.titleMediumEmphasized) }
             },
             { menu -> DropdownMenuItem({ Text(stringResource(R.string.control)) }, { menu.dismiss(); onControl() }) },
         )
@@ -957,7 +954,7 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
                 FilledTonalButton(
                     onWatch, ButtonDefaults.shapesFor(height), Modifier.weight(1f).animateWidth(touches[1]).heightIn(min = height),
                     contentPadding = padding, interactionSource = touches[1],
-                ) { Text(stringResource(R.string.watch_only), maxLines = 1) }
+                ) { LivelyLabel(R.string.watch_only, touches[1]) }
             },
             { menu -> DropdownMenuItem({ Text(stringResource(R.string.watch_only)) }, { menu.dismiss(); onWatch() }) },
         )
@@ -966,7 +963,7 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
                 FilledTonalButton(
                     onTouchpad, ButtonDefaults.shapesFor(height), Modifier.weight(1.1f).animateWidth(touches[2]).heightIn(min = height),
                     contentPadding = padding, interactionSource = touches[2],
-                ) { Text(stringResource(R.string.touchpad), maxLines = 1) }
+                ) { LivelyLabel(R.string.touchpad, touches[2]) }
             },
             { menu -> DropdownMenuItem({ Text(stringResource(R.string.touchpad)) }, { menu.dismiss(); onTouchpad() }) },
         )

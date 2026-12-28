@@ -112,17 +112,17 @@ fun rememberDirectAccess(action: () -> Unit): () -> Unit {
 fun HomePanel(items: List<HomeItem>) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    ContentCard {
-        Column(Modifier.padding(vertical = 20.dp)) {
-            Text(stringResource(R.string.home_network), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleMediumEmphasized)
-            Text(
-                stringResource(R.string.home_network_help),
-                Modifier.padding(horizontal = 20.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            items.forEach { item ->
-                val kind = stringResource(item.kind.label)
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        SectionTitle(R.string.home_network)
+        Text(
+            stringResource(R.string.home_network_help),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        items.forEachIndexed { index, item ->
+            val kind = stringResource(item.kind.label)
+            GroupItem(index, items.size) {
                 ListItem(
                     leadingContent = { Icon(painterResource(item.kind.icon), null, tint = MaterialTheme.colorScheme.primary) },
                     supportingContent = {

@@ -136,6 +136,15 @@
     <string name="battery_charging">%1$d%% · carregando</string>
     <string name="battery_level">Bateria %1$d%%</string>
     <string name="battery_low">A bateria de %1$s está em %2$d%%.</string>
+    <string name="battery">Bateria</string>
+    <string name="battery_now_charging">Bateria, carregando</string>
+    <string name="number_delay">Atraso</string>
+    <string name="number_delay_average">Atraso médio</string>
+    <string name="number_delay_worst">Pior atraso</string>
+    <string name="number_data">Dados</string>
+    <string name="number_peak">Pico</string>
+    <string name="number_battery_here">Bateria gasta aqui</string>
+    <string name="number_battery_there">Bateria gasta lá</string>
     <string name="latency_ms">%1$d ms</string>
     <string name="synand_version">Synand %1$s</string>
     <string name="version_old">Versão antiga ou desconhecida</string>
@@ -261,7 +270,7 @@
     <string name="access_log_empty">Nenhuma sessão registrada ainda.</string>
     <string name="access_hosting">%1$s viu esta tela</string>
     <string name="access_viewing">Você viu a tela de %1$s</string>
-    <string name="access_guest"> (convidado)</string>
+    <string name="access_guest">" (convidado)"</string>
     <string name="access_duration">%1$s · %2$d min</string>
     <string name="wifi_diagnostics">Diagnóstico do Wi-Fi</string>
     <string name="wifi_frequency">Frequência</string>
@@ -296,7 +305,7 @@
     <string name="access_clear">Limpar registro</string>
     <string name="wifi_network">Rede: %1$s</string>
         <string name="wifi_band">Banda de %1$s GHz</string>
-    <string name="wifi_band_tip"> — se o roteador tiver rede 5 GHz, ela costuma ser bem mais rápida para espelhar.</string>
+    <string name="wifi_band_tip">" — se o roteador tiver rede 5 GHz, ela costuma ser bem mais rápida para espelhar."</string>
     <string name="wifi_devices">%1$d de %2$d aparelhos pareados visíveis agora</string>
     <string name="wifi_same_network">Os aparelhos precisam estar na mesma rede Wi-Fi. Redes de convidado e isolamento de clientes do roteador impedem a conexão.</string>
 
@@ -394,9 +403,6 @@
     <string name="route_direct">Sem roteador</string>
     <string name="route_wifi">Pelo Wi-Fi</string>
     <string name="eco_on">Economia ligada</string>
-    <string name="usage_data">%1$s nesta sessão</string>
-    <string name="usage_battery_here">Bateria gasta aqui: %1$d%%</string>
-    <string name="usage_battery_there">Bateria gasta lá: %1$d%%</string>
     <string name="drag_image">Segure e arraste para levar uma foto desta tela</string>
     <string name="cable">Cabo USB</string>
     <string name="cable_plugged">%1$s está no cabo. Ligue para espelhar sem usar o Wi-Fi.</string>
@@ -439,7 +445,6 @@
     <string name="history">Histórico das conexões</string>
     <string name="history_open">Ver histórico</string>
     <string name="history_empty">O atraso, os dados e a bateria de cada sessão aparecem aqui quando ela termina.</string>
-    <string name="history_latency">Atraso médio de %1$d ms, pior %2$d ms</string>
     <string name="history_at">%1$d ms aos %2$s</string>
     <string name="history_chart">Gráfico do atraso durante a sessão. Médio %1$d ms, pior %2$d ms.</string>
     <string name="history_ms">%1$d ms</string>

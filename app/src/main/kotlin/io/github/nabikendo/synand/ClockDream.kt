@@ -53,11 +53,12 @@ class ClockDream : DreamService(), SavedStateRegistryOwner {
     override fun onCreate() {
         super.onCreate()
         saved.performRestore(null)
-        registry.currentState = Lifecycle.State.CREATED
+        moveTo(Lifecycle.State.CREATED)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (registry.currentState == Lifecycle.State.DESTROYED) return
         isInteractive = false
         isFullscreen = true
         isScreenBright = false
@@ -74,21 +75,26 @@ class ClockDream : DreamService(), SavedStateRegistryOwner {
 
     override fun onDreamingStarted() {
         super.onDreamingStarted()
-        registry.currentState = Lifecycle.State.RESUMED
-        search(true)
+        if (moveTo(Lifecycle.State.RESUMED)) search(true)
     }
 
     override fun onDreamingStopped() {
         search(false)
-        registry.currentState = Lifecycle.State.CREATED
+        moveTo(Lifecycle.State.CREATED)
         super.onDreamingStopped()
     }
 
     override fun onDestroy() {
-        // Se o Android encerra de repente, é daqui que ele chama onDreamingStopped; o ciclo de vida só termina depois.
         super.onDestroy()
         search(false)
-        registry.currentState = Lifecycle.State.DESTROYED
+        moveTo(Lifecycle.State.DESTROYED)
+    }
+
+    /** O Android pode avisar que o protetor começou ou parou depois de já o ter encerrado; aí não há o que fazer. */
+    private fun moveTo(state: Lifecycle.State): Boolean {
+        if (registry.currentState == Lifecycle.State.DESTROYED) return false
+        registry.currentState = state
+        return true
     }
 
     private fun search(on: Boolean) {

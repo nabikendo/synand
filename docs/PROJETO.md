@@ -36,6 +36,7 @@
    som, tela na TV por convite, economia de bateria, histórico com gráfico, itens da rede de casa e ícone novo.
 7. **Perfil e novidades** (0.6.0): perfil do aparelho com nome próprio e tempo em sessão, novidades antes de baixar, números grandes,
    botões que reagem ao toque e itens agrupados.
+8. **Vidro e navegação** (0.6.1): Vidro com fundo liso, abas com botão + e layout próprio para tablet.
 
 Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
 

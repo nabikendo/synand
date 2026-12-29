@@ -55,6 +55,7 @@ import io.github.nabikendo.synand.appVersion
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.ControlService
 import io.github.nabikendo.synand.tr
+import io.github.nabikendo.synand.ui.PeerPermissionsDialog
 import io.github.nabikendo.synand.ui.ContentCard
 import io.github.nabikendo.synand.ui.LinkItem
 import io.github.nabikendo.synand.ui.NetworkScreen
@@ -258,8 +259,8 @@ fun NextHubScreen(page: HubPage, chosen: String, onBack: () -> Unit) {
             LaunchedEffect(peer) {
                 apps = null
                 val answer = peer?.takeIf { it.has(Caps.NEXT) }?.let { graph.askFor(it, Message.Feature("app-list")) }
-                apps = answer?.text?.lines().orEmpty().filter { '|' in it }.map { NextKioskApp(it.substringBefore('|'), it.substringAfter('|')) }
-                if (answer == null) say(tr(R.string.nao_consegui_a_lista_de_apps))
+                apps = answer?.takeIf { it.b != 0L }?.text?.lines().orEmpty().filter { '|' in it }.map { NextKioskApp(it.substringBefore('|'), it.substringAfter('|')) }
+                if (answer == null) say(tr(R.string.nao_consegui_a_lista_de_apps)) else if (answer.b == 0L) say(answer.text)
             }
             KioskScreen(
                 peer?.displayName.orEmpty(), apps, active,
@@ -386,8 +387,8 @@ private fun DrawerPage(peers: List<Peer>, say: (String) -> Unit, onBack: () -> U
                 .map { NextDrawerFile(it.id.toString(), it.name, it.size, it.modifiedMs, graph.deviceName(), fileKind(it.mime)) }
         } else {
             val answer = graph.askFor(remote, Message.Feature("drawer-list"))
-            if (answer == null) say(tr(R.string.nao_respondeu_veja_se_esta_ligado, remote.displayName))
-            answer?.text?.lines().orEmpty().mapNotNull { line ->
+            if (answer == null) say(tr(R.string.nao_respondeu_veja_se_esta_ligado, remote.displayName)) else if (answer.b == 0L) say(answer.text)
+            answer?.takeIf { it.b != 0L }?.text?.lines().orEmpty().mapNotNull { line ->
                 // O nome pode ter "|": id na frente, tamanho e tipo no fim.
                 val parts = line.split('|')
                 if (parts.size < 4) null
@@ -643,7 +644,7 @@ fun WifiQrOverlay() {
     )
 }
 
-/** O que os outros aparelhos podem fazer aqui. Tudo começa desligado. */
+/** O que os outros aparelhos podem fazer aqui: as opções gerais, desligadas no começo, e as de cada um. */
 @Composable
 private fun HubSwitches(peer: Peer?, send: (Message.Feature) -> Unit) {
     val context = LocalContext.current
@@ -677,6 +678,11 @@ private fun HubSwitches(peer: Peer?, send: (Message.Feature) -> Unit) {
             Switch("a11y_cam_opt_in", tr(R.string.permitir_gestos_do_rosto), tr(R.string.outro_aparelho_seu_pode_ligar_os), Manifest.permission.CAMERA)
             Switch("location_opt_in", tr(R.string.permitir_onde_esta), tr(R.string.outro_aparelho_seu_pode_pedir_o), Manifest.permission.ACCESS_FINE_LOCATION)
             Switch("home_discovery_opt_in", tr(R.string.mostrar_a_rede_daqui), tr(R.string.outro_aparelho_seu_pode_ver_as))
+            graph.peers.all.collectAsStateWithLifecycle().value.forEach { other ->
+                var open by remember(other.fingerprint) { mutableStateOf(false) }
+                TextButton({ open = true }, Modifier.padding(horizontal = 12.dp)) { Text(tr(R.string.peer_permissions_of, other.displayName)) }
+                if (open) PeerPermissionsDialog(other) { open = false }
+            }
             if (peer != null) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ send(Message.Feature("brightness-ambient", 1)) }) { Text(tr(R.string.brilho_pela_luz_em, peer.displayName)) }

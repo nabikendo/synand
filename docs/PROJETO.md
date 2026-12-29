@@ -63,6 +63,9 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
   e o Synand avisa, em vez de fingir que funciona.
 - **Teclado:** um IME próprio no aparelho controlado escreve o texto enviado por quem controla. Exige escolher o teclado
   Synand no destino; sem isso, o texto não entra.
+- **Permissões por aparelho:** todo pedido que não é da sessão passa por `Graph.onFeature`, venha pela conexão que vier, e segue a regra
+  de `featureRule`, no `core`. A escolha fica só no aparelho que recebe e nunca vem da rede. Pedido novo que mexa no aparelho ou mostre
+  dados entra nessa regra; os que só chamam atenção ficam livres, para um pedido de ajuda nunca falhar.
 - **Convidado:** senha temporária de 15 minutos no QR, só ver, sem parear e sem salvar o aparelho. Revogar ou expirar encerra também a sessão
   em andamento.
 - **Convite:** um aparelho pareado pode pedir para o outro abrir a tela ou o som dele. Quem mostra a tela ainda confirma a captura.

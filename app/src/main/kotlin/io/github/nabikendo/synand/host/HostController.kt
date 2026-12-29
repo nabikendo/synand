@@ -352,13 +352,7 @@ class HostController(private val context: Context) {
         }
         if (message is Message.Feature) {
             if (!link.peer.guest && !audience.has(link)) {
-                val graph = context.graph
-                val handled = graph.nextHost.handle(message) { link.send(it) } ||
-                    graph.nextNet.handle(message) { link.send(it) } ||
-                    graph.nextVoice.handle(message) { link.send(it) }
-                if (!handled && message.kind == "clip-text") {
-                    graph.nextNet.clipboard.onRemoteText(message.text)
-                }
+                context.graph.onFeature(link.peer, message, onDevice = true) { link.send(it) }
             }
             return
         }
@@ -425,6 +419,10 @@ class HostController(private val context: Context) {
             else -> Unit
         }
     }
+
+    /** Este aparelho está com a tela nas mãos de [fingerprint], numa sessão aceita e com o toque ligado? */
+    fun isControlledBy(fingerprint: String): Boolean = ControlService.current.value != null &&
+        confirmed?.let { it.link.peer.fingerprint == fingerprint && !it.link.peer.guest && it.kind.control } == true
 
     /** Quem assiste não manda nada na sessão: nem toque, nem som, nem qualidade. */
     private fun handleSpectator(link: Link, message: Message) {

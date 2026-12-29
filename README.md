@@ -5,7 +5,7 @@ USB-C ou direto entre os dois, sem roteador. O mesmo app é instalado nos dois. 
 
 > **Requisito:** Android 13 ou mais novo.
 >
-> **Versão atual:** 0.10.0, com telas mais simples e vários aparelhos vendo a mesma tela. Os recursos novos entre aparelhos
+> **Versão atual:** 0.10.1, com permissões para cada aparelho pareado. Os recursos novos entre aparelhos
 > pedem a 0.10.0 em todos; um aparelho mais antigo ignora o que não conhece.
 
 As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/PROJETO.md).
@@ -257,6 +257,10 @@ Limites honestos da leva da 0.8.0:
 As permissões são pedidas no contexto e estão em **Permissões e por quê**. Alarmes e tarefas usam o relógio do Android.
 
 Opt-ins locais, todos desligados por padrão e só ligáveis neste aparelho (nenhum recurso remoto liga o seu): área de transferência automática (79), localização se perder (51), legendas ouvindo aqui (38), acessibilidade por câmera (148), interfone (12) e descoberta da casa (55/8). Convidado não recebe nem manda recursos novos.
+
+Cada aparelho pareado tem as próprias permissões, nos três pontos do cartão, em **O que ele pode fazer aqui**: comandar sem sessão aberta e
+ver a gaveta começam desligados; guardar na gaveta, que o backup usa, começa ligado. Durante uma sessão aceita com o toque ligado, quem
+controla também pode abrir apps e mudar ajustes. Apagar da gaveta, só no próprio aparelho. Ajuda, alarme e tocar funcionam sempre.
 
 Tudo isso foi testado em emulador e no CI (Android 13 e 17), ainda **não em aparelhos reais**: NFC, interfone, mouse e teclado
 Bluetooth, voz, 120 Hz, fixação de tela, compatibilidade com aparelho em 0.8.0 e sessão longa precisam da prova nos aparelhos.

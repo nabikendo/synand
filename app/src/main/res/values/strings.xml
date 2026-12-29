@@ -832,8 +832,6 @@
     <string name="nao_deu_para_guardar_gaveta_cheia">Não deu para guardar (gaveta cheia ou arquivo grande vai pelo envio de arquivos normal).</string>
     <string name="a_gaveta_daqui_esta_cheia">A gaveta daqui está cheia.</string>
     <string name="este_arquivo_nao_esta_mais_na">Este arquivo não está mais na gaveta.</string>
-    <string name="removido_da_gaveta">Removido da gaveta.</string>
-    <string name="nao_deu_para_remover_so_apago">Não deu para remover (só apago o que o Synand guardou).</string>
     <string name="paginas_descartadas">Páginas descartadas.</string>
     <string name="nao_deu_para_fechar_o_pdf">Não deu para fechar o PDF: %1$s</string>
     <string name="pagina_recebida">Página %1$s recebida.</string>
@@ -1304,4 +1302,19 @@
     <string name="group_session_help">Inverter, passar adiante, notificações e barra</string>
     <string name="group_on">Ligado: %1$s</string>
     <string name="never_seen">Ainda não apareceu na rede</string>
+
+    <!-- Permissões por aparelho -->
+    <string name="peer_permissions">O que ele pode fazer aqui</string>
+    <string name="peer_permissions_help">Comandos e gaveta sem perguntar</string>
+    <string name="peer_permissions_of">O que %1$s pode fazer aqui</string>
+    <string name="peer_permissions_intro">Vale só para este aparelho pareado, sem ninguém confirmar. Espelhar a tela continua pedindo a sua confirmação.</string>
+    <string name="peer_command">Comandar sem sessão aberta</string>
+    <string name="peer_command_help">Abrir apps, bloquear a tela, mudar volume e brilho, e tarefas agendadas</string>
+    <string name="peer_read_drawer">Ver e baixar da gaveta</string>
+    <string name="peer_read_drawer_help">Inclui as fotos guardadas pelo backup</string>
+    <string name="peer_add_drawer">Guardar na gaveta</string>
+    <string name="peer_add_drawer_help">O backup de fotos dele para cá usa isto</string>
+    <string name="peer_refused">%1$s ainda não deixa este aparelho fazer isso. Libere lá: no cartão deste aparelho, três pontos, O que ele pode fazer aqui.</string>
+    <string name="peer_never">Só dá para apagar pela gaveta do próprio aparelho.</string>
+    <string name="peer_asked">%1$s pediu algo que não está liberado. Veja no cartão dele, em O que ele pode fazer aqui.</string>
 </resources>

@@ -284,8 +284,6 @@
     <string name="nao_deu_para_guardar_gaveta_cheia">Couldn\'t save it (the drawer is full, or the file is large and goes through normal file sending).</string>
     <string name="a_gaveta_daqui_esta_cheia">The drawer here is full.</string>
     <string name="este_arquivo_nao_esta_mais_na">This file is no longer in the drawer.</string>
-    <string name="removido_da_gaveta">Removed from the drawer.</string>
-    <string name="nao_deu_para_remover_so_apago">Couldn\'t remove it (only what Synand saved can be deleted).</string>
     <string name="paginas_descartadas">Pages discarded.</string>
     <string name="nao_deu_para_fechar_o_pdf">Couldn\'t finish the PDF: %1$s</string>
     <string name="pagina_recebida">Page %1$s received.</string>
@@ -1274,4 +1272,19 @@
     <string name="group_session_help">Swap, hand over, notifications and toolbar</string>
     <string name="group_on">On: %1$s</string>
     <string name="never_seen">Not seen on the network yet</string>
+
+    <!-- Permissões por aparelho -->
+    <string name="peer_permissions">What it can do here</string>
+    <string name="peer_permissions_help">Commands and drawer without asking</string>
+    <string name="peer_permissions_of">What %1$s can do here</string>
+    <string name="peer_permissions_intro">Applies only to this paired device, with nobody confirming. Mirroring the screen still asks you.</string>
+    <string name="peer_command">Send commands without a session</string>
+    <string name="peer_command_help">Open apps, lock the screen, change volume and brightness, and scheduled tasks</string>
+    <string name="peer_read_drawer">See and download from the drawer</string>
+    <string name="peer_read_drawer_help">Includes photos saved by the backup</string>
+    <string name="peer_add_drawer">Save to the drawer</string>
+    <string name="peer_add_drawer_help">Its photo backup to this device uses this</string>
+    <string name="peer_refused">%1$s does not let this device do that yet. Allow it there: on this device\'s card, three dots, What it can do here.</string>
+    <string name="peer_never">Files can only be deleted from the drawer on the device itself.</string>
+    <string name="peer_asked">%1$s asked for something that is not allowed. See its card, under What it can do here.</string>
 </resources>

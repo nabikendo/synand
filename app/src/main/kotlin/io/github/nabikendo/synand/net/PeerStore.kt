@@ -10,6 +10,7 @@ import org.json.JSONObject
 import synand.core.DeviceKind
 import synand.core.Message
 import synand.core.Peer
+import synand.core.PeerPermission
 import synand.core.Route
 import synand.core.routeOf
 import java.io.File
@@ -52,13 +53,14 @@ class PeerStore(private val context: Context) {
         if (peer.guest) return
         val previous = find(peer.fingerprint)
         val temporary = previous != null && routeOf(peer.host) != Route.WIFI
-        // Apelido e favorito são escolhas locais: a apresentação do outro lado não os apaga.
+        // Apelido, favorito e permissões são escolhas locais: a apresentação do outro lado não mexe neles.
         val merged = peer.copy(
             // Cabo, Bluetooth e Wi-Fi Direct têm endereços passageiros: guardar um deles perderia o do Wi-Fi.
             host = if (temporary) previous.host else peer.host,
             port = if (previous != null && routeOf(peer.host).let { it == Route.CABLE || it == Route.BLUETOOTH }) previous.port else peer.port,
             nickname = previous?.nickname.orEmpty(),
             favorite = previous?.favorite ?: false,
+            permissions = previous?.permissions ?: PeerPermission.DEFAULT,
             battery = if (peer.battery >= 0) peer.battery else previous?.battery ?: -1,
             charging = if (peer.battery >= 0) peer.charging else previous?.charging ?: false,
             lastSeenMs = if (peer.lastSeenMs > 0) peer.lastSeenMs else previous?.lastSeenMs ?: 0,
@@ -104,6 +106,7 @@ class PeerStore(private val context: Context) {
                 .put("tablet", it.isTablet).put("kind", it.kind.name).put("version", it.appVersion)
                 .put("caps", it.capabilities).put("battery", it.battery).put("charging", it.charging)
                 .put("nickname", it.nickname).put("favorite", it.favorite).put("lastSeen", it.lastSeenMs)
+                .put("permissions", JSONArray(it.permissions.map(PeerPermission::name)))
         })
         prefs.edit(commit = now) { putString("peers", json.toString()) }
         state.value = peers
@@ -129,6 +132,10 @@ class PeerStore(private val context: Context) {
                 nickname = item.optString("nickname"),
                 favorite = item.optBoolean("favorite"),
                 lastSeenMs = item.optLong("lastSeen"),
+                // Quem foi pareado antes da 0.10.1 começa com o mesmo que um aparelho novo.
+                permissions = item.optJSONArray("permissions")?.let { names ->
+                    PeerPermission.entries.filter { permission -> (0 until names.length()).any { index -> names.getString(index) == permission.name } }.toSet()
+                } ?: PeerPermission.DEFAULT,
             )
         }
     }

@@ -254,6 +254,7 @@
     <string name="casa_e_continuidade">home and continuity</string>
     <string name="tablet">Tablet</string>
     <string name="celular">Phone</string>
+    <string name="computador">Computer</string>
     <string name="toques_a_distancia">Remote touch</string>
     <string name="ligados">On.</string>
     <string name="desligados_ninguem_controla_este_aparelho">Off: no one can control this device.</string>

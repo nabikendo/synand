@@ -802,6 +802,7 @@
     <string name="casa_e_continuidade">casa e continuidade</string>
     <string name="tablet">Tablet</string>
     <string name="celular">Celular</string>
+    <string name="computador">Computador</string>
     <string name="toques_a_distancia">Toques à distância</string>
     <string name="ligados">Ligados.</string>
     <string name="desligados_ninguem_controla_este_aparelho">Desligados: ninguém controla este aparelho.</string>

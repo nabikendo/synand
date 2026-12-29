@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "synand"
-include(":core", ":app")
+include(":core", ":app", ":desktop")

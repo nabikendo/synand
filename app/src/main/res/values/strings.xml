@@ -1303,4 +1303,5 @@
     <string name="group_session">Sessão</string>
     <string name="group_session_help">Inverter, passar adiante, notificações e barra</string>
     <string name="group_on">Ligado: %1$s</string>
+    <string name="never_seen">Ainda não apareceu na rede</string>
 </resources>

@@ -1273,4 +1273,5 @@
     <string name="group_session">Session</string>
     <string name="group_session_help">Swap, hand over, notifications and toolbar</string>
     <string name="group_on">On: %1$s</string>
+    <string name="never_seen">Not seen on the network yet</string>
 </resources>

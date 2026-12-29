@@ -514,7 +514,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                             R.string.last_seen,
                             DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(peer.lastSeenMs)),
                         )
-                        !isVisible -> stringResource(R.string.offline)
+                        !isVisible -> stringResource(R.string.never_seen)
                         else -> listOfNotNull(
                             if (peer.battery >= 0) {
                                 stringResource(if (peer.charging) R.string.card_charging else R.string.card_battery, peer.battery)

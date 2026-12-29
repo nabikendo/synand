@@ -1242,4 +1242,11 @@
     <string name="nfc_card">Pair by touching</string>
     <string name="nfc_hint">With NFC on in both, you can also touch them back to back: one on Show code, the other on Read code.</string>
     <string name="reconnecting">Reconnecting…</string>
+    <string name="wants_to_watch">%1$s wants to watch too</string>
+    <string name="watch_ask_help">It will see everything on this screen, without touching, until the session ends or you remove it on the Synand home screen.</string>
+    <string name="also_watching">%1$s is also watching</string>
+    <string name="stop_watching">Remove %1$s</string>
+    <string name="mirroring_to_many">Showing this screen on %1$s and %2$d more</string>
+    <string name="spectator_notice">You are watching along with %1$s: picture only, no sound or touch.</string>
+    <string name="audience_count">%1$d watching</string>
 </resources>

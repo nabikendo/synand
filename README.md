@@ -190,8 +190,6 @@ ambiente), 109 (baixa latência), 111 (cabo priorizado), 127 (áudio de baixa la
 
 Continuam na lista, mantendo o número original:
 
-- **33.** Vários espectadores ao mesmo tempo — hoje um aparelho é visto por um de cada vez. A 0.8.0 só trazia uma lista
-  interna que nada usava; ela saiu do código.
 - **38.** Tradução das legendas — as legendas funcionam; a tradução tinha só uma tabela interna de frases, sem nenhuma tela.
 - **126.** Reenviar só a região da tela que mudou — o codificador de vídeo do Android já economiza quando a imagem quase não
   muda, mas o Synand ainda não controla isso por região.

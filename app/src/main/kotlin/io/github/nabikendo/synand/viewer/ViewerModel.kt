@@ -135,9 +135,16 @@ data class ViewerState(
     val macroPlaying: String? = null,
     /** A conexão caiu e está voltando; a última imagem fica na tela. */
     val reconnecting: Boolean = false,
+    /** Outro aparelho controla e este só assiste; o nome de quem controla. */
+    val spectatorOf: String? = null,
+    /** Quem assiste junto, quando é este que controla. */
+    val audience: List<String> = emptyList(),
 ) {
     fun offers(capability: Int) = capabilities and capability != 0
-    val canTouch get() = controlEnabled && !watchOnly && !guest
+    val canTouch get() = controlEnabled && !watchOnly && mayAct
+
+    /** Convidado e quem assiste junto só recebem a imagem. */
+    val mayAct get() = !guest && spectatorOf == null
 }
 
 /** Lado de quem vê e controla. Sobrevive a rotações da tela; termina quando a tela é fechada. */
@@ -681,7 +688,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
 
     /** Recurso da versão nova nesta sessão; aparelho antigo não anuncia Caps.NEXT e nada vai. */
     fun sendFeature(feature: Message.Feature) {
-        if (!status.value.offers(Caps.NEXT) || status.value.guest) return
+        if (!status.value.offers(Caps.NEXT) || !status.value.mayAct) return
         if (feature.data.isEmpty() && feature.kind != "voice-listen" && feature.kind != "intercom") act(feature) else link?.send(feature)
     }
 
@@ -865,7 +872,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     if (first && status.value.mode != ViewerMode.CAMERA) {
                         if (status.value.soundOn) source.send(Message.SetAudio(true))
                         if (status.value.blackout) source.send(Message.DimLevel(0f))
-                        if (graph.preferences.peerNotifications.value && status.value.offers(Caps.NOTIFICATIONS) && !status.value.guest && !status.value.mode.pictureOnly) {
+                        if (graph.preferences.peerNotifications.value && status.value.offers(Caps.NOTIFICATIONS) && status.value.mayAct && !status.value.mode.pictureOnly) {
                             source.send(Message.NotificationWatch(true))
                         }
                     }
@@ -903,6 +910,14 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                     // Mesma barreira do hospedeiro: convidado não manda Feature.
                     if (message.kind == "resume-result") {
                         resumeReply?.complete(message.b == 1L)
+                    } else if (message.kind == "spectator") {
+                        // O som e a tela apagada são de quem controla.
+                        status.update { it.copy(spectatorOf = message.text.take(80), soundOn = false, blackout = false, mode = ViewerMode.CONTROL) }
+                    } else if (message.kind == "audience") {
+                        val names = message.text.take(400).split(", ").filter { it.isNotBlank() }
+                        val new = names - status.value.audience.toSet()
+                        status.update { it.copy(audience = names) }
+                        if (new.isNotEmpty()) graph.inbox.events.tryEmit(tr(R.string.also_watching, new.joinToString()))
                     } else if (!status.value.guest) {
                         // Legenda só de quem é legenda: payload de Wi-Fi, localização
                         // e demais respostas nunca viram texto na tela.

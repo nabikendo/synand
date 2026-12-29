@@ -1272,4 +1272,11 @@
     <string name="nfc_card">Parear encostando</string>
     <string name="nfc_hint">Com a NFC ligada nos dois, também dá para encostar as costas de um no outro: um em Mostrar código, o outro em Ler código.</string>
     <string name="reconnecting">Reconectando…</string>
+    <string name="wants_to_watch">%1$s quer assistir também</string>
+    <string name="watch_ask_help">Ele vai ver tudo o que aparece nesta tela, sem tocar, até a sessão acabar ou você tirá-lo na tela inicial do Synand.</string>
+    <string name="also_watching">%1$s também está vendo</string>
+    <string name="stop_watching">Tirar %1$s</string>
+    <string name="mirroring_to_many">Mostrando esta tela em %1$s e mais %2$d</string>
+    <string name="spectator_notice">Você está assistindo junto com %1$s: só a imagem, sem som nem toque.</string>
+    <string name="audience_count">%1$d assistindo</string>
 </resources>

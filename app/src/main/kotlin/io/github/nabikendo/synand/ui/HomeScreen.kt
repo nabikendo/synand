@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.ui
 
+import synand.core.EndReason
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -526,7 +527,9 @@ private fun DetectedTvs(tvs: List<DetectedTv>) {
 }
 
 @Composable
-private fun HostingCard(state: HostController.State, recording: Boolean, host: HostController) {
+private fun HostingCard(state: HostController.State, recording: String?, host: HostController) {
+    val audience by host.audience.members.collectAsStateWithLifecycle()
+    val asking by host.audience.asking.collectAsStateWithLifecycle()
     var last by remember { mutableStateOf(state) }
     LaunchedEffect(state) { if (state !is HostController.State.Idle) last = state }
     val shown = if (state is HostController.State.Idle) last else state
@@ -549,11 +552,24 @@ private fun HostingCard(state: HostController.State, recording: Boolean, host: H
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
                     Button(onClick, ButtonDefaults.shapes()) { Text(stringResource(action)) }
                 }
-                if (recording) {
+                asking?.let { link ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.wants_to_watch, link.peer.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Button(host::askAudience, ButtonDefaults.shapes()) { Text(stringResource(R.string.confirm)) }
+                    }
+                }
+                audience.forEach { member ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.also_watching, member.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        val remove = stringResource(R.string.stop_watching, member.name)
+                        IconButton({ host.audience.remove(member.link, EndReason.FINISHED) }) { Icon(painterResource(R.drawable.ic_close), remove) }
+                    }
+                }
+                if (recording != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(9.dp).background(Color(0xFFFF3B30), CircleShape))
                         Text(
-                            stringResource(R.string.recording_remote, (shown as? HostController.State.Mirroring)?.peerName.orEmpty()),
+                            stringResource(R.string.recording_remote, recording),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

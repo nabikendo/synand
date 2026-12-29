@@ -31,7 +31,12 @@ object Notifications {
         }
         return Notification.Builder(context, MIRROR_CHANNEL)
             .setSmallIcon(R.drawable.ic_mirror)
-            .setContentTitle(context.getString(kind.ongoing, name))
+            .setContentTitle(
+                when (val others = context.graph.host.audience.members.value.size) {
+                    0 -> context.getString(kind.ongoing, name)
+                    else -> context.getString(R.string.mirroring_to_many, name, others)
+                },
+            )
             .addAction(Notification.Action.Builder(null, context.getString(R.string.stop), stop).build())
             .setOngoing(true)
             .build()

@@ -244,8 +244,12 @@ private fun Mirror(
             CinemaOverlay(state, model, tools)
         } else if (!inPip) {
             StatusChip(state)
-            if (!state.controlEnabled && !state.reconnecting && !state.guest && !state.mode.pictureOnly) ControlOffNotice(state.peerName)
-            if (state.guest) GuestNotice()
+            if (state.spectatorOf != null) {
+                WatchingNotice(stringResource(R.string.spectator_notice, state.spectatorOf), MaterialTheme.colorScheme.secondaryContainer)
+            } else if (!state.controlEnabled && !state.reconnecting && !state.guest && !state.mode.pictureOnly) {
+                WatchingNotice(stringResource(R.string.control_disabled, state.peerName), MaterialTheme.colorScheme.errorContainer)
+            }
+            if (state.guest && state.spectatorOf == null) GuestNotice()
             if (state.mode.pictureOnly) {
                 PictureControls(state, model, tools)
             } else {
@@ -299,6 +303,7 @@ private fun BoxScope.StatusChip(state: ViewerState) {
         if (state.fps > 0) add(stringResource(R.string.fps_label, state.fps))
         if (state.battery >= 0) add(stringResource(R.string.battery_level, state.battery))
         if (state.recording) add(stringResource(R.string.recording_now))
+        if (state.audience.isNotEmpty()) add(stringResource(R.string.audience_count, state.audience.size))
     }
     if (parts.isEmpty()) return
     Surface(
@@ -332,16 +337,16 @@ private fun BoxScope.GuestNotice() {
 }
 
 @Composable
-private fun BoxScope.ControlOffNotice(peerName: String) {
+private fun BoxScope.WatchingNotice(text: String, color: Color) {
     var open by rememberSaveable { mutableStateOf(true) }
     if (!open) return
     Surface(
         Modifier.align(Alignment.TopCenter).padding(16.dp).widthIn(max = 480.dp),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.errorContainer,
+        color = color,
     ) {
         Row(Modifier.padding(start = 20.dp, top = 4.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.control_disabled, peerName), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             IconButton({ open = false }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
         }
     }
@@ -806,7 +811,9 @@ private fun MorePanel(
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             UsageLine(state)
-            PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly, R.string.watch_only_help)
+            if (state.mayAct) {
+                PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly, R.string.watch_only_help)
+            }
             if (state.canTouch && state.offers(Caps.QUICK) && (state.remoteVolume >= 0 || state.remoteBrightness >= 0)) {
                 Text(
                     stringResource(R.string.quick_on, state.peerName),
@@ -820,7 +827,7 @@ private fun MorePanel(
                     LevelSlider(R.drawable.ic_brightness_low, R.string.quick_brightness, state.remoteBrightness, model::setRemoteBrightness)
                 }
             }
-            if (!state.guest && !state.mode.pictureOnly) ProfileChoice(state, model)
+            if (state.mayAct && !state.mode.pictureOnly) ProfileChoice(state, model)
             open(SessionAction.APPS)
             open(SessionAction.MEDIA)
             if (state.canTouch) {
@@ -838,31 +845,35 @@ private fun MorePanel(
                 PanelAction(R.drawable.ic_lock, R.string.lock_and_leave, model::lockAndDisconnect)
             }
             PanelSwitch(R.drawable.ic_zoom, R.string.zoom, tools.zoom, { tools.zoom = it }, R.string.zoom_help)
-            PanelSwitch(
-                R.drawable.ic_touch, R.string.touchpad,
-                state.mode == ViewerMode.TOUCHPAD,
-                { model.setMode(if (it) ViewerMode.TOUCHPAD else ViewerMode.CONTROL) },
-                R.string.touchpad_help,
-            )
-            PanelSwitch(
-                R.drawable.ic_remote, R.string.remote_control,
-                state.mode == ViewerMode.REMOTE,
-                { model.setMode(if (it) ViewerMode.REMOTE else ViewerMode.CONTROL) },
-                R.string.remote_help,
-            )
+            if (state.mayAct) {
+                PanelSwitch(
+                    R.drawable.ic_touch, R.string.touchpad,
+                    state.mode == ViewerMode.TOUCHPAD,
+                    { model.setMode(if (it) ViewerMode.TOUCHPAD else ViewerMode.CONTROL) },
+                    R.string.touchpad_help,
+                )
+                PanelSwitch(
+                    R.drawable.ic_remote, R.string.remote_control,
+                    state.mode == ViewerMode.REMOTE,
+                    { model.setMode(if (it) ViewerMode.REMOTE else ViewerMode.CONTROL) },
+                    R.string.remote_help,
+                )
+            }
             if (state.canTouch && state.offers(Caps.HELP)) {
                 PanelSwitch(R.drawable.ic_help, R.string.help_mode, tools.help, { tools.help = it }, R.string.help_mode_help)
             }
-            PanelSwitch(R.drawable.ic_pointer, R.string.pointer, tools.pointer, { tools.pointer = it }, R.string.pointer_help)
-            if (tools.pointer) {
-                PanelAction(R.drawable.ic_close, R.string.pointer_clear) {
-                    model.pointer(PointerAction.CLEAR, 0f, 0f)
+            if (state.mayAct) {
+                PanelSwitch(R.drawable.ic_pointer, R.string.pointer, tools.pointer, { tools.pointer = it }, R.string.pointer_help)
+                if (tools.pointer) {
+                    PanelAction(R.drawable.ic_close, R.string.pointer_clear) {
+                        model.pointer(PointerAction.CLEAR, 0f, 0f)
+                    }
                 }
             }
             if (state.canTouch && state.offers(Caps.CURSOR)) {
                 PanelSwitch(R.drawable.ic_touch, R.string.cursor_there, cursorThere, model::setCursorThere, R.string.cursor_there_help)
             }
-            if (!state.guest && state.offers(Caps.NOTIFICATIONS)) {
+            if (state.mayAct && state.offers(Caps.NOTIFICATIONS)) {
                 PanelSwitch(
                     R.drawable.ic_bell, R.string.peer_notifications, peerNotifications, model::setPeerNotifications,
                     when (state.notifications.takeIf { peerNotifications }) {
@@ -872,7 +883,9 @@ private fun MorePanel(
                     },
                 )
             }
-            PanelSwitch(R.drawable.ic_volume, R.string.sound, state.soundOn, model::setSound, R.string.sound_help)
+            if (state.spectatorOf == null) {
+                PanelSwitch(R.drawable.ic_volume, R.string.sound, state.soundOn, model::setSound, R.string.sound_help)
+            }
             if (state.soundOn) {
                 Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_volume_off), stringResource(R.string.mute))
@@ -891,30 +904,32 @@ private fun MorePanel(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            PanelSwitch(R.drawable.ic_brightness_low, R.string.dim, state.dimmed, { model.toggleDim() })
-            PanelSwitch(R.drawable.ic_lock, R.string.blackout, state.blackout, model::setBlackout, R.string.blackout_help)
-            PanelSwitch(R.drawable.ic_rotate, R.string.orientation_lock, state.orientationLocked, {
-                model.setOrientationLocked(
-                    it,
-                    landscape = (state.phase as? ViewerPhase.Showing)?.let { phase -> phase.size.width > phase.size.height } ?: false,
-                )
-            })
-            PanelAction(R.drawable.ic_keyboard, R.string.keyboard) { keyboardOpen = !keyboardOpen }
-            if (keyboardOpen) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.keyboard_hint), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        text, { text = it },
-                        Modifier.widthIn(max = 320.dp),
-                        label = { Text(stringResource(R.string.keyboard_type_here)) },
+            if (state.mayAct) {
+                PanelSwitch(R.drawable.ic_brightness_low, R.string.dim, state.dimmed, { model.toggleDim() })
+                PanelSwitch(R.drawable.ic_lock, R.string.blackout, state.blackout, model::setBlackout, R.string.blackout_help)
+                PanelSwitch(R.drawable.ic_rotate, R.string.orientation_lock, state.orientationLocked, {
+                    model.setOrientationLocked(
+                        it,
+                        landscape = (state.phase as? ViewerPhase.Showing)?.let { phase -> phase.size.width > phase.size.height } ?: false,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton({
-                            model.sendText(text)
-                            text = ""
-                        }) { Text(stringResource(R.string.keyboard_send)) }
-                        TextButton({ model.textKey(TextAction.BACKSPACE) }) { Text("⌫") }
-                        TextButton({ model.textKey(TextAction.ENTER) }) { Text("⏎") }
+                })
+                PanelAction(R.drawable.ic_keyboard, R.string.keyboard) { keyboardOpen = !keyboardOpen }
+                if (keyboardOpen) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.keyboard_hint), style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            text, { text = it },
+                            Modifier.widthIn(max = 320.dp),
+                            label = { Text(stringResource(R.string.keyboard_type_here)) },
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton({
+                                model.sendText(text)
+                                text = ""
+                            }) { Text(stringResource(R.string.keyboard_send)) }
+                            TextButton({ model.textKey(TextAction.BACKSPACE) }) { Text("⌫") }
+                            TextButton({ model.textKey(TextAction.ENTER) }) { Text("⏎") }
+                        }
                     }
                 }
             }
@@ -966,7 +981,7 @@ private fun MorePanel(
                     if (on && !hasPermission(context, Manifest.permission.CAMERA)) askCamera.launch(Manifest.permission.CAMERA) else tools.face = on
                 }, R.string.next_face_help)
             }
-            if (!state.guest && state.offers(Caps.NEXT)) {
+            if (state.mayAct && state.offers(Caps.NEXT)) {
                 PanelSwitch(R.drawable.ic_notifications, R.string.next_captions, tools.captions, {
                     tools.captions = it
                     model.sendFeature(Message.Feature("voice-listen", if (it) 1 else 0))

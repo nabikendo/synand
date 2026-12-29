@@ -213,6 +213,21 @@ class ContinuityTest {
     }
 
     @Test
+    fun quemAssisteNaoVeBotoesDeControle() {
+        val fake = Fake("Celular de teste")
+        val model = session(fake)
+        val link = fake.open.last()
+        link.send(Message.HostState(awaitingConsent = false, controlEnabled = false))
+        link.send(Message.Feature("spectator", 1, 0, "Tablet de teste"))
+        Device.waitFor("aviso") { Unit.takeIf { Device.isShowing("Você está assistindo junto com Tablet de teste: só a imagem, sem som nem toque.") } }
+        Device.screenshot("assistindo")
+        Device.tap("Mais opções")
+        Device.waitFor("painel") { Unit.takeIf { Device.isShowing("Capturar tela") || Device.isShowing("Zoom") } }
+        listOf("Só ver", "Touchpad", "Controle remoto", "Ponteiro", "Teclado", "Som").forEach { assertTrue("$it não funcionaria", !Device.isShowing(it)) }
+        assertTrue(!model.state.value.canTouch)
+    }
+
+    @Test
     fun perfilDoGrupoMudaASessao() {
         val fake = Fake("Celular de teste")
         saveGroups(context, listOf(NextDeviceGroup("sala", "Sala")))

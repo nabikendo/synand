@@ -100,7 +100,6 @@
     <string name="home">Início</string>
     <string name="recents">Recentes</string>
     <string name="dim">Escurecer a tela dele</string>
-    <string name="watch_only_help">Seus toques não chegam ao outro aparelho</string>
     <string name="resume_touch">Voltar a tocar</string>
     <string name="lock_and_leave">Bloquear e sair</string>
     <string name="disconnect">Desconectar</string>
@@ -1291,4 +1290,17 @@
     <string name="card_charging">Bateria %1$d%%, carregando</string>
     <string name="card_delay">Atraso %1$d ms</string>
     <string name="card_ready">Pronto para conectar</string>
+
+    <!-- Grupos do painel da sessão -->
+    <string name="group_control">Controle</string>
+    <string name="group_control_help">Touchpad, teclado, voz, macros e apps</string>
+    <string name="group_picture">Imagem</string>
+    <string name="group_picture_help">Zoom, modo cinema, qualidade e tela apagada</string>
+    <string name="group_sound">Som e voz</string>
+    <string name="group_sound_help">Som de lá, mídia, legendas e interfone</string>
+    <string name="group_keep">Guardar e enviar</string>
+    <string name="group_keep_help">Foto, gravação, texto e arquivos</string>
+    <string name="group_session">Sessão</string>
+    <string name="group_session_help">Inverter, passar adiante, notificações e barra</string>
+    <string name="group_on">Ligado: %1$s</string>
 </resources>

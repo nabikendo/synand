@@ -222,8 +222,9 @@ class ContinuityTest {
         Device.waitFor("aviso") { Unit.takeIf { Device.isShowing("Você está assistindo junto com Tablet de teste: só a imagem, sem som nem toque.") } }
         Device.screenshot("assistindo")
         Device.tap("Mais opções")
-        Device.waitFor("painel") { Unit.takeIf { Device.isShowing("Capturar tela") || Device.isShowing("Zoom") } }
-        listOf("Só ver", "Touchpad", "Controle remoto", "Ponteiro", "Teclado", "Som").forEach { assertTrue("$it não funcionaria", !Device.isShowing(it)) }
+        Device.tap("Imagem")
+        Device.waitFor("grupo aberto") { Unit.takeIf { Device.isShowing("Zoom") } }
+        listOf("Controle", "Som e voz", "Bloquear e sair", "Só ver", "Touchpad", "Controle remoto", "Ponteiro", "Teclado daqui", "Som do outro aparelho").forEach { assertTrue("$it não funcionaria", !Device.isShowing(it)) }
         assertTrue(!model.state.value.canTouch)
     }
 
@@ -245,6 +246,7 @@ class ContinuityTest {
     fun cinemaEscondeOsBotoesEVoltaAoTocar() {
         session(Fake("Celular de teste"))
         Device.tap("Mais opções")
+        Device.tap("Imagem")
         Device.scrollTo("Modo cinema")
         Device.tap("Modo cinema")
         Device.waitFor("botões escondidos") { Unit.takeIf { !Device.isShowing("Mais opções") && !Device.isShowing("Sair do modo cinema") } }

@@ -797,7 +797,6 @@
     <string name="home">Home</string>
     <string name="recents">Recents</string>
     <string name="dim">Dim its screen</string>
-    <string name="watch_only_help">Your touches don\'t reach the other device</string>
     <string name="resume_touch">Touch again</string>
     <string name="lock_and_leave">Lock and leave</string>
     <string name="disconnect">Disconnect</string>
@@ -1261,4 +1260,17 @@
     <string name="card_charging">Battery %1$d%%, charging</string>
     <string name="card_delay">Delay %1$d ms</string>
     <string name="card_ready">Ready to connect</string>
+
+    <!-- Grupos do painel da sessão -->
+    <string name="group_control">Control</string>
+    <string name="group_control_help">Touchpad, keyboard, voice, macros and apps</string>
+    <string name="group_picture">Picture</string>
+    <string name="group_picture_help">Zoom, cinema mode, quality and dark screen</string>
+    <string name="group_sound">Sound and voice</string>
+    <string name="group_sound_help">Remote sound, media, captions and intercom</string>
+    <string name="group_keep">Save and send</string>
+    <string name="group_keep_help">Screenshot, recording, text and files</string>
+    <string name="group_session">Session</string>
+    <string name="group_session_help">Swap, hand over, notifications and toolbar</string>
+    <string name="group_on">On: %1$s</string>
 </resources>

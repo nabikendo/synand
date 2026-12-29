@@ -18,9 +18,11 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,6 +42,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -92,6 +96,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -753,6 +758,8 @@ private fun BoxScope.Controls(
     } else {
         FloatingToolbarDefaults.standardFloatingToolbarColors()
     }
+    // Guardado fora do painel: ele reabre no assunto em que estava.
+    var group by rememberSaveable { mutableStateOf<PanelGroup?>(null) }
     val panel = @Composable {
         val motion = MaterialTheme.motionScheme
         val origin = if (vertical) TransformOrigin(1f, 0.5f) else TransformOrigin(0.5f, 1f)
@@ -760,7 +767,7 @@ private fun BoxScope.Controls(
             showMore,
             enter = scaleIn(motion.defaultSpatialSpec(), 0.9f, origin) + fadeIn(motion.fastEffectsSpec()),
             exit = scaleOut(motion.fastSpatialSpec(), 0.95f, origin) + fadeOut(motion.fastEffectsSpec()),
-        ) { MorePanel(state, model, tools, onPip, compact) { more = false } }
+        ) { MorePanel(group, { group = it }, state, model, tools, onPip, compact) { more = false } }
     }
     if (vertical) {
         Row(Modifier.align(side).padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -777,6 +784,8 @@ private fun BoxScope.Controls(
 
 @Composable
 private fun MorePanel(
+    group: PanelGroup?,
+    onGroup: (PanelGroup?) -> Unit,
     state: ViewerState,
     model: ViewerModel,
     tools: SessionTools,
@@ -805,14 +814,22 @@ private fun MorePanel(
         }
     }
     Surface(
-        Modifier.widthIn(max = 360.dp).heightIn(max = 560.dp),
+        Modifier.widthIn(max = 360.dp).heightIn(max = 640.dp),
         shape = MaterialTheme.shapes.extraLargeIncreased,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             UsageLine(state)
-            if (state.mayAct) {
-                PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly, R.string.watch_only_help)
+            state.soundProblem?.let { problem ->
+                Text(
+                    stringResource(
+                        if (problem == "permission") R.string.sound_permission else R.string.sound_blocked,
+                        state.peerName,
+                    ),
+                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             if (state.canTouch && state.offers(Caps.QUICK) && (state.remoteVolume >= 0 || state.remoteBrightness >= 0)) {
                 Text(
@@ -827,187 +844,248 @@ private fun MorePanel(
                     LevelSlider(R.drawable.ic_brightness_low, R.string.quick_brightness, state.remoteBrightness, model::setRemoteBrightness)
                 }
             }
-            if (state.mayAct && !state.mode.pictureOnly) ProfileChoice(state, model)
-            open(SessionAction.APPS)
-            open(SessionAction.MEDIA)
-            if (state.canTouch) {
-                PanelAction(R.drawable.ic_swap, R.string.invert) { model.invert() }
-                if (state.offers(Caps.HANDOVER)) {
-                    PanelAction(R.drawable.ic_send, R.string.hand_over) {
-                        tools.sheet = SessionSheet.HandOver
-                        onDone()
-                    }
-                }
-                PanelAction(R.drawable.ic_notifications, R.string.notifications) {
-                    model.press(RemoteButton.NOTIFICATIONS)
-                    onDone()
-                }
-                PanelAction(R.drawable.ic_lock, R.string.lock_and_leave, model::lockAndDisconnect)
-            }
-            PanelSwitch(R.drawable.ic_zoom, R.string.zoom, tools.zoom, { tools.zoom = it }, R.string.zoom_help)
             if (state.mayAct) {
-                PanelSwitch(
-                    R.drawable.ic_touch, R.string.touchpad,
-                    state.mode == ViewerMode.TOUCHPAD,
-                    { model.setMode(if (it) ViewerMode.TOUCHPAD else ViewerMode.CONTROL) },
-                    R.string.touchpad_help,
-                )
-                PanelSwitch(
-                    R.drawable.ic_remote, R.string.remote_control,
-                    state.mode == ViewerMode.REMOTE,
-                    { model.setMode(if (it) ViewerMode.REMOTE else ViewerMode.CONTROL) },
-                    R.string.remote_help,
-                )
+                PanelSwitch(R.drawable.ic_watch, R.string.watch_only, state.watchOnly, model::setWatchOnly)
             }
-            if (state.canTouch && state.offers(Caps.HELP)) {
-                PanelSwitch(R.drawable.ic_help, R.string.help_mode, tools.help, { tools.help = it }, R.string.help_mode_help)
-            }
+            if (state.canTouch) PanelAction(R.drawable.ic_lock, R.string.lock_and_leave, model::lockAndDisconnect)
+            @Composable
+            fun section(kind: PanelGroup, vararg on: Pair<Int, Boolean>, content: @Composable () -> Unit) = PanelSection(
+                kind, on.filter { it.second }.map { stringResource(it.first) }, group == kind,
+                { onGroup(if (group == kind) null else kind) }, content,
+            )
             if (state.mayAct) {
-                PanelSwitch(R.drawable.ic_pointer, R.string.pointer, tools.pointer, { tools.pointer = it }, R.string.pointer_help)
-                if (tools.pointer) {
-                    PanelAction(R.drawable.ic_close, R.string.pointer_clear) {
-                        model.pointer(PointerAction.CLEAR, 0f, 0f)
-                    }
-                }
-            }
-            if (state.canTouch && state.offers(Caps.CURSOR)) {
-                PanelSwitch(R.drawable.ic_touch, R.string.cursor_there, cursorThere, model::setCursorThere, R.string.cursor_there_help)
-            }
-            if (state.mayAct && state.offers(Caps.NOTIFICATIONS)) {
-                PanelSwitch(
-                    R.drawable.ic_bell, R.string.peer_notifications, peerNotifications, model::setPeerNotifications,
-                    when (state.notifications.takeIf { peerNotifications }) {
-                        NotificationSharing.OFF_THERE -> R.string.peer_notifications_off
-                        NotificationSharing.NEEDS_PERMISSION -> R.string.peer_notifications_permission
-                        else -> R.string.peer_notifications_help
-                    },
-                )
-            }
-            if (state.spectatorOf == null) {
-                PanelSwitch(R.drawable.ic_volume, R.string.sound, state.soundOn, model::setSound, R.string.sound_help)
-            }
-            if (state.soundOn) {
-                Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_volume_off), stringResource(R.string.mute))
-                    Slider(state.volume, model::setVolume, Modifier.weight(1f))
-                    Icon(painterResource(R.drawable.ic_volume), stringResource(R.string.volume))
-                }
-            }
-            state.soundProblem?.let { problem ->
-                Text(
-                    stringResource(
-                        if (problem == "permission") R.string.sound_permission else R.string.sound_blocked,
-                        state.peerName,
-                    ),
-                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            if (state.mayAct) {
-                PanelSwitch(R.drawable.ic_brightness_low, R.string.dim, state.dimmed, { model.toggleDim() })
-                PanelSwitch(R.drawable.ic_lock, R.string.blackout, state.blackout, model::setBlackout, R.string.blackout_help)
-                PanelSwitch(R.drawable.ic_rotate, R.string.orientation_lock, state.orientationLocked, {
-                    model.setOrientationLocked(
-                        it,
-                        landscape = (state.phase as? ViewerPhase.Showing)?.let { phase -> phase.size.width > phase.size.height } ?: false,
-                    )
-                })
-                PanelAction(R.drawable.ic_keyboard, R.string.keyboard) { keyboardOpen = !keyboardOpen }
-                if (keyboardOpen) {
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.keyboard_hint), style = MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(
-                            text, { text = it },
-                            Modifier.widthIn(max = 320.dp),
-                            label = { Text(stringResource(R.string.keyboard_type_here)) },
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton({
-                                model.sendText(text)
-                                text = ""
-                            }) { Text(stringResource(R.string.keyboard_send)) }
-                            TextButton({ model.textKey(TextAction.BACKSPACE) }) { Text("⌫") }
-                            TextButton({ model.textKey(TextAction.ENTER) }) { Text("⏎") }
+                section(
+                    PanelGroup.CONTROL,
+                    R.string.touchpad to (state.mode == ViewerMode.TOUCHPAD), R.string.remote_control to (state.mode == ViewerMode.REMOTE),
+                    R.string.help_mode to tools.help, R.string.pointer to tools.pointer, R.string.next_face to tools.face,
+                ) {
+                    open(SessionAction.APPS)
+                    PanelAction(R.drawable.ic_keyboard, R.string.keyboard) { keyboardOpen = !keyboardOpen }
+                    if (keyboardOpen) {
+                        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.keyboard_hint), style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(
+                                text, { text = it },
+                                Modifier.widthIn(max = 320.dp),
+                                label = { Text(stringResource(R.string.keyboard_type_here)) },
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton({
+                                    model.sendText(text)
+                                    text = ""
+                                }) { Text(stringResource(R.string.keyboard_send)) }
+                                TextButton({ model.textKey(TextAction.BACKSPACE) }) { Text("⌫") }
+                                TextButton({ model.textKey(TextAction.ENTER) }) { Text("⏎") }
+                            }
                         }
                     }
+                    PanelSwitch(
+                        R.drawable.ic_touch, R.string.touchpad,
+                        state.mode == ViewerMode.TOUCHPAD,
+                        { model.setMode(if (it) ViewerMode.TOUCHPAD else ViewerMode.CONTROL) },
+                        R.string.touchpad_help,
+                    )
+                    PanelSwitch(
+                        R.drawable.ic_remote, R.string.remote_control,
+                        state.mode == ViewerMode.REMOTE,
+                        { model.setMode(if (it) ViewerMode.REMOTE else ViewerMode.CONTROL) },
+                        R.string.remote_help,
+                    )
+                    if (state.canTouch) {
+                        PanelAction(R.drawable.ic_notifications, R.string.notifications) {
+                            model.press(RemoteButton.NOTIFICATIONS)
+                            onDone()
+                        }
+                        PanelAction(R.drawable.ic_play, R.string.next_macros) {
+                            tools.sheet = SessionSheet.Macros
+                            onDone()
+                        }
+                        PanelAction(R.drawable.ic_volume, R.string.next_voice) {
+                            tools.sheet = SessionSheet.Voice
+                            onDone()
+                        }
+                        PanelSwitch(R.drawable.ic_person, R.string.next_face, tools.face, { on ->
+                            if (on && !hasPermission(context, Manifest.permission.CAMERA)) askCamera.launch(Manifest.permission.CAMERA) else tools.face = on
+                        }, R.string.next_face_help)
+                    }
+                    if (state.canTouch && state.offers(Caps.HELP)) {
+                        PanelSwitch(R.drawable.ic_help, R.string.help_mode, tools.help, { tools.help = it }, R.string.help_mode_help)
+                    }
+                    PanelSwitch(R.drawable.ic_pointer, R.string.pointer, tools.pointer, { tools.pointer = it }, R.string.pointer_help)
+                    if (tools.pointer) {
+                        PanelAction(R.drawable.ic_close, R.string.pointer_clear) {
+                            model.pointer(PointerAction.CLEAR, 0f, 0f)
+                        }
+                    }
+                    if (state.canTouch && state.offers(Caps.CURSOR)) {
+                        PanelSwitch(R.drawable.ic_touch, R.string.cursor_there, cursorThere, model::setCursorThere, R.string.cursor_there_help)
+                    }
                 }
             }
-            open(SessionAction.SCREENSHOT)
-            open(SessionAction.ANNOTATE)
-            open(SessionAction.READ_SCREEN)
-            if (!compact) PanelAction(R.drawable.ic_record, if (state.recording) R.string.record_stop else R.string.record) {
-                tools.clip = false
-                tools.toggleRecording()
-                onDone()
+            section(
+                PanelGroup.PICTURE,
+                R.string.zoom to tools.zoom, R.string.dim to state.dimmed, R.string.blackout to state.blackout,
+                R.string.orientation_lock to state.orientationLocked,
+            ) {
+                PanelSwitch(R.drawable.ic_zoom, R.string.zoom, tools.zoom, { tools.zoom = it }, R.string.zoom_help)
+                PanelSwitch(R.drawable.ic_tv, R.string.next_cinema, tools.cinema, { tools.cinema = it; onDone() }, R.string.next_cinema_help)
+                if (state.mayAct && !state.mode.pictureOnly) ProfileChoice(state, model)
+                if (state.mayAct) {
+                    PanelSwitch(R.drawable.ic_brightness_low, R.string.dim, state.dimmed, { model.toggleDim() })
+                    PanelSwitch(R.drawable.ic_lock, R.string.blackout, state.blackout, model::setBlackout, R.string.blackout_help)
+                    PanelSwitch(R.drawable.ic_rotate, R.string.orientation_lock, state.orientationLocked, {
+                        model.setOrientationLocked(
+                            it,
+                            landscape = (state.phase as? ViewerPhase.Showing)?.let { phase -> phase.size.width > phase.size.height } ?: false,
+                        )
+                    })
+                }
+                if (!compact) PanelAction(R.drawable.ic_pip, R.string.pip) {
+                    onPip()
+                    onDone()
+                }
             }
-            if (!compact) PanelAction(R.drawable.ic_pip, R.string.pip) {
-                onPip()
-                onDone()
+            if (state.spectatorOf == null) {
+                section(
+                    PanelGroup.SOUND,
+                    R.string.sound to state.soundOn, R.string.next_captions to tools.captions, R.string.next_intercom to tools.talking,
+                ) {
+                    PanelSwitch(R.drawable.ic_volume, R.string.sound, state.soundOn, model::setSound, R.string.sound_help)
+                    if (state.soundOn) {
+                        Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Icon(painterResource(R.drawable.ic_volume_off), stringResource(R.string.mute))
+                            Slider(state.volume, model::setVolume, Modifier.weight(1f))
+                            Icon(painterResource(R.drawable.ic_volume), stringResource(R.string.volume))
+                        }
+                    }
+                    open(SessionAction.MEDIA)
+                    if (state.mayAct && state.offers(Caps.NEXT)) {
+                        PanelSwitch(R.drawable.ic_notifications, R.string.next_captions, tools.captions, {
+                            tools.captions = it
+                            model.sendFeature(Message.Feature("voice-listen", if (it) 1 else 0))
+                        }, R.string.next_captions_help)
+                        PanelSwitch(R.drawable.ic_volume, R.string.next_intercom, tools.talking, { on ->
+                            if (on && !hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
+                                askMic.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                tools.talking = on
+                                if (on) onDone()
+                            }
+                        }, R.string.next_intercom_help)
+                    }
+                }
             }
-            PanelAction(R.drawable.ic_file, R.string.send_file) { pickFile.launch("*/*") }
-            PanelAction(R.drawable.ic_clipboard, R.string.clipboard_send) {
-                model.currentLink()?.let(graph.inbox::sendClipboard)
-            }
-            PanelAction(R.drawable.ic_clipboard, R.string.clipboard_ask) {
-                model.currentLink()?.let(graph.inbox::requestClipboard)
-            }
-            PanelSwitch(R.drawable.ic_tv, R.string.next_cinema, tools.cinema, { tools.cinema = it; onDone() }, R.string.next_cinema_help)
-            PanelAction(R.drawable.ic_file, R.string.next_reading) {
-                tools.sheet = SessionSheet.Reader
-                onDone()
-            }
-            PanelAction(R.drawable.ic_clipboard, R.string.next_copy_image) {
-                tools.capture()?.let { ImageClipboard.copyBitmap(context, it) }
-                onDone()
-            }
-            if (!compact && !state.recording) {
-                PanelAction(R.drawable.ic_record, R.string.next_clip) {
-                    tools.clip = true
+            section(PanelGroup.KEEP, R.string.record to state.recording) {
+                open(SessionAction.SCREENSHOT)
+                open(SessionAction.ANNOTATE)
+                open(SessionAction.READ_SCREEN)
+                if (!compact) PanelAction(R.drawable.ic_record, if (state.recording) R.string.record_stop else R.string.record) {
+                    tools.clip = false
                     tools.toggleRecording()
                     onDone()
                 }
-            }
-            if (state.canTouch) {
-                PanelAction(R.drawable.ic_play, R.string.next_macros) {
-                    tools.sheet = SessionSheet.Macros
-                    onDone()
-                }
-                PanelAction(R.drawable.ic_volume, R.string.next_voice) {
-                    tools.sheet = SessionSheet.Voice
-                    onDone()
-                }
-                PanelSwitch(R.drawable.ic_person, R.string.next_face, tools.face, { on ->
-                    if (on && !hasPermission(context, Manifest.permission.CAMERA)) askCamera.launch(Manifest.permission.CAMERA) else tools.face = on
-                }, R.string.next_face_help)
-            }
-            if (state.mayAct && state.offers(Caps.NEXT)) {
-                PanelSwitch(R.drawable.ic_notifications, R.string.next_captions, tools.captions, {
-                    tools.captions = it
-                    model.sendFeature(Message.Feature("voice-listen", if (it) 1 else 0))
-                }, R.string.next_captions_help)
-                PanelSwitch(R.drawable.ic_volume, R.string.next_intercom, tools.talking, { on ->
-                    if (on && !hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
-                        askMic.launch(Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        tools.talking = on
-                        if (on) onDone()
+                if (!compact && !state.recording) {
+                    PanelAction(R.drawable.ic_record, R.string.next_clip) {
+                        tools.clip = true
+                        tools.toggleRecording()
+                        onDone()
                     }
-                }, R.string.next_intercom_help)
-                PanelAction(R.drawable.ic_help, R.string.next_help_button) {
-                    model.sendFeature(Message.Feature("help", 1, 60, graph.deviceName()))
+                }
+                PanelAction(R.drawable.ic_clipboard, R.string.next_copy_image) {
+                    tools.capture()?.let { ImageClipboard.copyBitmap(context, it) }
                     onDone()
                 }
-                PanelAction(R.drawable.ic_clock, R.string.next_timer) {
-                    tools.sheet = SessionSheet.Timer
+                PanelAction(R.drawable.ic_file, R.string.next_reading) {
+                    tools.sheet = SessionSheet.Reader
                     onDone()
+                }
+                PanelAction(R.drawable.ic_file, R.string.send_file) { pickFile.launch("*/*") }
+                PanelAction(R.drawable.ic_clipboard, R.string.clipboard_send) {
+                    model.currentLink()?.let(graph.inbox::sendClipboard)
+                }
+                PanelAction(R.drawable.ic_clipboard, R.string.clipboard_ask) {
+                    model.currentLink()?.let(graph.inbox::requestClipboard)
                 }
             }
-            PanelAction(R.drawable.ic_settings, R.string.bar_title) {
-                tools.sheet = SessionSheet.Bar
-                onDone()
+            section(PanelGroup.SESSION, R.string.peer_notifications to (peerNotifications && state.mayAct && state.offers(Caps.NOTIFICATIONS))) {
+                if (state.canTouch) {
+                    PanelAction(R.drawable.ic_swap, R.string.invert) { model.invert() }
+                    if (state.offers(Caps.HANDOVER)) {
+                        PanelAction(R.drawable.ic_send, R.string.hand_over) {
+                            tools.sheet = SessionSheet.HandOver
+                            onDone()
+                        }
+                    }
+                }
+                if (state.mayAct && state.offers(Caps.NOTIFICATIONS)) {
+                    PanelSwitch(
+                        R.drawable.ic_bell, R.string.peer_notifications, peerNotifications, model::setPeerNotifications,
+                        when (state.notifications.takeIf { peerNotifications }) {
+                            NotificationSharing.OFF_THERE -> R.string.peer_notifications_off
+                            NotificationSharing.NEEDS_PERMISSION -> R.string.peer_notifications_permission
+                            else -> R.string.peer_notifications_help
+                        },
+                    )
+                }
+                if (state.mayAct && state.offers(Caps.NEXT)) {
+                    PanelAction(R.drawable.ic_help, R.string.next_help_button) {
+                        model.sendFeature(Message.Feature("help", 1, 60, graph.deviceName()))
+                        onDone()
+                    }
+                    PanelAction(R.drawable.ic_clock, R.string.next_timer) {
+                        tools.sheet = SessionSheet.Timer
+                        onDone()
+                    }
+                }
+                PanelAction(R.drawable.ic_settings, R.string.bar_title) {
+                    tools.sheet = SessionSheet.Bar
+                    onDone()
+                }
             }
         }
+    }
+}
+
+/** Os assuntos do painel. Só um fica aberto por vez. */
+private enum class PanelGroup(@param:DrawableRes val icon: Int, @param:StringRes val title: Int, @param:StringRes val help: Int) {
+    CONTROL(R.drawable.ic_touch, R.string.group_control, R.string.group_control_help),
+    PICTURE(R.drawable.ic_mirror, R.string.group_picture, R.string.group_picture_help),
+    SOUND(R.drawable.ic_volume, R.string.group_sound, R.string.group_sound_help),
+    KEEP(R.drawable.ic_send, R.string.group_keep, R.string.group_keep_help),
+    SESSION(R.drawable.ic_settings, R.string.group_session, R.string.group_session_help),
+}
+
+/** Fechado, o grupo conta o que tem dentro ou, se houver algo ligado, o que é. */
+@Composable
+private fun PanelSection(kind: PanelGroup, on: List<String>, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val state = stringResource(if (open) R.string.menu_open else R.string.menu_closed)
+    val whole = remember { BringIntoViewRequester() }
+    LaunchedEffect(open) {
+        if (open) {
+            // Depois de abrir, para o tamanho já ser o final.
+            delay(300)
+            whole.bringIntoView()
+        }
+    }
+    Column(Modifier.bringIntoViewRequester(whole)) {
+        ListItem(
+            onClick = onToggle,
+            modifier = Modifier.semantics { stateDescription = state },
+            leadingContent = { Icon(painterResource(kind.icon), null, tint = colors.primary) },
+            trailingContent = { Icon(painterResource(if (open) R.drawable.ic_up else R.drawable.ic_down), null) },
+            supportingContent = {
+                if (on.isEmpty()) Text(stringResource(kind.help))
+                else Text(stringResource(R.string.group_on, on.joinToString(", ")), color = colors.primary)
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        ) { Text(stringResource(kind.title), style = MaterialTheme.typography.titleMediumEmphasized) }
+        AnimatedVisibility(
+            open,
+            enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+            exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) { Column(Modifier.background(colors.surfaceContainerLow)) { content() } }
     }
 }
 

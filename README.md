@@ -47,7 +47,8 @@ O app tem quatro abas:
 No celular as abas ficam embaixo, com o **+** para parear ao lado. Em janelas maiores elas vão para o topo; com largura de
 sobra, como num tablet deitado, viram uma barra lateral, que dá para esconder.
 
-Durante a sessão, o painel de opções traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),
+Durante a sessão, o painel de opções deixa volume, brilho, **Só ver** e **Bloquear e sair** à mão e separa o resto em **Controle**,
+**Imagem**, **Som e voz**, **Guardar e enviar** e **Sessão**. Ele traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),
 controle remoto para TV (D-pad, OK, volume), som do outro aparelho, teclado de quem controla, ponteiro de apresentação,
 escurecer a tela do controlado até o brilho mínimo, travar a orientação, captura da tela remota, gravação, janela flutuante (PiP),
 envio de arquivos, copiar e colar, inverter quem controla e bloquear e sair. Gestos de três dedos: para a esquerda volta,

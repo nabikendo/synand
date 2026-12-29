@@ -64,7 +64,7 @@ import kotlin.math.roundToInt
  * - "speed" a=1 bloco (responde a=2 com os mesmos dados), a=6 ping (responde a=7),
  *   a=3 bloco de medição em massa, a=4 fim (responde a=5 com bytes e tempo).
  * - "vpn-info" responde o estado da VPN/Tailscale deste aparelho.
- * - "drawer-list" / "drawer-add" (text=nome, data=bytes) / "drawer-remove" (a=id).
+ * - "drawer-list" / "drawer-add" (text=nome, data=bytes). Apagar, só no próprio aparelho.
  * - "scan-batch" a=1 página JPEG em data, a=2 fechar PDF (text=nome), a=0 limpar.
  * - "clip-auto" a=0 desliga a sincronização automática neste aparelho; a=1 é recusado:
  *   remoto nunca liga o opt-in, ligar só pelo interruptor local deste aparelho.
@@ -138,15 +138,6 @@ class NextNet(
                 reply(
                     if (part == null) Message.Feature("drawer-file-result", 0, 0, tr(R.string.este_arquivo_nao_esta_mais_na))
                     else Message.Feature("drawer-file-result", part.second, 1, "", part.first),
-                )
-            }
-            "drawer-remove" -> io.launch {
-                val removed = drawer.remove(feature.a)
-                reply(
-                    Message.Feature(
-                        "drawer-result", feature.a, if (removed) 1 else 0,
-                        if (removed) tr(R.string.removido_da_gaveta) else tr(R.string.nao_deu_para_remover_so_apago),
-                    ),
                 )
             }
             "scan-batch" -> io.launch {

@@ -19,6 +19,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.net.NfcPairing
+import io.github.nabikendo.synand.net.PeerStore
 import io.github.nabikendo.synand.next.Macro
 import io.github.nabikendo.synand.next.NextAction
 import io.github.nabikendo.synand.next.NextAutomationRule
@@ -59,6 +60,7 @@ import synand.core.LinkServer
 import synand.core.Message
 import synand.core.PairingCode
 import synand.core.Peer
+import synand.core.PeerPermission
 import synand.core.RemoteButton
 import synand.core.SessionProfile
 import synand.core.TouchAction
@@ -405,6 +407,62 @@ class ContinuityTest {
         val list = inbox.next<Message.Feature> { it.kind == "app-list-result" }
         assertTrue("sem o app Configurações", list.text.lines().any { it.startsWith("com.android.settings|") })
         assertTrue("a sessão caiu", graph.host.state.value is HostController.State.Mirroring)
+    }
+
+    @Test
+    fun cadaAparelhoSoFazOQueFoiLiberado() {
+        val (link, inbox) = connect()
+        fun ask(kind: String, a: Long = 0, text: String = ""): Message.Feature {
+            link.send(Message.Feature(kind, a, 0, text))
+            return inbox.next { it.kind.endsWith("-result") }
+        }
+        val peer = Device.waitFor("aparelho pareado") { graph.peers.all.value.singleOrNull() }
+        fun allow(vararg permissions: PeerPermission) = graph.peers.update(peer.fingerprint) { it.copy(permissions = permissions.toSet()) }
+
+        // Recém-pareado e sem sessão: nem apps, nem gaveta, nem apagar.
+        assertEquals("abriu a lista de apps", 0L, ask("app-list").b)
+        assertEquals("abriu um app", 0L, ask("task", 1, "com.android.settings").b)
+        assertEquals("abriu a gaveta", 0L, ask("drawer-list").b)
+
+        // Cada permissão libera só a sua parte, com o aparelho já conectado.
+        allow(PeerPermission.READ_DRAWER)
+        assertEquals(1L, ask("drawer-list").b)
+        assertEquals(0L, ask("app-list").b)
+        allow(PeerPermission.COMMAND)
+        assertEquals(1L, ask("app-list").b)
+        assertEquals(0L, ask("drawer-list").b)
+
+        // Nem com tudo liberado alguém apaga de longe.
+        val name = "synand-permissao-${System.currentTimeMillis()}.txt"
+        val item = graph.nextNet.drawer.addBytes(name, "guardado".toByteArray())!!
+        try {
+            allow(*PeerPermission.entries.toTypedArray())
+            assertEquals(0L, ask("drawer-remove", item.id).b)
+            assertTrue("o arquivo sumiu", graph.nextNet.drawer.list().any { it.id == item.id })
+        } finally {
+            graph.nextNet.drawer.remove(item.id)
+        }
+
+        // A apresentação do aparelho numa conexão nova não devolve o que foi tirado.
+        allow()
+        graph.peers.save(Peer(peer.fingerprint, "Nome novo", "127.0.0.1", 1, permissions = PeerPermission.entries.toSet()))
+        assertEquals(emptySet<PeerPermission>(), graph.peers.find(peer.fingerprint)!!.permissions)
+        assertEquals("a escolha não foi guardada", emptySet<PeerPermission>(), PeerStore(context).find(peer.fingerprint)!!.permissions)
+    }
+
+    @Test
+    fun permissoesDoAparelhoMudamPeloCartao() {
+        val fake = Fake("Tablet da sala")
+        openApp()
+        Device.tap("Mais opções")
+        Device.scrollTo("O que ele pode fazer aqui")
+        Device.tap("O que ele pode fazer aqui")
+        Device.waitFor("permissões") { Unit.takeIf { Device.isShowing("Ver e baixar da gaveta") } }
+        Device.screenshot("permissoes-do-aparelho")
+        Device.tap("Ver e baixar da gaveta")
+        Device.waitFor("permissão guardada") {
+            Unit.takeIf { graph.peers.find(fake.identity.fingerprint)?.permissions == setOf(PeerPermission.READ_DRAWER, PeerPermission.ADD_TO_DRAWER) }
+        }
     }
 
     @Test

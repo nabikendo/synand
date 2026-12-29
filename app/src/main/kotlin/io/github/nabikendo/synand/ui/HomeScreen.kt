@@ -375,6 +375,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
     var renaming by remember { mutableStateOf(false) }
     var mismatchOpen by remember { mutableStateOf(false) }
     var choosingPair by remember { mutableStateOf(false) }
+    var permitting by remember { mutableStateOf(false) }
     var photoTick by remember { mutableIntStateOf(0) }
     var focused by remember { mutableStateOf(false) }
 
@@ -616,6 +617,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                         } else {
                             null
                         },
+                        PeerAction(R.drawable.ic_lock, R.string.peer_permissions, R.string.peer_permissions_help) { permitting = true },
                         PeerAction(R.drawable.ic_edit, R.string.rename) { renaming = true },
                         PeerAction(R.drawable.ic_star, if (peer.favorite) R.string.unfavorite else R.string.favorite) {
                             graph.peers.update(peer.fingerprint) { it.copy(favorite = !it.favorite) }
@@ -635,6 +637,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
             ),
         ) { sheet = false }
     }
+    if (permitting) PeerPermissionsDialog(peer) { permitting = false }
     if (choosingPair) {
         AlertDialog(
             onDismissRequest = { choosingPair = false },

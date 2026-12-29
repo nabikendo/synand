@@ -35,6 +35,8 @@ class Peer(
     val favorite: Boolean = false,
     val lastSeenMs: Long = 0,
     val guest: Boolean = false,
+    /** Escolha deste lado; nunca vem do outro aparelho. */
+    val permissions: Set<PeerPermission> = PeerPermission.DEFAULT,
 ) {
     val displayName: String get() = nickname.ifBlank { name }
     fun has(capability: Int) = capabilities and capability != 0
@@ -45,7 +47,8 @@ class Peer(
         battery: Int = this.battery, charging: Boolean = this.charging,
         nickname: String = this.nickname, favorite: Boolean = this.favorite,
         lastSeenMs: Long = this.lastSeenMs, guest: Boolean = this.guest,
-    ) = Peer(fingerprint, name, host, port, isTablet, kind, appVersion, capabilities, battery, charging, nickname, favorite, lastSeenMs, guest)
+        permissions: Set<PeerPermission> = this.permissions,
+    ) = Peer(fingerprint, name, host, port, isTablet, kind, appVersion, capabilities, battery, charging, nickname, favorite, lastSeenMs, guest, permissions)
 }
 
 data class Endpoint(val host: String, val port: Int) {

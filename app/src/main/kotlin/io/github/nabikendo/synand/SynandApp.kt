@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import synand.core.Caps
 import synand.core.EndReason
+import synand.core.FeatureRule
+import synand.core.allows
+import synand.core.featureRule
 import synand.core.Endpoint
 import synand.core.GuestTokens
 import synand.core.Identity
@@ -341,6 +344,29 @@ class Graph(private val app: Application) {
     /** Faz o outro aparelho tocar. Devolve false se ele não respondeu. */
     suspend fun ring(peer: Peer): Boolean = tell(peer, Message.Ring)
 
+    /** Último aviso de pedido recusado, por aparelho: pedidos repetidos não enchem a tela. */
+    private val refusedAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Todo pedido de outro aparelho entra por aqui, venha pela conexão que vier, e só passa com a permissão dele.
+     * [onDevice]: pode mexer neste aparelho; nas conexões que saem daqui só chegam respostas e trechos.
+     */
+    fun onFeature(from: Peer, feature: Message.Feature, onDevice: Boolean = false, reply: (Message) -> Unit) {
+        val peer = peers.find(from.fingerprint)
+        val rule = featureRule(feature)
+        if (!rule.allows(peer?.permissions.orEmpty(), host.isControlledBy(from.fingerprint))) {
+            val name = peer?.displayName ?: from.displayName
+            val answer = if (rule == FeatureRule.Never) tr(R.string.peer_never) else tr(R.string.peer_refused, deviceName())
+            reply(Message.Feature("${feature.kind}-result", feature.a, 0, answer))
+            val now = android.os.SystemClock.elapsedRealtime()
+            val last = refusedAtMs.put(from.fingerprint, now)
+            if (rule != FeatureRule.Never && (last == null || now - last > 30_000)) inbox.events.tryEmit(tr(R.string.peer_asked, name))
+            return
+        }
+        if (onDevice && nextHost.handle(feature, reply)) return
+        if (!nextNet.handle(feature, reply)) nextVoice.handle(feature, reply)
+    }
+
     /** Manda um recurso da versão nova; aparelho antigo nem recebe (não anuncia Caps.NEXT). */
     suspend fun sendFeature(peer: Peer, feature: Message.Feature): Boolean =
         peer.has(Caps.NEXT) && tell(peer, feature)
@@ -364,10 +390,7 @@ class Graph(private val app: Application) {
                 override fun onMessage(message: Message) {
                     when {
                         message is Message.Feature && message.kind.endsWith("-result") -> answer.complete(message)
-                        message is Message.Feature -> {
-                            nextNet.handle(message) { link.send(it) }
-                            nextVoice.handle(message) { link.send(it) }
-                        }
+                        message is Message.Feature -> onFeature(peer, message) { link.send(it) }
                         else -> inbox.handle(link, message)
                     }
                 }
@@ -404,7 +427,7 @@ class Graph(private val app: Application) {
                     // o resto continua caindo na caixa de entrada, como nas outras
                     // conexões curtas.
                     if (message is Message.Feature) {
-                        nextNet.handle(message) { link.send(it) }
+                        onFeature(peer, message) { link.send(it) }
                     } else {
                         inbox.handle(link, message)
                     }

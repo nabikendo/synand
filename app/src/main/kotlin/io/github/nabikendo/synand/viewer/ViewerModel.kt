@@ -928,8 +928,7 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                         }
                         // O resultado do que foi pedido daqui, para nada falhar calado.
                         if (message.kind in ANSWERS && message.text.isNotBlank()) graph.inbox.events.tryEmit(message.text)
-                        graph.nextNet.handle(message) { link?.send(it) }
-                        graph.nextVoice.handle(message) { link?.send(it) }
+                        link?.let { open -> graph.onFeature(open.peer, message) { open.send(it) } }
                     }
                 }
                 is Message.End -> end(

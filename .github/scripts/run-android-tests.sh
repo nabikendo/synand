@@ -10,6 +10,11 @@ mkdir -p android-results
 "$adb" logcat -c
 # Os testes procuram os textos em português, e o emulador vem em inglês.
 "$adb" shell cmd locale set-app-locales "$app" --user 0 --locales pt-BR || exit 1
+# Um aviso que abre por cima da tela recebe o toque do teste e cobre a imagem conferida. Ele continua na lista de avisos.
+"$adb" shell settings put global heads_up_notifications_enabled 0 || exit 1
+# O emulador simula um lugar escuro, e nele o Android 17 troca o protetor de tela do app pelo dele, às vezes fechando os dois.
+"$adb" emu sensor set light 500 || exit 1
+"$adb" emu sensor get light
 
 # Um teste por vez: se o app cair, os outros ainda rodam.
 runner="$app.test/$app.TestRunner"

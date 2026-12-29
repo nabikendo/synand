@@ -1,5 +1,7 @@
 package io.github.nabikendo.synand
 
+import io.github.nabikendo.synand.host.ControlService
+import synand.core.RemoteButton
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -146,7 +148,9 @@ class ManyDevicesTest {
         assertTrue("aceitou um aparelho desconhecido", !firstInbox.next<Message.HandOverReply>().ready)
         val (early, earlyInbox) = connect(second, "Tablet de teste", token = null)
         early.send(Message.StartMirror(1280, 720))
-        assertEquals("entrou sem autorização", EndReason.BUSY, earlyInbox.next<Message.End>().reason)
+        assertTrue("entrou sem autorização", earlyInbox.next<Message.HostState>().awaitingConsent)
+        early.end(EndReason.FINISHED)
+        Device.waitFor("desistência") { Unit.takeIf { graph.host.audience.asking.value == null } }
 
         first.send(Message.HandOver(second.fingerprint))
         assertTrue(firstInbox.next<Message.HandOverReply>().ready)
@@ -158,6 +162,100 @@ class ManyDevicesTest {
         nextInbox.next<Message.VideoFrame> { it.key }
         assertEquals(EndReason.FINISHED, firstInbox.next<Message.End>().reason)
         assertEquals("Tablet de teste", (graph.host.state.value as HostController.State.Mirroring).peerName)
+    }
+
+    private fun answer(label: String) {
+        Device.waitFor("pergunta") { graph.host.audience.asking.value }
+        Device.waitFor("resposta aceita", 30_000) {
+            if (graph.host.audience.asking.value == null) return@waitFor Unit
+            Device.tapIfShowing(label)
+            null
+        }
+    }
+
+    @Test
+    fun outrosAssistemComConfirmacaoESemControlar() {
+        val control = Device.enableControl()
+        val (first, firstInbox) = connect(Identity.generate(), "Celular de teste")
+        first.send(Message.StartMirror(1280, 720))
+        firstInbox.next<Message.VideoConfig>()
+        firstInbox.next<Message.VideoFrame> { it.key }
+
+        val second = Identity.generate()
+        val (watcher, watcherInbox) = connect(second, "Tablet de teste")
+        watcher.send(Message.StartMirror(960, 540))
+        assertTrue("não perguntou", watcherInbox.next<Message.HostState>().awaitingConsent)
+        Device.waitFor("pergunta na tela") { Unit.takeIf { Device.isShowing("Permitir") } }
+        Device.screenshot("assistir-pergunta")
+        assertTrue("mandou imagem antes da resposta", watcherInbox.messages.none { it is Message.VideoConfig || it is Message.VideoFrame })
+
+        // Outro pedido com a pergunta aberta não passa na frente.
+        val (third, thirdInbox) = connect(Identity.generate(), "Outro tablet")
+        third.send(Message.StartMirror(960, 540))
+        assertEquals(EndReason.BUSY, thirdInbox.next<Message.End>().reason)
+
+        answer("Permitir")
+        val state = watcherInbox.next<Message.HostState>()
+        assertTrue("$state", !state.awaitingConsent && !state.controlEnabled)
+        assertEquals("Celular de teste", watcherInbox.next<Message.Feature> { it.kind == "spectator" }.text)
+        watcherInbox.next<Message.VideoConfig>()
+        watcherInbox.next<Message.VideoFrame> { it.key }
+        assertEquals("Tablet de teste", firstInbox.next<Message.Feature> { it.kind == "audience" }.text)
+
+        // Quem assiste não toca nem liga o som; quem controla continua no comando.
+        openApp()
+        Device.waitFor("app aberto") { Unit.takeIf { Device.isShowing("Tablet de teste também está vendo") } }
+        Device.screenshot("assistir-cartao")
+        watcher.send(Message.Press(RemoteButton.HOME))
+        watcher.send(Message.SetAudio(true))
+        assertTrue(!watcherInbox.next<Message.AudioState>().enabled)
+        Thread.sleep(1_000)
+        assertTrue("obedeceu a quem só assiste", Device.isShowing("Tablet de teste também está vendo"))
+
+        // Uma queda curta não pergunta de novo.
+        watcher.close()
+        Device.waitFor("queda") { Unit.takeIf { graph.host.audience.members.value.isEmpty() } }
+        val (back, backInbox) = connect(second, "Tablet de teste", token = null)
+        back.send(Message.Feature("resume", 960, 540))
+        assertEquals(1L, backInbox.next<Message.Feature> { it.kind == "resume-result" }.b)
+        backInbox.next<Message.VideoFrame> { it.key }
+
+        // Tirado por quem está com o aparelho, não volta sozinho.
+        Device.waitFor("cartão") { Unit.takeIf { Device.isShowing("Tirar Tablet de teste") } }
+        Device.tap("Tirar Tablet de teste")
+        assertEquals(EndReason.FINISHED, backInbox.next<Message.End>().reason)
+        val (again, againInbox) = connect(second, "Tablet de teste", token = null)
+        again.send(Message.Feature("resume", 960, 540))
+        assertEquals(0L, againInbox.next<Message.Feature> { it.kind == "resume-result" }.b)
+
+        // A sessão de quem controla seguiu inteira.
+        first.send(Message.Press(RemoteButton.HOME))
+        Device.waitFor("início do Android") { Unit.takeIf { !Device.isShowing("Tirar Tablet de teste") } }
+        assertTrue(control === ControlService.current.value)
+        assertTrue(graph.host.state.value is HostController.State.Mirroring)
+    }
+
+    @Test
+    fun recusadoNaoAssisteEOFimValeParaTodos() {
+        Device.enableControl()
+        val (first, firstInbox) = connect(Identity.generate(), "Celular de teste")
+        first.send(Message.StartMirror(1280, 720))
+        firstInbox.next<Message.VideoFrame> { it.key }
+        val identity = Identity.generate()
+        val (refused, refusedInbox) = connect(identity, "Tablet de teste")
+        refused.send(Message.StartMirror(960, 540))
+        answer("Recusar")
+        assertEquals(EndReason.CONSENT_DENIED, refusedInbox.next<Message.End>().reason)
+        assertTrue("mandou imagem", refusedInbox.messages.none { it is Message.VideoFrame })
+
+        val (watcher, watcherInbox) = connect(identity, "Tablet de teste", token = null)
+        watcher.send(Message.StartMirror(960, 540))
+        answer("Permitir")
+        watcherInbox.next<Message.VideoFrame> { it.key }
+        first.end(EndReason.FINISHED)
+        assertEquals(EndReason.FINISHED, watcherInbox.next<Message.End>().reason)
+        Device.waitFor("fim da sessão") { graph.host.state.value.takeIf { it is HostController.State.Idle } }
+        assertTrue(graph.host.audience.members.value.isEmpty())
     }
 
     @Test
@@ -265,8 +363,7 @@ class ManyDevicesTest {
         // O contato é o mesmo do cartão: só confere que ele aceita consulta sem abrir sessão.
         assertNotNull(graph.peers.find(peer.identity.fingerprint))
 
-        Device.scrollTo("Ver histórico")
-        Device.tap("Ver histórico")
+        Device.tap("Histórico")
         Device.waitFor("histórico") { Unit.takeIf { Device.isShowing("Pelo cabo") || Device.isShowing("Histórico das conexões") } }
         Device.screenshot("historico")
         Device.shell("input keyevent KEYCODE_BACK")
@@ -280,6 +377,33 @@ class ManyDevicesTest {
         }
         graph.accessLog.clear()
         assertTrue(graph.accessLog.reports.value.isEmpty())
+    }
+
+    /** O cartão mostra só o principal; o resto está a um toque, no aparelho ou na aba Recursos. */
+    @Test
+    fun recursosFicamForaDaTelaInicial() {
+        Fake("Tablet da sala")
+        openApp()
+        Device.waitFor("cartão") { Unit.takeIf { Device.isShowing("Tablet da sala") && Device.isShowing("Controlar") && Device.isShowing("Só ver") } }
+        assertTrue("a tela inicial ainda mostra o touchpad", !Device.isShowing("Touchpad"))
+        Device.screenshot("inicio-simples")
+        Device.tap("Mais opções")
+        Device.waitFor("opções do aparelho") { Unit.takeIf { Device.isShowing("Touchpad") } }
+        Device.screenshot("opcoes-do-aparelho")
+        Device.scrollTo("Apelido")
+        Device.tap("Apelido")
+        Device.waitFor("janela do nome") { Unit.takeIf { Device.isShowing("Salvar") } }
+        Device.tap("Cancelar")
+
+        Device.tap("Recursos")
+        Device.waitFor("aba Recursos") { Unit.takeIf { Device.isShowing("Gaveta da casa") } }
+        Device.screenshot("recursos")
+        Device.scrollTo("Sua rede")
+        Device.tap("Sua rede")
+        Device.waitFor("página da rede") { Unit.takeIf { Device.isShowing("Diagnóstico do Wi-Fi") } }
+        Device.shell("input keyevent KEYCODE_BACK")
+        // Volta para a aba de onde saiu, e não para o início.
+        Device.waitFor("volta à aba") { Unit.takeIf { Device.isShowing("Compatibilidade") || Device.isShowing("Diagnóstico") } }
     }
 
     @Test

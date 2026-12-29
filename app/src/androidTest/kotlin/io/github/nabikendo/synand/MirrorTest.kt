@@ -344,6 +344,7 @@ class MirrorTest {
     @Test
     fun cinemaMostraAImagemSemBotoesEOToqueTrazOsControles() = withViewer("cinema-video") {
         Device.tap("Mais opções")
+        Device.tap("Imagem")
         Device.scrollTo("Modo cinema")
         Device.tap("Modo cinema")
         var problem: String? = "ainda não conferida"
@@ -429,6 +430,7 @@ class MirrorTest {
     fun gravarASessaoSalvaUmVideo() = withViewer("gravacao") {
         val started = System.currentTimeMillis() / 1000 - 1
         Device.tap("Mais opções")
+        Device.tap("Guardar e enviar")
         Device.scrollTo("Gravar sessão")
         Device.tap("Gravar sessão")
         inbox.next<Message.Recording> { it.on }

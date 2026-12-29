@@ -21,6 +21,7 @@ import io.github.nabikendo.synand.statusMessage
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import io.github.nabikendo.synand.viewer.ViewerMode
 import synand.core.AccessEntry
+import synand.core.Caps
 import synand.core.PointerAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,7 @@ import synand.core.routeOf
 
 /**
  * Lado de quem é espelhado. Recebe o pedido do outro aparelho, busca a confirmação na tela, transmite a
- * imagem e repassa os toques. Atende um aparelho por vez. O estado só muda na thread principal.
+ * imagem e repassa os toques. Um aparelho controla por vez; outros podem assistir junto, ver [audience]. O estado só muda na thread principal.
  */
 class HostController(private val context: Context) {
     sealed interface State {
@@ -71,16 +72,18 @@ class HostController(private val context: Context) {
         var projection: MediaProjection? = null
         var audio: HostAudio? = null
         var startedAtMs = 0L
-        var recording = false
         var media: HostMedia? = null
 
         /** Brilho escolhido à distância; null enquanto vale o do aparelho. */
         var brightness: Int? = null
     }
 
-    /** Quem está vendo esta tela está gravando a sessão. */
-    private val recordingState = MutableStateFlow(false)
-    val recording: StateFlow<Boolean> = recordingState
+    /** Quem está gravando a sessão, entre os que veem esta tela. */
+    private val recorders = LinkedHashSet<Link>()
+    private val recordingState = MutableStateFlow<String?>(null)
+    val recording: StateFlow<String?> = recordingState
+
+    val audience = Audience(context, { confirmed?.encoder?.refresh() }, ::onAudienceChange)
 
     private val background = CoroutineScope(Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
@@ -134,15 +137,23 @@ class HostController(private val context: Context) {
             }
 
             override fun onCongestion() {
-                confirmed?.takeIf { it.link === link }?.let {
-                    it.encoder?.onCongestion()
-                    it.camera?.onCongestion()
+                val current = confirmed ?: return
+                if (current.link === link) {
+                    current.encoder?.onCongestion()
+                    current.camera?.onCongestion()
+                } else {
+                    // O Wi-Fi fraco de quem só assiste não piora a imagem de quem controla.
+                    main.post { if (audience.has(link)) audience.refresh() }
                 }
             }
 
             override fun onClosed() {
                 context.graph.inbox.onLinkClosed(link)
-                main.post { session?.takeIf { it.link === link }?.let(::lost) }
+                main.post {
+                    setRecording(link, false)
+                    audience.onClosed(link)
+                    session?.takeIf { it.link === link }?.let(::lost)
+                }
             }
         })
     }
@@ -162,13 +173,44 @@ class HostController(private val context: Context) {
     fun askConsent() {
         val asking = session ?: return
         val question = if (asking.kind == Kind.CAMERA || asking.kind == Kind.COMMANDS) AskActivity::class.java else ConsentActivity::class.java
+        askOnScreen(question, context.getString(asking.kind.request, asking.link.peer.name))
+    }
+
+    /** Pergunta se outro aparelho pode assistir junto. */
+    fun askAudience() {
+        val link = audience.asking.value ?: return
+        askOnScreen(AskActivity::class.java, context.getString(R.string.wants_to_watch, link.peer.name))
+    }
+
+    fun onAudienceAnswer(allowed: Boolean) {
+        Notifications.cancelRequest(context)
+        val open = confirmed
+        audience.answer(allowed && open != null, open?.link?.peer?.displayName.orEmpty())
+    }
+
+    private fun onAudienceChange() {
+        val open = confirmed ?: return
+        val members = audience.members.value
+        open.link.takeIf { it.peer.capabilities and Caps.NEXT != 0 }
+            ?.send(Message.Feature("audience", members.size.toLong(), 0, members.joinToString { it.name }))
+        Notifications.updateMirroring(context)
+    }
+
+    private fun setRecording(link: Link, on: Boolean) {
+        if (!(if (on) recorders.add(link) else recorders.remove(link))) return
+        val name = recorders.lastOrNull()?.peer?.displayName
+        recordingState.value = name
+        if (name != null) Notifications.showRecording(context, name) else Notifications.cancelRecording(context)
+    }
+
+    private fun askOnScreen(question: Class<out Activity>, title: String) {
         val intent = Intent(context, question).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val control = ControlService.current.value
         when {
             // Um serviço de Acessibilidade pode abrir telas mesmo com o app fechado.
             control != null -> control.startActivity(intent)
             isAppVisible() -> context.startActivity(intent)
-            else -> Notifications.showRequest(context, intent, context.getString(asking.kind.request, asking.link.peer.name))
+            else -> Notifications.showRequest(context, intent, title)
         }
     }
 
@@ -245,7 +287,7 @@ class HostController(private val context: Context) {
         }, main)
         session.projection = projection
         session.encoder = session.request?.let { request ->
-            ScreenEncoder(context, projection, request, { session.link.send(it) }) {
+            ScreenEncoder(context, projection, request, { session.link.send(it); audience.show(it) }) {
                 main.post { finish(session, EndReason.FAILED) }
             }
         }
@@ -260,11 +302,13 @@ class HostController(private val context: Context) {
 
     /** Encerra a sessão do convidado, se houver uma: o código dele foi revogado. */
     fun stopGuest() {
+        audience.removeAll(EndReason.FINISHED) { it.peer.guest }
         session?.takeIf { it.link.peer.guest }?.let { finish(it, EndReason.FINISHED) }
     }
 
     /** O aparelho deixou de ser pareado: se estiver vendo esta tela, para agora. */
     fun stopPeer(fingerprint: String) {
+        audience.removeAll(EndReason.FINISHED) { it.peer.fingerprint == fingerprint }
         session?.takeIf { it.link.peer.fingerprint == fingerprint }?.let { finish(it, EndReason.FINISHED) }
     }
 
@@ -307,7 +351,7 @@ class HostController(private val context: Context) {
             return
         }
         if (message is Message.Feature) {
-            if (!link.peer.guest) {
+            if (!link.peer.guest && !audience.has(link)) {
                 val graph = context.graph
                 val handled = graph.nextHost.handle(message) { link.send(it) } ||
                     graph.nextNet.handle(message) { link.send(it) } ||
@@ -322,6 +366,10 @@ class HostController(private val context: Context) {
         if (context.graph.inbox.handle(link, message)) return
         if (message is Message.Ring) {
             if (!link.peer.guest) ring()
+            return
+        }
+        if (audience.has(link) || audience.asking.value === link) {
+            handleSpectator(link, message)
             return
         }
         val session = session?.takeIf { it.link === link } ?: return
@@ -372,16 +420,23 @@ class HostController(private val context: Context) {
             is Message.TextInput -> if (control) SynandKeyboard.current?.type(message)
             is Message.Quality -> if (session === confirmed) session.encoder?.setQuality(message)
             is Message.SetAudio -> if (session === confirmed && session.projection != null) setAudio(session, message.enabled)
-            is Message.Recording -> {
-                session.recording = message.on
-                recordingState.value = message.on
-                if (message.on) {
-                    Notifications.showRecording(context, link.peer.displayName)
-                } else {
-                    Notifications.cancelRecording(context)
-                }
-            }
+            is Message.Recording -> setRecording(link, message.on)
             is Message.Invert -> if (control) invert(session)
+            else -> Unit
+        }
+    }
+
+    /** Quem assiste não manda nada na sessão: nem toque, nem som, nem qualidade. */
+    private fun handleSpectator(link: Link, message: Message) {
+        when (message) {
+            is Message.End -> {
+                setRecording(link, false)
+                audience.remove(link, null)
+                if (audience.asking.value == null) Notifications.cancelRequest(context)
+            }
+            is Message.RequestKeyFrame -> audience.refresh()
+            is Message.SetAudio -> if (message.enabled) link.send(Message.AudioState(false, ""))
+            is Message.Recording -> if (audience.has(link)) setRecording(link, message.on)
             else -> Unit
         }
     }
@@ -422,9 +477,7 @@ class HostController(private val context: Context) {
         session.media?.stop()
         session.media = null
         session.brightness = null
-        session.recording = false
-        recordingState.value = false
-        Notifications.cancelRecording(context)
+        setRecording(old, false)
         NotificationRelay.sink = null
         ControlService.current.value?.reset()
         logAccess(session)
@@ -466,6 +519,8 @@ class HostController(private val context: Context) {
     /** O mesmo aparelho voltou depois de uma queda. Sem sessão para retomar, diz isso em vez de abrir uma pergunta. */
     private fun resume(link: Link, wanted: Message.Feature) {
         val open = session?.takeIf { it === confirmed && it.kind == Kind.SCREEN && it.link.peer.fingerprint == link.peer.fingerprint }
+        val watching = confirmed?.takeIf { it !== open && it.kind == Kind.SCREEN }
+        if (watching != null && audience.resume(link, watching.link.peer.displayName)) return
         link.send(Message.Feature("resume-result", 0, if (open != null) 1 else 0))
         if (open == null) return
         val old = open.link
@@ -555,6 +610,8 @@ class HostController(private val context: Context) {
             link.end(EndReason.FINISHED)
             return
         }
+        // Quem pede de novo desiste do pedido ou do lugar anterior.
+        audience.removeAll(EndReason.FINISHED) { it !== link && it.peer.fingerprint == link.peer.fingerprint }
         val previous = session
         if (request != null && routeOf(link.peer.host) == Route.BLUETOOTH) {
             // Vídeo não cabe no Bluetooth.
@@ -563,6 +620,14 @@ class HostController(private val context: Context) {
         }
         if (previous != null && previous === confirmed && kind == Kind.SCREEN && request != null && !link.peer.guest && handOver.redeem(link.peer.fingerprint)) {
             continueWith(previous, link, request)
+            return
+        }
+        val canWatch = previous != null && previous === confirmed && previous.kind == Kind.SCREEN && !previous.link.isClosed &&
+            previous.link.peer.fingerprint != link.peer.fingerprint && kind == Kind.SCREEN
+        if (canWatch && audience.hasRoom) {
+            audience.ask(link)
+            endWithInvite(link) { audience.remove(link, EndReason.FINISHED) }
+            askAudience()
             return
         }
         val busy = context.graph.viewing.value || context.graph.web.isActive ||
@@ -574,13 +639,15 @@ class HostController(private val context: Context) {
         previous?.let { finish(it, EndReason.FINISHED) }
         val next = Session(link, kind, request, frontCamera)
         session = next
-        if (link.peer.guest) {
-            // O convite vale até a hora mostrada na tela, inclusive para quem já entrou.
-            main.postDelayed({ finish(next, EndReason.FINISHED) }, guests.expiresAtMs - System.currentTimeMillis())
-        }
+        endWithInvite(link) { finish(next, EndReason.FINISHED) }
         status.value = State.AwaitingConsent(link.peer.name, kind)
         next.sendState()
         askConsent()
+    }
+
+    /** O convite vale até a hora mostrada na tela, inclusive para quem já entrou. */
+    private fun endWithInvite(link: Link, end: () -> Unit) {
+        if (link.peer.guest) main.postDelayed(end, context.graph.guestTokens.expiresAtMs - System.currentTimeMillis())
     }
 
     private fun finish(ending: Session, reason: EndReason?) {
@@ -589,8 +656,8 @@ class HostController(private val context: Context) {
         confirmed = null
         handOver.revoke()
         logAccess(ending)
-        recordingState.value = false
-        Notifications.cancelRecording(context)
+        audience.clear()
+        recorders.toList().forEach { setRecording(it, false) }
         context.graph.sessionEnded(ending.link)
         NotificationRelay.sink = null
         // Legendas e interfone não podem seguir com o microfone daqui depois da sessão.

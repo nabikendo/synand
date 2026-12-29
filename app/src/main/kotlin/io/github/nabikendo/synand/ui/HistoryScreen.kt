@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,16 +49,21 @@ import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.tr
 import java.text.DateFormat
 import java.util.Date
+import synand.core.AccessEntry
 import synand.core.LinkQuality
 import synand.core.Route
 import synand.core.SessionReport
+import synand.core.TrafficSample
 
-/** Como foi cada sessão aberta deste aparelho: atraso, dados e bateria. */
+/** Como foi cada sessão aberta deste aparelho, e quem acessou o quê. */
 @Composable
 fun HistoryScreen() {
-    val reports by LocalContext.current.graph.accessLog.reports.collectAsStateWithLifecycle()
+    val log = LocalContext.current.graph.accessLog
+    val reports by log.reports.collectAsStateWithLifecycle()
+    val entries by log.entries.collectAsStateWithLifecycle()
+    val traffic by log.traffic.collectAsStateWithLifecycle()
     Page(stringResource(R.string.history), maxWidth = 1240.dp) { padding ->
-        if (reports.isEmpty()) {
+        if (reports.isEmpty() && entries.isEmpty()) {
             Text(
                 stringResource(R.string.history_empty),
                 Modifier.align(Alignment.Center).padding(32.dp),
@@ -67,9 +75,73 @@ fun HistoryScreen() {
             GridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (traffic.isNotEmpty()) item("trafego") { TrafficCard(traffic) }
             items(reports, key = { it.startedAtMs }) { report ->
                 ContentCard { ReportSummary(report, Modifier.padding(20.dp)) }
             }
+            if (entries.isNotEmpty()) {
+                item("acessos", span = { GridItemSpan(maxLineSpan) }) { AccessList(entries.take(15), log::clear) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessList(entries: List<AccessEntry>, onClear: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        SectionTitle(R.string.access_log)
+        entries.forEachIndexed { index, entry ->
+            GroupItem(index, entries.size) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Text(
+                        stringResource(if (entry.hosting) R.string.access_hosting else R.string.access_viewing, entry.peerName) +
+                            if (entry.guest) stringResource(R.string.access_guest) else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.access_duration,
+                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.startedAtMs)),
+                            entry.durationMin,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        TextButton(onClear) { Text(stringResource(R.string.access_clear)) }
+    }
+}
+
+/** Quanto passou pela rede na última sessão, ao longo do tempo. */
+@Composable
+private fun TrafficCard(traffic: List<TrafficSample>) {
+    ContentCard {
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.session_stats), style = MaterialTheme.typography.titleMediumEmphasized)
+            val peak = traffic.maxOf { it.bytesPerSecond }.coerceAtLeast(1)
+            val total = traffic.sumOf { it.bytesPerSecond }
+            val lineColor = MaterialTheme.colorScheme.primary
+            Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+                val stepX = if (traffic.size > 1) size.width / (traffic.size - 1) else size.width
+                var previous: Offset? = null
+                traffic.forEachIndexed { index, sample ->
+                    val point = Offset(
+                        index * stepX,
+                        size.height - (sample.bytesPerSecond.toFloat() / peak) * (size.height - 6.dp.toPx()) - 3.dp.toPx(),
+                    )
+                    previous?.let { drawLine(lineColor, it, point, strokeWidth = 3.dp.toPx()) }
+                    previous = point
+                }
+            }
+            val fastest = bytesNumber(peak, stringResource(R.string.number_peak))
+            BigNumbers(
+                listOf(
+                    bytesNumber(total, stringResource(R.string.number_data)),
+                    BigNumber(fastest.value, fastest.unit + "/s", fastest.label),
+                ),
+            )
         }
     }
 }

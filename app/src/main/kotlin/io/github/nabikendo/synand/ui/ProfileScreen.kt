@@ -122,6 +122,9 @@ fun ProfileScreen() {
                     }
                 }
             }
+            if (own.storageFreeMb > 0 || own.ramFreeMb > 0 || own.temperatureTenths != null) {
+                ContentCard { Column(Modifier.padding(20.dp), Arrangement.spacedBy(10.dp)) { HealthLines(own) } }
+            }
             ContentCard { Week(usage.week(LocalDate.now())) }
             if (!setup.isComplete) SetupCards(setup, onlyPending = true)
         }

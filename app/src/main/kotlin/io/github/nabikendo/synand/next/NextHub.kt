@@ -1,6 +1,7 @@
 package io.github.nabikendo.synand.next
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -8,21 +9,22 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,9 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -56,7 +56,10 @@ import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.ControlService
 import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.ui.ContentCard
-import io.github.nabikendo.synand.ui.GroupItem
+import io.github.nabikendo.synand.ui.LinkItem
+import io.github.nabikendo.synand.ui.NetworkScreen
+import io.github.nabikendo.synand.ui.Page
+import io.github.nabikendo.synand.ui.SectionTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -69,7 +72,8 @@ import synand.core.Peer
 import synand.core.compatibility
 import java.util.Calendar
 
-private enum class HubPage { MENU, DIAGNOSTICS, GROUPS, AUTOMATION, DRAWER, BATTERIES, SPEED, LATENCY, KIOSK, READING, VOICE }
+/** As páginas abertas pela aba Recursos. */
+enum class HubPage { NETWORK, REQUESTS, PERMISSIONS, COMPATIBILITY, DIAGNOSTICS, GROUPS, AUTOMATION, DRAWER, BATTERIES, SPEED, LATENCY, KIOSK, READING, VOICE }
 
 /** Manda o pedido e conta o que voltou; nada é dado como feito sem resposta. */
 private suspend fun Graph.request(peer: Peer?, feature: Message.Feature): String = when {
@@ -88,21 +92,17 @@ private suspend fun Graph.request(peer: Peer?, feature: Message.Feature): String
 
 /** Liga as telas de NextScreens aos aparelhos e às preferências. */
 @Composable
-fun NextHubScreen(onBack: () -> Unit) {
+fun NextHubScreen(page: HubPage, chosen: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val graph = context.graph
     val peers by graph.peers.all.collectAsStateWithLifecycle()
     val latency by graph.peers.latency.collectAsStateWithLifecycle()
     val health by graph.peers.health.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var page by rememberSaveable { mutableStateOf(HubPage.MENU) }
-    var chosen by rememberSaveable { mutableStateOf("") }
-    val peer = peers.firstOrNull { it.fingerprint == chosen } ?: peers.singleOrNull() ?: peers.firstOrNull()
-    val menu = { page = HubPage.MENU }
+    val peer = peers.firstOrNull { it.fingerprint == chosen } ?: peers.firstOrNull()
     fun say(text: String) = graph.inbox.events.tryEmit(text)
     fun send(to: Peer?, feature: Message.Feature) = scope.launch { say(graph.request(to, feature)) }
 
-    if (page != HubPage.MENU) BackHandler(onBack = menu)
     when (page) {
         HubPage.DIAGNOSTICS -> {
             var checks by remember { mutableStateOf(diagnosticChecks(context, peers, latency)) }
@@ -122,7 +122,7 @@ fun NextHubScreen(onBack: () -> Unit) {
                         running = false
                     }
                 },
-                onFix = { fixDiagnostic(context, it.id) }, onBack = menu,
+                onFix = { fixDiagnostic(context, it.id) }, onBack = onBack,
             )
         }
         HubPage.GROUPS -> {
@@ -140,7 +140,7 @@ fun NextHubScreen(onBack: () -> Unit) {
                     groups = groups + NextDeviceGroup("g${System.currentTimeMillis()}", name)
                     saveGroups(context, groups)
                 },
-                onBack = menu, profiles = profiles,
+                onBack = onBack, profiles = profiles,
                 onProfile = { group, profile ->
                     profiles = if (profile == null) profiles - group else profiles + (group to profile.id)
                     saveGroupProfiles(context, profiles)
@@ -193,10 +193,10 @@ fun NextHubScreen(onBack: () -> Unit) {
                     }
                     send(peerNamed(context, name), Message.Feature("alarm", 1, at.timeInMillis, label))
                 },
-                onBack = menu,
+                onBack = onBack,
             )
         }
-        HubPage.DRAWER -> DrawerPage(peers, ::say, menu)
+        HubPage.DRAWER -> DrawerPage(peers, ::say, onBack)
         HubPage.BATTERIES -> BatteryCompareScreen(
             peers.filter { (health[it.fingerprint]?.battery ?: it.battery) >= 0 }.map { peer ->
                 val status = health[peer.fingerprint]
@@ -205,7 +205,7 @@ fun NextHubScreen(onBack: () -> Unit) {
                     status?.temperatureTenths?.takeIf { it > 0 }?.div(10f),
                 )
             },
-            onRefresh = { scope.launch { peers.forEach { graph.probe(it) } } }, onBack = menu,
+            onRefresh = { scope.launch { peers.forEach { graph.probe(it) } } }, onBack = onBack,
         )
         HubPage.SPEED -> {
             var job by remember { mutableStateOf<Job?>(null) }
@@ -224,7 +224,7 @@ fun NextHubScreen(onBack: () -> Unit) {
                         }
                     }
                 },
-                onCancel = { job?.cancel() }, onBack = menu,
+                onCancel = { job?.cancel() }, onBack = onBack,
             )
         }
         HubPage.LATENCY -> {
@@ -249,7 +249,7 @@ fun NextHubScreen(onBack: () -> Unit) {
                         measuring = false
                     }
                 },
-                onBack = menu,
+                onBack = onBack,
             )
         }
         HubPage.KIOSK -> {
@@ -271,7 +271,7 @@ fun NextHubScreen(onBack: () -> Unit) {
                     active = null
                     send(peer, Message.Feature("kiosk", 0))
                 },
-                onBack = menu,
+                onBack = onBack,
             )
         }
         HubPage.READING -> {
@@ -279,47 +279,91 @@ fun NextHubScreen(onBack: () -> Unit) {
             ReadingScreen(settings, {
                 settings = it
                 saveReading(context, it)
-            }, menu)
+            }, onBack)
         }
-        HubPage.VOICE -> VoicePage(peer, menu)
-        HubPage.MENU -> NextPage(stringResource(R.string.next_title), stringResource(R.string.next_subtitle), onBack) {
-            if (peers.size > 1) NextDropdown(tr(R.string.aparelho_2), peer?.displayName.orEmpty(), peers.map { it.displayName }, { name -> chosen = peers.first { it.displayName == name }.fingerprint })
-            val rows = listOf(
-                HubEntry(HubPage.DIAGNOSTICS, R.drawable.ic_check, tr(R.string.diagnostico), tr(R.string.o_que_pode_derrubar_a_conexao)),
-                HubEntry(HubPage.GROUPS, R.drawable.ic_home, tr(R.string.grupos_e_perfis), tr(R.string.como_a_sessao_abre_em_cada)),
-                HubEntry(HubPage.AUTOMATION, R.drawable.ic_clock, tr(R.string.automacao_e_tarefas), tr(R.string.por_wi_fi_horario_bateria_ou)),
-                HubEntry(HubPage.DRAWER, R.drawable.ic_file, tr(R.string.gaveta_da_casa), tr(R.string.arquivos_a_mao_e_backup_de)),
-                HubEntry(HubPage.VOICE, R.drawable.ic_volume, tr(R.string.comandos_de_voz), tr(R.string.fale_aqui_e_acontece_la)),
-                HubEntry(HubPage.READING, R.drawable.ic_zoom, tr(R.string.next_reading), tr(R.string.letra_espaco_e_cores_do_texto)),
-                HubEntry(HubPage.BATTERIES, R.drawable.ic_battery, tr(R.string.baterias), tr(R.string.todos_os_aparelhos_lado_a_lado)),
-                HubEntry(HubPage.SPEED, R.drawable.ic_swap, tr(R.string.velocidade_da_rede), tr(R.string.quanto_passa_entre_os_aparelhos)),
-                HubEntry(HubPage.LATENCY, R.drawable.ic_chart, tr(R.string.atraso_da_conexao), tr(R.string.nas_sessoes_e_agora)),
-                HubEntry(HubPage.KIOSK, R.drawable.ic_lock, tr(R.string.prender_em_um_app), tr(R.string.para_emprestar_o_aparelho)),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                rows.forEachIndexed { index, row ->
-                    GroupItem(index, rows.size) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable(role = Role.Button) { page = row.page }.padding(horizontal = 20.dp, vertical = 14.dp),
-                            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-                        ) {
-                            Icon(painterResource(row.icon), null, tint = MaterialTheme.colorScheme.primary)
-                            Column(Modifier.weight(1f)) {
-                                Text(row.title, style = MaterialTheme.typography.titleMedium)
-                                Text(row.help, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+        HubPage.VOICE -> VoicePage(peer, onBack)
+        HubPage.NETWORK -> NetworkScreen(onBack)
+        HubPage.REQUESTS -> NextPage(stringResource(R.string.requests_title), peer?.displayName, onBack) {
+            if (peer != null) QuickActions(peer, peers, ::say) { send(peer, it) }
+        }
+        HubPage.PERMISSIONS -> NextPage(stringResource(R.string.permissions_title), stringResource(R.string.permissions_help), onBack) {
+            HubSwitches(peer) { send(peer, it) }
+        }
+        HubPage.COMPATIBILITY -> NextPage(stringResource(R.string.compatibilidade), null, onBack) { CompatibilityCard(peers) }
+    }
+}
+
+private class Tool(val icon: Int, val title: Int, val help: Int, val open: () -> Unit)
+
+/** A aba Recursos: tudo o que não é abrir um aparelho, separado por assunto. */
+@Composable
+fun ToolsScreen(chosen: String, onChoose: (String) -> Unit, onOpen: (HubPage) -> Unit, onWeb: () -> Unit, onLook: () -> Unit) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val peers by graph.peers.all.collectAsStateWithLifecycle()
+    val peer = peers.firstOrNull { it.fingerprint == chosen } ?: peers.firstOrNull()
+    val dream = {
+        try {
+            context.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            graph.inbox.events.tryEmit(tr(R.string.dream_missing))
+        }
+    }
+    fun page(icon: Int, title: Int, help: Int, page: HubPage) = Tool(icon, title, help) { onOpen(page) }
+    val together = listOfNotNull(
+        page(R.drawable.ic_file, R.string.gaveta_da_casa, R.string.arquivos_a_mao_e_backup_de, HubPage.DRAWER),
+        page(R.drawable.ic_send, R.string.requests_title, R.string.requests_help, HubPage.REQUESTS).takeIf { peer != null },
+        page(R.drawable.ic_volume, R.string.comandos_de_voz, R.string.fale_aqui_e_acontece_la, HubPage.VOICE),
+        page(R.drawable.ic_lock, R.string.prender_em_um_app, R.string.para_emprestar_o_aparelho, HubPage.KIOSK),
+        page(R.drawable.ic_home, R.string.grupos_e_perfis, R.string.como_a_sessao_abre_em_cada, HubPage.GROUPS),
+        page(R.drawable.ic_clock, R.string.automacao_e_tarefas, R.string.por_wi_fi_horario_bateria_ou, HubPage.AUTOMATION),
+    )
+    val here = listOf(
+        page(R.drawable.ic_key, R.string.permissions_title, R.string.permissions_help, HubPage.PERMISSIONS),
+        Tool(R.drawable.ic_web, R.string.web_title, R.string.web_row_help, onWeb),
+        Tool(R.drawable.ic_photo, R.string.look_title, R.string.look_row_help, onLook),
+        Tool(R.drawable.ic_moon, R.string.dream_title, R.string.dream_row_help) { dream() },
+        page(R.drawable.ic_zoom, R.string.next_reading, R.string.letra_espaco_e_cores_do_texto, HubPage.READING),
+    )
+    val connection = listOfNotNull(
+        page(R.drawable.ic_check, R.string.diagnostico, R.string.o_que_pode_derrubar_a_conexao, HubPage.DIAGNOSTICS),
+        page(R.drawable.ic_router, R.string.network_title, R.string.network_help, HubPage.NETWORK),
+        page(R.drawable.ic_swap, R.string.velocidade_da_rede, R.string.quanto_passa_entre_os_aparelhos, HubPage.SPEED),
+        page(R.drawable.ic_chart, R.string.atraso_da_conexao, R.string.nas_sessoes_e_agora, HubPage.LATENCY),
+        page(R.drawable.ic_battery, R.string.baterias, R.string.todos_os_aparelhos_lado_a_lado, HubPage.BATTERIES),
+        page(R.drawable.ic_mirror, R.string.compatibilidade, R.string.compatibility_help, HubPage.COMPATIBILITY).takeIf { peers.isNotEmpty() },
+    )
+    Page(stringResource(R.string.tab_tools), maxWidth = 1240.dp) { padding ->
+        LazyVerticalStaggeredGrid(
+            StaggeredGridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = padding,
+            verticalItemSpacing = 16.dp, horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item("juntos") {
+                ToolGroup(R.string.tools_together, together) {
+                    if (peers.size > 1) {
+                        Box(Modifier.padding(bottom = 10.dp)) {
+                            NextDropdown(
+                                tr(R.string.aparelho_2), peer?.displayName.orEmpty(), peers.map { it.displayName },
+                                { name -> onChoose(peers.first { it.displayName == name }.fingerprint) },
+                            )
                         }
                     }
                 }
             }
-            if (peer != null) QuickActions(peer, peers, ::say) { send(peer, it) }
-            HubSwitches(peer) { send(peer, it) }
-            if (peers.isNotEmpty()) CompatibilityCard(peers)
+            item("aqui") { ToolGroup(R.string.tools_here, here) }
+            item("conexao") { ToolGroup(R.string.tools_connection, connection) }
         }
     }
 }
 
-private class HubEntry(val page: HubPage, val icon: Int, val title: String, val help: String)
+@Composable
+private fun ToolGroup(title: Int, tools: List<Tool>, header: @Composable () -> Unit = {}) {
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        SectionTitle(title)
+        header()
+        tools.forEachIndexed { index, tool -> LinkItem(index, tools.size, tool.icon, tool.title, tool.help, tool.open) }
+    }
+}
 
 @Composable
 private fun DrawerPage(peers: List<Peer>, say: (String) -> Unit, onBack: () -> Unit) {

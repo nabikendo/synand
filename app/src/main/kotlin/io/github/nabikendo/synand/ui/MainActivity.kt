@@ -40,10 +40,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.next.HubPage
+import io.github.nabikendo.synand.next.NextHubScreen
+import io.github.nabikendo.synand.next.ToolsScreen
 import kotlinx.coroutines.launch
 
 private enum class Screen(val tab: Tab? = null) {
-    HOME(Tab.DEVICES), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT, PRIVACY
+    HOME(Tab.DEVICES), TOOLS(Tab.TOOLS), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT, PRIVACY
 }
 
 class MainActivity : ComponentActivity() {
@@ -101,6 +104,9 @@ fun AppScreens() {
         )
     }
     val snackbar = remember { SnackbarHostState() }
+    // O recurso aberto e o aparelho escolhido na aba Recursos.
+    var tool by rememberSaveable { mutableStateOf(HubPage.DIAGNOSTICS) }
+    var chosen by rememberSaveable { mutableStateOf("") }
     // Cada tela aberta por cima volta para onde estava; as abas voltam para a primeira.
     var origin by rememberSaveable { mutableStateOf(Screen.HOME) }
     val open = { target: Screen ->
@@ -110,7 +116,7 @@ fun AppScreens() {
     }
     val goBack = {
         screen = when {
-            screen == Screen.WEB || screen == Screen.LOOK || screen == Screen.NEXT || screen == Screen.PRIVACY -> Screen.SETTINGS
+            screen == Screen.PRIVACY -> Screen.SETTINGS
             screen.tab == null -> origin
             else -> Screen.HOME
         }
@@ -167,10 +173,18 @@ fun AppScreens() {
                             when (current) {
                                 Screen.HISTORY -> HistoryScreen()
                                 Screen.PROFILE -> ProfileScreen()
+                                Screen.TOOLS -> ToolsScreen(
+                                    chosen, { chosen = it },
+                                    onOpen = {
+                                        tool = it
+                                        open(Screen.NEXT)
+                                    },
+                                    onWeb = { open(Screen.WEB) },
+                                    onLook = { open(Screen.LOOK) },
+                                )
                                 else -> HomeScreen(
                                     snackbar,
                                     onSettings = { open(Screen.SETTINGS) },
-                                    onHistory = { screen = Screen.HISTORY },
                                     onNews = { open(Screen.NEWS) },
                                 )
                             }
@@ -181,15 +195,12 @@ fun AppScreens() {
                             Screen.SCAN -> ScanScreen(goBack)
                             Screen.GUEST -> GuestCodeScreen(goBack)
                             Screen.NEWS -> NewsScreen { if (screen == Screen.NEWS) goBack() }
-                            Screen.WEB -> WebScreen { screen = Screen.SETTINGS }
-                            Screen.LOOK -> LookScreen { screen = Screen.SETTINGS }
-                            Screen.NEXT -> io.github.nabikendo.synand.next.NextHubScreen { screen = Screen.SETTINGS }
+                            Screen.WEB -> WebScreen(goBack)
+                            Screen.LOOK -> LookScreen(goBack)
+                            Screen.NEXT -> NextHubScreen(tool, chosen, goBack)
                             Screen.PRIVACY -> io.github.nabikendo.synand.next.PrivacyScreen { screen = Screen.SETTINGS }
                             else -> SettingsScreen(
                                 onNews = { screen = Screen.NEWS },
-                                onWeb = { screen = Screen.WEB },
-                                onLook = { screen = Screen.LOOK },
-                                onNext = { screen = Screen.NEXT },
                                 onPrivacy = { screen = Screen.PRIVACY },
                                 onBack = goBack,
                             )

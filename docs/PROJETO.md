@@ -101,9 +101,11 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
   contraste aumentado no Android, o app volta ao Expressivo, que é opaco. No emulador também: sem GPU de verdade, o desfoque saía
   preto e levava segundos por quadro. A escolha continua guardada e vale nos aparelhos. O conteúdo é desenhado direto na tela; a
   camada do desfoque guarda só uma cópia para as barras, então uma falha dela nunca apaga a tela.
+- **Tela inicial enxuta:** só o que está acontecendo e os aparelhos. Cada cartão tem dois botões e uma linha de estado; o que é de
+  um aparelho vai para os três pontos dele, e o que não é vai para **Recursos**. Recurso novo entra num desses dois lugares.
 - **Navegação** pelo espaço da janela, não pelo tipo de aparelho, como nas orientações da Apple para iPadOS: abas embaixo até
   600 dp de largura (ou com menos de 480 dp de altura), abas no topo acima disso e barra lateral a partir de 900 dp, que a pessoa
-  pode trocar pelas abas. As abas só navegam; os jeitos de parear ficam no **+** ou, na barra lateral, numa seção própria.
+  pode trocar pelas abas. As abas só navegam (**Conexões**, **Recursos**, **Histórico** e **Perfil**); os jeitos de parear ficam no **+** ou, na barra lateral, numa seção própria.
 - Sobre o vídeo, o vidro é transparente e sem desfoque. O vídeo vai direto para a tela, sem passar pelo app, e desfocá-lo
   custaria atraso.
 - O desenho do aparelho acende quando ele está no Wi-Fi. O estado também aparece escrito.

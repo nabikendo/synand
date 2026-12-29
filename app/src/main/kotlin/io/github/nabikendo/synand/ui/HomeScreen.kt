@@ -1,5 +1,6 @@
 package io.github.nabikendo.synand.ui
 
+import synand.core.EndReason
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,7 +19,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,18 +28,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -54,13 +51,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -81,7 +75,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -104,8 +97,6 @@ import io.github.nabikendo.synand.host.ControlService
 import io.github.nabikendo.synand.host.HostController
 import io.github.nabikendo.synand.net.Cable
 import io.github.nabikendo.synand.net.Discovery
-import io.github.nabikendo.synand.statusMessage
-import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.viewer.SideBySideActivity
 import io.github.nabikendo.synand.viewer.ViewerActivity
 import io.github.nabikendo.synand.viewer.ViewerMode
@@ -116,7 +107,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import synand.core.Caps
-import synand.core.DetectedTv
 import synand.core.DeviceKind
 import synand.core.InviteAnswer
 import synand.core.InviteMode
@@ -133,7 +123,6 @@ private enum class DeviceFilter(val label: Int) {
 fun HomeScreen(
     snackbar: SnackbarHostState,
     onSettings: () -> Unit,
-    onHistory: () -> Unit,
     onNews: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -143,10 +132,8 @@ fun HomeScreen(
     val hosting by graph.host.state.collectAsStateWithLifecycle()
     val recording by graph.host.recording.collectAsStateWithLifecycle()
     val update by graph.updater.updates.collectAsStateWithLifecycle()
-    val tvs by graph.tvDiscovery.found.collectAsStateWithLifecycle()
     val cable by graph.cable.state.collectAsStateWithLifecycle()
     val direct by graph.direct.reachable.collectAsStateWithLifecycle()
-    val home by graph.home.items.collectAsStateWithLifecycle()
     val setup = rememberSetup()
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(DeviceFilter.ALL) }
@@ -158,16 +145,16 @@ fun HomeScreen(
 
     // Aparelho ao alcance: pergunta bateria/versão e mede a latência para o cartão.
     LaunchedEffect(visible.keys, cableName, direct.keys) {
-        graph.tvDiscovery.search()
         peers.filter(::isOnline).forEach { peer ->
             launch { graph.probe(peer) }
         }
     }
 
-    val online = peers.count(::isOnline)
+    // Com poucos aparelhos, todos cabem na tela: procurar e filtrar só atrapalha.
+    val many = peers.size > MANY_DEVICES
     val shown = peers
         .filter { peer ->
-            when (filter) {
+            !many || when (filter) {
                 DeviceFilter.ALL -> true
                 DeviceFilter.ONLINE -> isOnline(peer)
                 DeviceFilter.FAVORITES -> peer.favorite
@@ -187,102 +174,62 @@ fun HomeScreen(
         snackbar = snackbar,
         maxWidth = 1240.dp,
     ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 980.dp
-            Row(Modifier.fillMaxSize()) {
-                LazyVerticalStaggeredGrid(
-                    StaggeredGridCells.Adaptive(300.dp),
-                    Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = padding,
-                    verticalItemSpacing = 16.dp,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    item("sessao", span = StaggeredGridItemSpan.FullLine) {
-                        HostingCard(hosting, recording, graph.host)
-                    }
-                    if (cable !is Cable.State.None) {
-                        item("cabo", span = StaggeredGridItemSpan.FullLine) { CableCard(cable, peers) }
-                    }
-                    item("direta", span = StaggeredGridItemSpan.FullLine) { DirectCard() }
-                    if (update.offer != null) {
-                        item("atualizacao", span = StaggeredGridItemSpan.FullLine) {
-                            UpdateCard(update, onNews, Modifier.animateItem())
-                        }
-                    }
-                    item("busca", span = StaggeredGridItemSpan.FullLine) {
-                        Column(Modifier.animateItem(), Arrangement.spacedBy(10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    query, { query = it },
-                                    Modifier.weight(1f),
-                                    placeholder = { Text(stringResource(R.string.search_devices)) },
-                                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                                    singleLine = true,
-                                    shape = CircleShape,
-                                )
-                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    Row(
-                                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-                                    ) {
-                                        StatusDot(online > 0)
-                                        Text(
-                                            stringResource(R.string.online_count, online, peers.size),
-                                            style = MaterialTheme.typography.labelLarge,
-                                        )
-                                    }
-                                }
-                            }
-                            Filters(filter) { filter = it }
-                        }
-                    }
-                    if (peers.isEmpty()) {
-                        item("vazio", span = StaggeredGridItemSpan.FullLine) {
-                            NoDevices(graph.isTablet, Modifier.animateItem())
-                        }
-                    }
-                    items(shown, key = { it.fingerprint }) { peer ->
-                        PeerCard(
-                            peer,
-                            isOnline(peer),
-                            peers,
-                            Modifier.animateItem(),
+        LazyVerticalStaggeredGrid(
+            StaggeredGridCells.Adaptive(300.dp),
+            Modifier.fillMaxSize(),
+            contentPadding = padding,
+            verticalItemSpacing = 16.dp,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item("sessao", span = StaggeredGridItemSpan.FullLine) {
+                HostingCard(hosting, recording, graph.host)
+            }
+            if (cable !is Cable.State.None) {
+                item("cabo", span = StaggeredGridItemSpan.FullLine) { CableCard(cable, peers) }
+            }
+            item("direta", span = StaggeredGridItemSpan.FullLine) { DirectCard() }
+            if (update.offer != null) {
+                item("atualizacao", span = StaggeredGridItemSpan.FullLine) {
+                    UpdateCard(update, onNews, Modifier.animateItem())
+                }
+            }
+            if (many) {
+                item("busca", span = StaggeredGridItemSpan.FullLine) {
+                    Column(Modifier.animateItem(), Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            query, { query = it },
+                            Modifier.fillMaxWidth(),
+                            placeholder = { Text(stringResource(R.string.search_devices)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                            singleLine = true,
+                            shape = CircleShape,
                         )
-                    }
-                    if (!wide && tvs.isNotEmpty()) {
-                        item("tvs", span = StaggeredGridItemSpan.FullLine) { DetectedTvs(tvs) }
-                    }
-                    if (!wide) {
-                        item("painel", span = StaggeredGridItemSpan.FullLine) { StatsPanel(onHistory) }
-                    }
-                    if (!wide && home.isNotEmpty()) {
-                        item("casa", span = StaggeredGridItemSpan.FullLine) { HomePanel(home) }
-                    }
-                    if (!setup.isComplete) {
-                        item("preparo") {
-                            Column(Modifier.animateItem()) {
-                                SectionTitle(R.string.to_be_controlled)
-                                SetupCards(setup, onlyPending = true)
-                            }
-                        }
+                        Filters(filter) { filter = it }
                     }
                 }
-                if (wide) {
-                    Column(
-                        Modifier.width(300.dp).fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
-                            .padding(top = padding.calculateTopPadding(), end = 16.dp, bottom = 24.dp),
-                        Arrangement.spacedBy(16.dp),
-                    ) {
-                        StatsPanel(onHistory)
-                        if (tvs.isNotEmpty()) DetectedTvs(tvs)
-                        if (home.isNotEmpty()) HomePanel(home)
+            }
+            if (peers.isEmpty()) {
+                item("vazio", span = StaggeredGridItemSpan.FullLine) {
+                    NoDevices(graph.isTablet, Modifier.animateItem())
+                }
+            }
+            items(shown, key = { it.fingerprint }) { peer ->
+                PeerCard(peer, isOnline(peer), peers, Modifier.animateItem())
+            }
+            if (!setup.isComplete) {
+                item("preparo") {
+                    Column(Modifier.animateItem()) {
+                        SectionTitle(R.string.to_be_controlled)
+                        SetupCards(setup, onlyPending = true)
                     }
                 }
             }
         }
     }
 }
+
+/** A partir daqui a tela inicial ganha busca e filtros. */
+private const val MANY_DEVICES = 4
 
 /** Botões ligados: o escolhido muda de forma e de cor. */
 @Composable
@@ -320,113 +267,9 @@ private fun StatusDot(online: Boolean) {
     )
 }
 
-/** Painel lateral: este aparelho, tráfego da última sessão e acessos recentes. */
-@Composable
-private fun StatsPanel(onHistory: () -> Unit) {
-    val context = LocalContext.current
-    val graph = context.graph
-    val entries by graph.accessLog.entries.collectAsStateWithLifecycle()
-    val reports by graph.accessLog.reports.collectAsStateWithLifecycle()
-    val traffic by graph.accessLog.traffic.collectAsStateWithLifecycle()
-    val own = remember { statusMessage(context) }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ContentCard {
-            Column(Modifier.padding(20.dp), Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DevicePicture(graph.kind, lit = true, Modifier.height(64.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(graph.deviceName(), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            stringResource(R.string.this_device_card) + " · " + stringResource(R.string.synand_version, appVersion(context)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (own.battery >= 0) {
-                    BigNumbers(listOf(batteryNumber(own.battery, own.charging)))
-                    BatteryBar(own.battery, own.charging)
-                }
-                HealthLines(own)
-            }
-        }
-        ContentCard {
-            Column(Modifier.padding(20.dp), Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.session_stats), style = MaterialTheme.typography.titleMediumEmphasized)
-                if (traffic.isEmpty()) {
-                    // O tráfego só vale enquanto o app está aberto; o resumo da última sessão fica guardado.
-                    if (reports.isEmpty()) {
-                        Text(
-                            stringResource(R.string.no_session_yet),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    val peak = traffic.maxOf { it.bytesPerSecond }.coerceAtLeast(1)
-                    val total = traffic.sumOf { it.bytesPerSecond }
-                    val lineColor = MaterialTheme.colorScheme.primary
-                    Canvas(Modifier.fillMaxWidth().height(56.dp)) {
-                        val stepX = if (traffic.size > 1) size.width / (traffic.size - 1) else size.width
-                        var previous: Offset? = null
-                        traffic.forEachIndexed { index, sample ->
-                            val point = Offset(
-                                index * stepX,
-                                size.height - (sample.bytesPerSecond.toFloat() / peak) * (size.height - 6.dp.toPx()) - 3.dp.toPx(),
-                            )
-                            previous?.let { drawLine(lineColor, it, point, strokeWidth = 3.dp.toPx()) }
-                            previous = point
-                        }
-                    }
-                    val fastest = bytesNumber(peak, stringResource(R.string.number_peak))
-                    BigNumbers(
-                        listOf(
-                            bytesNumber(total, stringResource(R.string.number_data)),
-                            BigNumber(fastest.value, fastest.unit + "/s", fastest.label),
-                        ),
-                    )
-                }
-                reports.firstOrNull()?.let { last ->
-                    val numbers = latencyNumbers(last) + batteryNumbers(last.batteryUsed, null)
-                    if (numbers.isNotEmpty()) BigNumbers(numbers)
-                    FilledTonalButton(onHistory, ButtonDefaults.shapes()) { Text(stringResource(R.string.history_open)) }
-                }
-            }
-        }
-        if (entries.isNotEmpty()) {
-            val recent = entries.take(5)
-            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                SectionTitle(R.string.access_log)
-                recent.forEachIndexed { index, entry ->
-                    GroupItem(index, recent.size) {
-                        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                            Text(
-                                stringResource(
-                                    if (entry.hosting) R.string.access_hosting else R.string.access_viewing,
-                                    entry.peerName,
-                                ) + if (entry.guest) stringResource(R.string.access_guest) else "",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                stringResource(
-                                    R.string.access_duration,
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.startedAtMs)),
-                                    entry.durationMin,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Espaço, memória e temperatura. O que o aparelho não informou não aparece. */
 @Composable
-private fun HealthLines(status: Message.Status) {
+internal fun HealthLines(status: Message.Status) {
     if (status.storageFreeMb > 0) {
         StatLine(R.drawable.ic_file, stringResource(R.string.storage_free, formatBytes(status.storageFreeMb * 1024 * 1024)))
     }
@@ -440,15 +283,6 @@ private fun HealthLines(status: Message.Status) {
     }
 }
 
-/** A onda corre só enquanto carrega. */
-@Composable
-private fun BatteryBar(battery: Int, charging: Boolean) = LinearWavyProgressIndicator(
-    progress = { battery / 100f },
-    modifier = Modifier.fillMaxWidth(),
-    color = if (battery <= 15 && !charging) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-    amplitude = { if (charging) 1f else 0f },
-)
-
 @Composable
 private fun StatLine(icon: Int, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -458,75 +292,9 @@ private fun StatLine(icon: Int, text: String) {
 }
 
 @Composable
-private fun DetectedTvs(tvs: List<DetectedTv>) {
-    val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    val graph = context.graph
-    val scope = rememberCoroutineScope()
-    var macFor by remember { mutableStateOf<DetectedTv?>(null) }
-    var macText by remember { mutableStateOf("") }
-    ContentCard {
-        Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.detected_tvs), style = MaterialTheme.typography.titleMediumEmphasized)
-            Text(
-                stringResource(R.string.detected_tv_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            tvs.forEach { tv ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DevicePicture(DeviceKind.TV, lit = true, Modifier.height(44.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(tv.name, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOf(tv.manufacturer, tv.model, tv.host).filter { it.isNotBlank() }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            if (tv.canWake) {
-                                scope.launch {
-                                    if (graph.tvDiscovery.wake(tv)) {
-                                        graph.inbox.events.tryEmit(resources.getString(R.string.wake_sent, tv.name))
-                                    }
-                                }
-                            } else {
-                                macFor = tv
-                                macText = ""
-                            }
-                        },
-                        shapes = ButtonDefaults.shapes(),
-                    ) { Text(stringResource(R.string.wake_tv)) }
-                }
-            }
-        }
-    }
-    macFor?.let { tv ->
-        AlertDialog(
-            onDismissRequest = { macFor = null },
-            title = { Text(tv.name) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.wake_no_mac))
-                    OutlinedTextField(macText, { macText = it }, label = { Text(stringResource(R.string.tv_mac)) }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    graph.tvDiscovery.setManualMac(tv.host, macText.trim())
-                    macFor = null
-                }) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = { TextButton({ macFor = null }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-}
-
-@Composable
-private fun HostingCard(state: HostController.State, recording: Boolean, host: HostController) {
+private fun HostingCard(state: HostController.State, recording: String?, host: HostController) {
+    val audience by host.audience.members.collectAsStateWithLifecycle()
+    val asking by host.audience.asking.collectAsStateWithLifecycle()
     var last by remember { mutableStateOf(state) }
     LaunchedEffect(state) { if (state !is HostController.State.Idle) last = state }
     val shown = if (state is HostController.State.Idle) last else state
@@ -549,11 +317,24 @@ private fun HostingCard(state: HostController.State, recording: Boolean, host: H
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
                     Button(onClick, ButtonDefaults.shapes()) { Text(stringResource(action)) }
                 }
-                if (recording) {
+                asking?.let { link ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.wants_to_watch, link.peer.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Button(host::askAudience, ButtonDefaults.shapes()) { Text(stringResource(R.string.confirm)) }
+                    }
+                }
+                audience.forEach { member ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.also_watching, member.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        val remove = stringResource(R.string.stop_watching, member.name)
+                        IconButton({ host.audience.remove(member.link, EndReason.FINISHED) }) { Icon(painterResource(R.drawable.ic_close), remove) }
+                    }
+                }
+                if (recording != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(9.dp).background(Color(0xFFFF3B30), CircleShape))
                         Text(
-                            stringResource(R.string.recording_remote, (shown as? HostController.State.Mirroring)?.peerName.orEmpty()),
+                            stringResource(R.string.recording_remote, recording),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -630,7 +411,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { sendFiles(it) }
     val pickPaper = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sendFiles(listOfNotNull(it), print = true) }
-    var extras by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(false) }
 
     fun invite(mode: InviteMode) {
         val events = graph.inbox.events
@@ -670,7 +451,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
     ) {
         // Cabeçalho com foto, última imagem ou desenho do aparelho sobre um fundo colorido.
         Box(
-            Modifier.fillMaxWidth().height(190.dp)
+            Modifier.fillMaxWidth().height(150.dp)
                 .background(if (LocalStyle.current == AppStyle.GLASS) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer),
         ) {
             val photo = remember(peer.fingerprint, photoTick) {
@@ -693,7 +474,7 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                 )
             } else {
                 DeviceBackdrop(isVisible) {
-                    DevicePicture(peer.kind, isVisible, Modifier.height(148.dp))
+                    DevicePicture(peer.kind, isVisible, Modifier.height(116.dp))
                 }
             }
             Surface(
@@ -721,89 +502,33 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                 )
             }
         }
-        Row(Modifier.padding(start = 20.dp, top = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val delay = latency[peer.fingerprint]
+        Row(Modifier.padding(start = 20.dp, top = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(peer.displayName, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Uma linha só: o resto fica em "Mais opções".
+                val low = isVisible && peer.battery in 0..15 && !peer.charging
                 Text(
-                    buildString {
-                        append(
-                            stringResource(
-                                when (peer.kind) {
-                                    DeviceKind.TV -> R.string.device_tv
-                                    DeviceKind.TABLET -> R.string.device_tablet
-                                    DeviceKind.PHONE -> R.string.device_phone
-                                    DeviceKind.UNKNOWN -> R.string.device_unknown
-                                },
-                            ),
-                        )
-                        append(" · ")
-                        append(
-                            if (peer.appVersion.isNotBlank()) {
-                                stringResource(R.string.synand_version, peer.appVersion)
-                            } else {
-                                stringResource(R.string.version_old)
-                            },
-                        )
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                )
-                if (!isVisible && peer.lastSeenMs > 0) {
-                    Text(
-                        stringResource(
+                    when {
+                        !isVisible && peer.lastSeenMs > 0 -> stringResource(
                             R.string.last_seen,
                             DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(peer.lastSeenMs)),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            PeerMenu(
-                peer = peer,
-                onWatch = { open(watchOnly = true) },
-                onTouchpad = { open(watchOnly = false, ViewerMode.TOUCHPAD) },
-                onRemote = { open(watchOnly = false, ViewerMode.REMOTE) },
-                onRename = { renaming = true },
-                onFavorite = { graph.peers.update(peer.fingerprint) { it.copy(favorite = !it.favorite) } },
-                onPhoto = { pickPhoto.launch("image/*") },
-                onRemovePhoto = {
-                    graph.peers.photoFile(peer.fingerprint).delete()
-                    photoTick++
-                },
-                onRing = {
-                    scope.launch {
-                        graph.inbox.events.tryEmit(resources.getString(R.string.ring_sent, peer.displayName))
-                        if (!graph.ring(peer)) {
-                            graph.inbox.events.tryEmit(resources.getString(R.string.ended_unreachable, peer.displayName))
-                        }
-                    }
-                },
-                onExtras = { extras = true },
-                onSendFile = { pickFile.launch("*/*") },
-                onListen = { open(watchOnly = true, ViewerMode.SPEAKER) },
-                onShowThere = { invite(InviteMode.WATCH) },
-                onPlayThere = { invite(InviteMode.LISTEN) },
-                onSideBySide = { choosingPair = true }.takeIf { peers.size > 1 },
-                onDirect = joinDirect.takeIf { !isVisible && graph.direct.supported && graph.direct.networkOf(peer.fingerprint) != null },
-                onUnpair = { confirming = true },
-            )
-        }
-        val delay = latency[peer.fingerprint]
-        if (peer.battery >= 0 || delay != null) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
-                BigNumbers(
-                    listOfNotNull(
-                        if (peer.battery >= 0) batteryNumber(peer.battery, peer.charging) else null,
-                        delay?.let { BigNumber(it.toString(), tr(R.string.ms), stringResource(R.string.number_delay)) },
-                    ),
+                        )
+                        !isVisible -> stringResource(R.string.never_seen)
+                        else -> listOfNotNull(
+                            if (peer.battery >= 0) {
+                                stringResource(if (peer.charging) R.string.card_charging else R.string.card_battery, peer.battery)
+                            } else {
+                                null
+                            },
+                            delay?.let { stringResource(R.string.card_delay, it) },
+                        ).joinToString(" · ").ifEmpty { stringResource(R.string.card_ready) }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (peer.battery >= 0) BatteryBar(peer.battery, peer.charging)
             }
-        }
-        health[peer.fingerprint]?.let { status ->
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) { HealthLines(status) }
+            IconButton({ sheet = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more_options)) }
         }
         if (mismatch) {
             Surface(
@@ -819,37 +544,96 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
                 )
             }
         }
-        PeerActions(
-            isVisible,
-            onControl = { open(watchOnly = false) },
-            onWatch = { open(watchOnly = true) },
-            onTouchpad = { open(watchOnly = false, ViewerMode.TOUCHPAD) },
-        )
-        if (peer.kind == DeviceKind.TV && peer.has(Caps.INVITE)) {
-            MainButton(
-                R.string.show_on_tv, { invite(InviteMode.WATCH) },
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-            )
-        }
-        if (peer.kind == DeviceKind.TV) {
-            OutlinedButton(
-                { open(watchOnly = false, ViewerMode.REMOTE) },
-                ButtonDefaults.shapes(),
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_remote), null, Modifier.padding(end = 8.dp))
-                Text(stringResource(R.string.remote_control))
-            }
+        val isTv = peer.kind == DeviceKind.TV
+        val remote = { open(watchOnly = false, ViewerMode.REMOTE) }
+        when {
+            isTv && peer.has(Caps.INVITE) ->
+                PeerActions(isVisible, R.string.show_on_tv, { invite(InviteMode.WATCH) }, R.string.remote_control, remote)
+            isTv -> PeerActions(isVisible, R.string.remote_control, remote, R.string.watch_only) { open(watchOnly = true) }
+            else -> PeerActions(isVisible, R.string.control, { open(watchOnly = false) }, R.string.watch_only) { open(watchOnly = true) }
         }
     }
-    if (extras) {
-        ExtrasSheet(
-            peer,
-            onOpen = { open(watchOnly = false, it) },
-            onScan = { invite(InviteMode.SCAN) },
-            onPrint = { pickPaper.launch(arrayOf("application/pdf", "image/*")) },
-            onClose = { extras = false },
-        )
+    if (sheet) {
+        val isTv = peer.kind == DeviceKind.TV
+        val photoFile = graph.peers.photoFile(peer.fingerprint)
+        PeerSheet(
+            peer, latency[peer.fingerprint], health[peer.fingerprint],
+            listOf(
+                PeerActionGroup(
+                    R.string.sheet_use,
+                    listOfNotNull(
+                        if (isTv) PeerAction(R.drawable.ic_touch, R.string.control) { open(watchOnly = false) } else null,
+                        if (isTv) PeerAction(R.drawable.ic_watch, R.string.watch_only) { open(watchOnly = true) } else null,
+                        PeerAction(R.drawable.ic_pointer, R.string.touchpad, R.string.sheet_touchpad_help) { open(watchOnly = false, ViewerMode.TOUCHPAD) },
+                        if (peer.has(Caps.REMOTE_ONLY)) {
+                            PeerAction(R.drawable.ic_remote, R.string.extra_commands, R.string.extra_commands_help) { open(watchOnly = false, ViewerMode.COMMANDS) }
+                        } else {
+                            null
+                        },
+                        if (peer.has(Caps.CAMERA)) {
+                            PeerAction(R.drawable.ic_camera, R.string.extra_camera, R.string.extra_camera_help) { open(watchOnly = false, ViewerMode.CAMERA) }
+                        } else {
+                            null
+                        },
+                        if (peer.has(Caps.SINGLE_APP)) {
+                            PeerAction(R.drawable.ic_apps, R.string.extra_one_app, R.string.extra_one_app_help) { open(watchOnly = false, ViewerMode.ONE_APP) }
+                        } else {
+                            null
+                        },
+                        if (peer.has(Caps.SPEAKER)) PeerAction(R.drawable.ic_volume, R.string.listen_here) { open(watchOnly = true, ViewerMode.SPEAKER) } else null,
+                        if (peers.size > 1) PeerAction(R.drawable.ic_split, R.string.side_by_side) { choosingPair = true } else null,
+                    ),
+                ),
+                PeerActionGroup(
+                    R.string.sheet_send,
+                    listOfNotNull(
+                        PeerAction(R.drawable.ic_file, R.string.send_file) { pickFile.launch("*/*") },
+                        if (peer.has(Caps.SCAN)) PeerAction(R.drawable.ic_scan, R.string.extra_scan, R.string.extra_scan_help) { invite(InviteMode.SCAN) } else null,
+                        if (peer.has(Caps.PRINT)) {
+                            PeerAction(R.drawable.ic_printer, R.string.extra_print, R.string.extra_print_help) {
+                                pickPaper.launch(arrayOf("application/pdf", "image/*"))
+                            }
+                        } else {
+                            null
+                        },
+                        if (peer.has(Caps.INVITE)) PeerAction(R.drawable.ic_mirror, R.string.show_there) { invite(InviteMode.WATCH) } else null,
+                        if (peer.has(Caps.INVITE)) PeerAction(R.drawable.ic_volume, R.string.play_there) { invite(InviteMode.LISTEN) } else null,
+                    ),
+                ),
+                PeerActionGroup(
+                    R.string.sheet_device,
+                    listOfNotNull(
+                        PeerAction(R.drawable.ic_bell, R.string.ring_device) {
+                            scope.launch {
+                                graph.inbox.events.tryEmit(resources.getString(R.string.ring_sent, peer.displayName))
+                                if (!graph.ring(peer)) {
+                                    graph.inbox.events.tryEmit(resources.getString(R.string.ended_unreachable, peer.displayName))
+                                }
+                            }
+                        },
+                        if (!isVisible && graph.direct.supported && graph.direct.networkOf(peer.fingerprint) != null) {
+                            PeerAction(R.drawable.ic_wifi, R.string.direct_use, run = joinDirect)
+                        } else {
+                            null
+                        },
+                        PeerAction(R.drawable.ic_edit, R.string.rename) { renaming = true },
+                        PeerAction(R.drawable.ic_star, if (peer.favorite) R.string.unfavorite else R.string.favorite) {
+                            graph.peers.update(peer.fingerprint) { it.copy(favorite = !it.favorite) }
+                        },
+                        PeerAction(R.drawable.ic_photo, R.string.choose_photo) { pickPhoto.launch("image/*") },
+                        if (photoFile.exists()) {
+                            PeerAction(R.drawable.ic_close, R.string.remove_photo) {
+                                photoFile.delete()
+                                photoTick++
+                            }
+                        } else {
+                            null
+                        },
+                        PeerAction(R.drawable.ic_close, R.string.unpair) { confirming = true },
+                    ),
+                ),
+            ),
+        ) { sheet = false }
     }
     if (choosingPair) {
         AlertDialog(
@@ -929,11 +713,11 @@ private fun PeerCard(peer: Peer, isVisible: Boolean, peers: List<Peer>, modifier
     }
 }
 
-/** As três formas de abrir o aparelho. O botão tocado cresce e os vizinhos cedem espaço. */
+/** As duas ações principais. O botão tocado cresce e o vizinho cede espaço. */
 @Composable
-private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -> Unit, onTouchpad: () -> Unit) {
+private fun PeerActions(isVisible: Boolean, main: Int, onMain: () -> Unit, second: Int, onSecond: () -> Unit) {
     val height = ButtonDefaults.MediumContainerHeight
-    val touches = List(3) { remember { MutableInteractionSource() } }
+    val touches = List(2) { remember { MutableInteractionSource() } }
     val padding = PaddingValues(horizontal = 8.dp)
     ButtonGroup(
         overflowIndicator = { menu ->
@@ -944,30 +728,21 @@ private fun PeerActions(isVisible: Boolean, onControl: () -> Unit, onWatch: () -
         customItem(
             {
                 Button(
-                    onControl, ButtonDefaults.shapesFor(height), Modifier.weight(1.3f).animateWidth(touches[0]).heightIn(min = height),
+                    onMain, ButtonDefaults.shapesFor(height), Modifier.weight(1.3f).animateWidth(touches[0]).heightIn(min = height),
                     colors = if (isVisible) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
                     contentPadding = padding, interactionSource = touches[0],
-                ) { LivelyLabel(R.string.control, touches[0], MaterialTheme.typography.titleMediumEmphasized) }
+                ) { LivelyLabel(main, touches[0], MaterialTheme.typography.titleMediumEmphasized) }
             },
-            { menu -> DropdownMenuItem({ Text(stringResource(R.string.control)) }, { menu.dismiss(); onControl() }) },
+            { menu -> DropdownMenuItem({ Text(stringResource(main)) }, { menu.dismiss(); onMain() }) },
         )
         customItem(
             {
                 FilledTonalButton(
-                    onWatch, ButtonDefaults.shapesFor(height), Modifier.weight(0.95f).animateWidth(touches[1]).heightIn(min = height),
+                    onSecond, ButtonDefaults.shapesFor(height), Modifier.weight(1f).animateWidth(touches[1]).heightIn(min = height),
                     contentPadding = padding, interactionSource = touches[1],
-                ) { LivelyLabel(R.string.watch_only, touches[1]) }
+                ) { LivelyLabel(second, touches[1]) }
             },
-            { menu -> DropdownMenuItem({ Text(stringResource(R.string.watch_only)) }, { menu.dismiss(); onWatch() }) },
-        )
-        customItem(
-            {
-                FilledTonalButton(
-                    onTouchpad, ButtonDefaults.shapesFor(height), Modifier.weight(1.3f).animateWidth(touches[2]).heightIn(min = height),
-                    contentPadding = padding, interactionSource = touches[2],
-                ) { LivelyLabel(R.string.touchpad, touches[2]) }
-            },
-            { menu -> DropdownMenuItem({ Text(stringResource(R.string.touchpad)) }, { menu.dismiss(); onTouchpad() }) },
+            { menu -> DropdownMenuItem({ Text(stringResource(second)) }, { menu.dismiss(); onSecond() }) },
         )
     }
 }
@@ -979,60 +754,6 @@ internal fun decodeDownsampled(file: File) = runCatching {
     while (bounds.outWidth / sample > 720) sample *= 2
     BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
 }.getOrNull()
-
-@Composable
-private fun PeerMenu(
-    peer: Peer,
-    onWatch: () -> Unit,
-    onTouchpad: () -> Unit,
-    onRemote: () -> Unit,
-    onRename: () -> Unit,
-    onFavorite: () -> Unit,
-    onPhoto: () -> Unit,
-    onRemovePhoto: () -> Unit,
-    onRing: () -> Unit,
-    onExtras: () -> Unit,
-    onSendFile: () -> Unit,
-    onListen: () -> Unit,
-    onShowThere: () -> Unit,
-    onPlayThere: () -> Unit,
-    onSideBySide: (() -> Unit)?,
-    onDirect: (() -> Unit)?,
-    onUnpair: () -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more_options)) }
-        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
-            @Composable
-            fun item(icon: Int, label: Int, action: () -> Unit) {
-                DropdownMenuItem(
-                    { Text(stringResource(label)) },
-                    { open = false; action() },
-                    leadingIcon = { Icon(painterResource(icon), null) },
-                )
-            }
-            item(R.drawable.ic_watch, R.string.watch_only, onWatch)
-            item(R.drawable.ic_touch, R.string.touchpad, onTouchpad)
-            item(R.drawable.ic_camera, R.string.extras, onExtras)
-            if (peer.kind == DeviceKind.TV) item(R.drawable.ic_remote, R.string.remote_control, onRemote)
-            if (onDirect != null) item(R.drawable.ic_wifi, R.string.direct_use, onDirect)
-            if (peer.has(Caps.INVITE)) {
-                item(R.drawable.ic_mirror, R.string.show_there, onShowThere)
-                item(R.drawable.ic_volume, R.string.play_there, onPlayThere)
-            }
-            if (peer.has(Caps.SPEAKER)) item(R.drawable.ic_volume, R.string.listen_here, onListen)
-            if (onSideBySide != null) item(R.drawable.ic_split, R.string.side_by_side, onSideBySide)
-            item(R.drawable.ic_bell, R.string.ring_device, onRing)
-            item(R.drawable.ic_file, R.string.send_file, onSendFile)
-            item(R.drawable.ic_edit, R.string.rename, onRename)
-            item(R.drawable.ic_star, if (peer.favorite) R.string.unfavorite else R.string.favorite, onFavorite)
-            item(R.drawable.ic_photo, R.string.choose_photo, onPhoto)
-            item(R.drawable.ic_close, R.string.remove_photo, onRemovePhoto)
-            item(R.drawable.ic_close, R.string.unpair, onUnpair)
-        }
-    }
-}
 
 /** O que falta para este aparelho poder ser controlado. */
 class Setup(val controlOn: Boolean, val notificationsOn: Boolean, val askNotifications: () -> Unit) {

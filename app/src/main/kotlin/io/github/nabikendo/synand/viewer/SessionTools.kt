@@ -89,7 +89,8 @@ fun SessionAction.available(state: ViewerState): Boolean = when {
     this == SessionAction.APPS -> state.offers(Caps.QUICK)
     this == SessionAction.MEDIA -> state.offers(Caps.MEDIA)
     this == SessionAction.HELP -> state.offers(Caps.HELP)
-    this == SessionAction.WATCH_ONLY -> !state.guest
+    this in setOf(SessionAction.WATCH_ONLY, SessionAction.TOUCHPAD, SessionAction.REMOTE, SessionAction.POINTER) -> state.mayAct
+    this == SessionAction.SOUND -> state.spectatorOf == null
     else -> true
 }
 

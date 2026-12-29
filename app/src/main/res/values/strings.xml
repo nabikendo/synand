@@ -136,7 +136,6 @@
 
     <!-- Conexões -->
     <string name="connections">Conexões</string>
-    <string name="online_count">%1$d de %2$d online</string>
     <string name="search_devices">Buscar aparelho</string>
     <string name="filter_all">Todos</string>
     <string name="filter_online">Online</string>
@@ -181,9 +180,7 @@
     <string name="last_seen">Visto por último em %1$s</string>
     <string name="storage_free">%1$s livres</string>
     <string name="ram_free">%1$s de memória livre</string>
-    <string name="this_device_card">Este aparelho</string>
     <string name="session_stats">Última sessão</string>
-    <string name="no_session_yet">Nenhuma sessão ainda. O tráfego aparece aqui depois da primeira conexão.</string>
     <string name="detected_tvs">TVs na rede</string>
     <string name="detected_tv_help">Sem Synand instalado: dá para ver e, quando a TV informa o endereço, acordar. Para controlar, instale o Synand nela se for Android TV.</string>
     <string name="wake_tv">Acordar</string>
@@ -439,7 +436,6 @@
     <string name="kind_smart">Casa inteligente</string>
     <string name="kind_storage">Arquivos na rede</string>
     <string name="history">Histórico das conexões</string>
-    <string name="history_open">Ver histórico</string>
     <string name="history_empty">O atraso, os dados e a bateria de cada sessão aparecem aqui quando ela termina.</string>
     <string name="history_at">%1$d ms aos %2$s</string>
     <string name="history_chart">Gráfico do atraso durante a sessão. Médio %1$d ms, pior %2$d ms.</string>
@@ -463,9 +459,6 @@
     <string name="invite_scan">%1$s quer escanear com a câmera daqui</string>
     <string name="route_bluetooth">Por Bluetooth</string>
 
-    <string name="extras">Câmera, papel e mais</string>
-    <string name="extras_title">Usar %1$s para</string>
-    <string name="extras_none">O outro aparelho precisa da versão 0.7.0 do Synand.</string>
     <string name="extra_camera">Ver a câmera dele</string>
     <string name="extra_camera_help">Ao vivo, com foto e gravação. Só dentro do Synand.</string>
     <string name="extra_one_app">Ver só um app</string>
@@ -504,7 +497,6 @@
     <string name="print_failed">Não deu para preparar %1$s para imprimir.</string>
 
     <!-- 0.7.0: configurações -->
-    <string name="more_section">Mais recursos</string>
     <string name="bluetooth_setting">Comandos por Bluetooth</string>
     <string name="bluetooth_setting_help">Para quando o Wi-Fi cair. Ligue nos dois aparelhos e pareie os dois também no Bluetooth do Android.</string>
     <string name="focus_setting">Não Perturbe igual em todos</string>
@@ -558,9 +550,6 @@
     <string name="look_received">Papel de parede recebido de %1$s.</string>
     <string name="look_bad_image">Não deu para ler essa imagem. Escolha outra.</string>
     <string name="look_same_time">O dia e a noite precisam começar em horários diferentes.</string>
-    <string name="next_title">Casa e continuidade</string>
-    <string name="next_row_help">Diagnóstico, grupos, automações, gaveta e comandos de voz</string>
-    <string name="next_subtitle">Recursos novos entre os aparelhos pareados</string>
     <string name="next_cinema">Modo cinema</string>
     <string name="next_cinema_help">Só o vídeo na tela, com os controles escondidos</string>
     <string name="next_captions">Legendas do que se fala lá</string>
@@ -839,7 +828,7 @@
     <string name="no_huawei_bateria_inicializacao_de_apps">No Huawei: Bateria > Inicialização de apps > gerencie o Synand manualmente.</string>
     <string name="neste_aparelho_informacoes_do_app_uso">Neste aparelho: Informações do app > Uso da bateria > permitir atividade em segundo plano.</string>
     <string name="no_vivo_bateria_consumo_em_segundo">No vivo: Bateria > Consumo em segundo plano > permitir o Synand.</string>
-    <string name="desligado_aqui_ligue_descoberta_da_casa">Desligado aqui: ligue Descoberta da casa em Casa e continuidade neste aparelho.</string>
+    <string name="desligado_aqui_ligue_descoberta_da_casa">Desligado aqui: ligue \"Mostrar a rede daqui\" em Recursos, O que os outros podem fazer aqui, neste aparelho.</string>
     <string name="guardado_na_gaveta_2">Guardado na gaveta: %1$s</string>
     <string name="nao_deu_para_guardar_gaveta_cheia">Não deu para guardar (gaveta cheia ou arquivo grande vai pelo envio de arquivos normal).</string>
     <string name="a_gaveta_daqui_esta_cheia">A gaveta daqui está cheia.</string>
@@ -1171,7 +1160,7 @@
     <string name="minutos">%1$s minutos</string>
     <string name="cancelar_o_tempo">Cancelar o tempo</string>
     <string name="pode_falar">Pode falar</string>
-    <string name="por_exemplo_voltar_inicio_abrir_youtube">Por exemplo: voltar, início, abrir YouTube, aumentar o volume, pausar. Seus comandos ficam em Casa e continuidade.</string>
+    <string name="por_exemplo_voltar_inicio_abrir_youtube">Por exemplo: voltar, início, abrir YouTube, aumentar o volume, pausar. Seus comandos ficam em Recursos.</string>
     <string name="falar_de_novo">Falar de novo</string>
     <string name="sair_da_leitura">Sair da leitura</string>
     <string name="ler_a_tela_de_novo">Ler a tela de novo</string>
@@ -1191,7 +1180,7 @@
     <string name="texto_nitido_com_poucos_quadros_para">Texto nítido com poucos quadros, para gastar menos.</string>
     <string name="imagem_menor_e_economica_para_bateria">Imagem menor e econômica, para bateria ou rede fraca.</string>
     <string name="a_tela_do_outro_aparelho_fica">A tela do outro aparelho fica apagada durante a sessão.</string>
-    <string name="permitir_legendas_e_voz_esta_desligado">\"Permitir legendas e voz\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.</string>
+    <string name="permitir_legendas_e_voz_esta_desligado">\"Permitir legendas e voz\" está desligado neste aparelho. Ligue em Recursos, O que os outros podem fazer aqui.</string>
     <string name="parei_de_ouvir">Parei de ouvir.</string>
     <string name="ouvindo_o_que_se_fala_perto">Ouvindo o que se fala perto deste aparelho.</string>
     <string name="este_aparelho_nao_tem_reconhecimento_de">Este aparelho não tem reconhecimento de voz instalado.</string>
@@ -1202,13 +1191,13 @@
     <string name="legenda_mostrada">Legenda mostrada.</string>
     <string name="frase_fora_do_caderno_de_frases">Frase fora do caderno de frases; falei como veio. Tradução livre pede a biblioteca de tradução.</string>
     <string name="falando_2">Falando: %1$s</string>
-    <string name="permitir_interfone_esta_desligado_neste_apar">\"Permitir interfone\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.</string>
+    <string name="permitir_interfone_esta_desligado_neste_apar">\"Permitir interfone\" está desligado neste aparelho. Ligue em Recursos, O que os outros podem fazer aqui.</string>
     <string name="alto_falante_aberto">Alto-falante aberto.</string>
     <string name="nao_consegui_abrir_o_alto_falante">Não consegui abrir o alto-falante aqui.</string>
     <string name="interfone_fechado">Interfone fechado.</string>
     <string name="querem_falar_com_voce_pelo_interfone">Querem falar com você pelo interfone.</string>
     <string name="pedido_mostrado_aqui">Pedido mostrado aqui.</string>
-    <string name="permitir_gestos_do_rosto_esta_desligado">\"Permitir gestos do rosto\" está desligado neste aparelho. Ligue em Configurações, Casa e continuidade.</string>
+    <string name="permitir_gestos_do_rosto_esta_desligado">\"Permitir gestos do rosto\" está desligado neste aparelho. Ligue em Recursos, O que os outros podem fazer aqui.</string>
     <string name="acessibilidade_por_camera_desligada">Acessibilidade por câmera desligada.</string>
     <string name="camera_de_acessibilidade_ligada">Câmera de acessibilidade ligada.</string>
     <string name="sem_permissao_de_camera_neste_aparelho">Sem permissão de câmera neste aparelho.</string>
@@ -1279,4 +1268,27 @@
     <string name="mirroring_to_many">Mostrando esta tela em %1$s e mais %2$d</string>
     <string name="spectator_notice">Você está assistindo junto com %1$s: só a imagem, sem som nem toque.</string>
     <string name="audience_count">%1$d assistindo</string>
+
+    <!-- Aba Recursos e cartão do aparelho -->
+    <string name="tab_tools">Recursos</string>
+    <string name="tools_together">Com outro aparelho</string>
+    <string name="tools_here">Neste aparelho</string>
+    <string name="tools_connection">Conexão e rede</string>
+    <string name="requests_title">Pedir ao outro aparelho</string>
+    <string name="requests_help">Ajuda, onde está, QR do Wi-Fi e mais</string>
+    <string name="permissions_title">O que os outros podem fazer aqui</string>
+    <string name="permissions_help">Legendas, interfone, localização e mais</string>
+    <string name="compatibility_help">O que funciona com cada versão</string>
+    <string name="network_title">Sua rede</string>
+    <string name="network_help">Wi-Fi, TVs, impressoras e roteador</string>
+    <string name="network_empty">Nenhuma TV, impressora ou caixa de som apareceu na rede ainda.</string>
+    <string name="settings_sync">Bluetooth, silêncio e privacidade</string>
+    <string name="sheet_use">Usar de outro jeito</string>
+    <string name="sheet_send">Enviar e receber</string>
+    <string name="sheet_device">Aparelho</string>
+    <string name="sheet_touchpad_help">Mova um cursor na tela dele</string>
+    <string name="card_battery">Bateria %1$d%%</string>
+    <string name="card_charging">Bateria %1$d%%, carregando</string>
+    <string name="card_delay">Atraso %1$d ms</string>
+    <string name="card_ready">Pronto para conectar</string>
 </resources>

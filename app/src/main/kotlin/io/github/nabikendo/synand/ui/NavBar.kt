@@ -79,6 +79,7 @@ import io.github.nabikendo.synand.R
 /** As abas do app. */
 enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
     DEVICES(R.drawable.ic_home, R.string.connections),
+    TOOLS(R.drawable.ic_apps, R.string.tab_tools),
     HISTORY(R.drawable.ic_chart, R.string.tab_history),
     PROFILE(R.drawable.ic_person, R.string.profile),
 }

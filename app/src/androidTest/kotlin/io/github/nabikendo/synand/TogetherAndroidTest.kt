@@ -234,9 +234,7 @@ class TogetherAndroidTest {
     @Test
     fun navegadorVeETocaSoComCodigo() {
         openApp()
-        Device.tap(context.getString(R.string.settings))
-        // A opção fica bem abaixo; os primeiros gestos são largos para não gastar o tempo da busca.
-        repeat(3) { Device.shell("input swipe 500 1800 500 600 200") }
+        Device.tap("Recursos")
         Device.scrollTo("Ver pelo navegador")
         Device.tap("Ver pelo navegador")
         Device.scrollTo("Mostrar esta tela")

@@ -363,8 +363,7 @@ class ManyDevicesTest {
         // O contato é o mesmo do cartão: só confere que ele aceita consulta sem abrir sessão.
         assertNotNull(graph.peers.find(peer.identity.fingerprint))
 
-        Device.scrollTo("Ver histórico")
-        Device.tap("Ver histórico")
+        Device.tap("Histórico")
         Device.waitFor("histórico") { Unit.takeIf { Device.isShowing("Pelo cabo") || Device.isShowing("Histórico das conexões") } }
         Device.screenshot("historico")
         Device.shell("input keyevent KEYCODE_BACK")
@@ -378,6 +377,33 @@ class ManyDevicesTest {
         }
         graph.accessLog.clear()
         assertTrue(graph.accessLog.reports.value.isEmpty())
+    }
+
+    /** O cartão mostra só o principal; o resto está a um toque, no aparelho ou na aba Recursos. */
+    @Test
+    fun recursosFicamForaDaTelaInicial() {
+        Fake("Tablet da sala")
+        openApp()
+        Device.waitFor("cartão") { Unit.takeIf { Device.isShowing("Tablet da sala") && Device.isShowing("Controlar") && Device.isShowing("Só ver") } }
+        assertTrue("a tela inicial ainda mostra o touchpad", !Device.isShowing("Touchpad"))
+        Device.screenshot("inicio-simples")
+        Device.tap("Mais opções")
+        Device.waitFor("opções do aparelho") { Unit.takeIf { Device.isShowing("Touchpad") } }
+        Device.screenshot("opcoes-do-aparelho")
+        Device.scrollTo("Apelido")
+        Device.tap("Apelido")
+        Device.waitFor("janela do nome") { Unit.takeIf { Device.isShowing("Salvar") } }
+        Device.tap("Cancelar")
+
+        Device.tap("Recursos")
+        Device.waitFor("aba Recursos") { Unit.takeIf { Device.isShowing("Gaveta da casa") } }
+        Device.screenshot("recursos")
+        Device.scrollTo("Sua rede")
+        Device.tap("Sua rede")
+        Device.waitFor("página da rede") { Unit.takeIf { Device.isShowing("Diagnóstico do Wi-Fi") } }
+        Device.shell("input keyevent KEYCODE_BACK")
+        // Volta para a aba de onde saiu, e não para o início.
+        Device.waitFor("volta à aba") { Unit.takeIf { Device.isShowing("Compatibilidade") || Device.isShowing("Diagnóstico") } }
     }
 
     @Test

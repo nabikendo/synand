@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English (56): main navigation and new-version strings; untranslated strings fall back to pt-BR. -->
 <resources>
-    <string name="next_title">Home and continuity</string>
-    <string name="next_row_help">Diagnostics, groups, automations, drawer and voice commands</string>
-    <string name="next_subtitle">New features between paired devices</string>
     <string name="next_cinema">Cinema mode</string>
     <string name="next_cinema_help">Just the video on screen, with the controls hidden</string>
     <string name="next_captions">Captions of what is said there</string>
@@ -282,7 +279,7 @@
     <string name="no_huawei_bateria_inicializacao_de_apps">On Huawei: Battery > App launch > manage Synand manually.</string>
     <string name="neste_aparelho_informacoes_do_app_uso">On this device: App info > Battery usage > allow background activity.</string>
     <string name="no_vivo_bateria_consumo_em_segundo">On vivo: Battery > Background power consumption > allow Synand.</string>
-    <string name="desligado_aqui_ligue_descoberta_da_casa">Off here: turn on Show this network in Home and continuity on this device.</string>
+    <string name="desligado_aqui_ligue_descoberta_da_casa">Off here: turn on Show this network in Tools, What others can do here, on this device.</string>
     <string name="guardado_na_gaveta_2">Saved in the drawer: %1$s</string>
     <string name="nao_deu_para_guardar_gaveta_cheia">Couldn\'t save it (the drawer is full, or the file is large and goes through normal file sending).</string>
     <string name="a_gaveta_daqui_esta_cheia">The drawer here is full.</string>
@@ -614,7 +611,7 @@
     <string name="minutos">%1$s minutes</string>
     <string name="cancelar_o_tempo">Cancel the timer</string>
     <string name="pode_falar">Go ahead</string>
-    <string name="por_exemplo_voltar_inicio_abrir_youtube">For example: back, home, open YouTube, volume up, pause. Your commands are in Home and continuity.</string>
+    <string name="por_exemplo_voltar_inicio_abrir_youtube">For example: back, home, open YouTube, volume up, pause. Your commands are in Tools.</string>
     <string name="falar_de_novo">Speak again</string>
     <string name="sair_da_leitura">Leave reading</string>
     <string name="ler_a_tela_de_novo">Read the screen again</string>
@@ -634,7 +631,7 @@
     <string name="texto_nitido_com_poucos_quadros_para">Sharp text with few frames, to use less.</string>
     <string name="imagem_menor_e_economica_para_bateria">Smaller, lighter picture for low battery or a weak network.</string>
     <string name="a_tela_do_outro_aparelho_fica">The other device\'s screen stays dark during the session.</string>
-    <string name="permitir_legendas_e_voz_esta_desligado">\"Allow captions and voice\" is off on this device. Turn it on in Settings, Home and continuity.</string>
+    <string name="permitir_legendas_e_voz_esta_desligado">\"Allow captions and voice\" is off on this device. Turn it on in Tools, What others can do here.</string>
     <string name="parei_de_ouvir">Stopped listening.</string>
     <string name="ouvindo_o_que_se_fala_perto">Listening to what is said near this device.</string>
     <string name="este_aparelho_nao_tem_reconhecimento_de">This device has no speech recognition installed.</string>
@@ -645,13 +642,13 @@
     <string name="legenda_mostrada">Caption shown.</string>
     <string name="frase_fora_do_caderno_de_frases">That phrase isn\'t in the phrasebook, so it was spoken as is.</string>
     <string name="falando_2">Saying: %1$s</string>
-    <string name="permitir_interfone_esta_desligado_neste_apar">\"Allow intercom\" is off on this device. Turn it on in Settings, Home and continuity.</string>
+    <string name="permitir_interfone_esta_desligado_neste_apar">\"Allow intercom\" is off on this device. Turn it on in Tools, What others can do here.</string>
     <string name="alto_falante_aberto">Speaker open.</string>
     <string name="nao_consegui_abrir_o_alto_falante">Couldn\'t open the speaker here.</string>
     <string name="interfone_fechado">Intercom closed.</string>
     <string name="querem_falar_com_voce_pelo_interfone">Someone wants to talk to you on the intercom.</string>
     <string name="pedido_mostrado_aqui">Request shown here.</string>
-    <string name="permitir_gestos_do_rosto_esta_desligado">\"Allow face gestures\" is off on this device. Turn it on in Settings, Home and continuity.</string>
+    <string name="permitir_gestos_do_rosto_esta_desligado">\"Allow face gestures\" is off on this device. Turn it on in Tools, What others can do here.</string>
     <string name="acessibilidade_por_camera_desligada">Face gestures off.</string>
     <string name="camera_de_acessibilidade_ligada">Face gestures on.</string>
     <string name="sem_permissao_de_camera_neste_aparelho">No camera permission on this device.</string>
@@ -830,7 +827,6 @@
     <string name="retry">Try again</string>
     <string name="stop">End</string>
     <string name="connections">Connections</string>
-    <string name="online_count">%1$d of %2$d online</string>
     <string name="search_devices">Search devices</string>
     <string name="filter_all">All</string>
     <string name="filter_online">Online</string>
@@ -875,9 +871,7 @@
     <string name="last_seen">Last seen %1$s</string>
     <string name="storage_free">%1$s free</string>
     <string name="ram_free">%1$s of memory free</string>
-    <string name="this_device_card">This device</string>
     <string name="session_stats">Last session</string>
-    <string name="no_session_yet">No sessions yet. Traffic appears here after the first connection.</string>
     <string name="detected_tvs">TVs on the network</string>
     <string name="detected_tv_help">Without Synand installed you can see it and, when the TV shares its address, wake it. To control it, install Synand on it if it runs Android TV.</string>
     <string name="wake_tv">Wake</string>
@@ -1127,7 +1121,6 @@
     <string name="kind_smart">Smart home</string>
     <string name="kind_storage">Files on the network</string>
     <string name="history">Connection history</string>
-    <string name="history_open">See history</string>
     <string name="history_empty">The delay, data and battery of each session appear here when it ends.</string>
     <string name="history_at">%1$d ms at %2$s</string>
     <string name="history_chart">Chart of the delay during the session. Average %1$d ms, worst %2$d ms.</string>
@@ -1149,9 +1142,6 @@
     <string name="offer_tap">Tap to answer</string>
     <string name="invite_scan">%1$s wants to scan with this device\'s camera</string>
     <string name="route_bluetooth">Over Bluetooth</string>
-    <string name="extras">Camera, paper and more</string>
-    <string name="extras_title">Use %1$s to</string>
-    <string name="extras_none">The other device needs Synand version 0.7.0.</string>
     <string name="extra_camera">See its camera</string>
     <string name="extra_camera_help">Live, with photo and recording. Only inside Synand.</string>
     <string name="extra_one_app">See a single app</string>
@@ -1186,7 +1176,6 @@
     <string name="print_incoming_title">%1$s wants to print from here</string>
     <string name="print_incoming_body">%1$s (%2$s) goes to Downloads/Synand and opens in Android\'s print screen.</string>
     <string name="print_failed">Couldn\'t prepare %1$s for printing.</string>
-    <string name="more_section">More features</string>
     <string name="bluetooth_setting">Commands over Bluetooth</string>
     <string name="bluetooth_setting_help">For when Wi-Fi drops. Turn it on in both devices and pair the two in Android\'s Bluetooth as well.</string>
     <string name="focus_setting">Same Do Not Disturb everywhere</string>
@@ -1249,4 +1238,27 @@
     <string name="mirroring_to_many">Showing this screen on %1$s and %2$d more</string>
     <string name="spectator_notice">You are watching along with %1$s: picture only, no sound or touch.</string>
     <string name="audience_count">%1$d watching</string>
+
+    <!-- Aba Recursos e cartão do aparelho -->
+    <string name="tab_tools">Tools</string>
+    <string name="tools_together">With another device</string>
+    <string name="tools_here">On this device</string>
+    <string name="tools_connection">Connection and network</string>
+    <string name="requests_title">Ask the other device</string>
+    <string name="requests_help">Help, location, Wi-Fi QR and more</string>
+    <string name="permissions_title">What others can do here</string>
+    <string name="permissions_help">Captions, intercom, location and more</string>
+    <string name="compatibility_help">What works with each version</string>
+    <string name="network_title">Your network</string>
+    <string name="network_help">Wi-Fi, TVs, printers and router</string>
+    <string name="network_empty">No TV, printer or speaker has appeared on the network yet.</string>
+    <string name="settings_sync">Bluetooth, quiet mode and privacy</string>
+    <string name="sheet_use">Other ways to use it</string>
+    <string name="sheet_send">Send and receive</string>
+    <string name="sheet_device">Device</string>
+    <string name="sheet_touchpad_help">Move a cursor on its screen</string>
+    <string name="card_battery">Battery %1$d%%</string>
+    <string name="card_charging">Battery %1$d%%, charging</string>
+    <string name="card_delay">Delay %1$d ms</string>
+    <string name="card_ready">Ready to connect</string>
 </resources>

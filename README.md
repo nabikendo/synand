@@ -32,16 +32,20 @@ As decisões do projeto e as próximas etapas estão em [docs/PROJETO.md](docs/P
   aparelho**; no outro, **Conectar sem Wi-Fi** no menu do cartão.
 - Nos três caminhos a conexão é a mesma, criptografada de ponta a ponta. A sessão mostra por onde está passando.
 
-A tela inicial é o painel **Conexões**: cada aparelho tem um cartão com foto ou última imagem da sessão, estado, bateria,
-versão e latência, com **Controlar**, **Só ver** e **Touchpad**. Dá para renomear, favoritar, escolher foto, fazer o outro
-aparelho tocar e enviar arquivo pelo menu do cartão. Em tablet ou paisagem aparece um painel lateral com este aparelho,
-tráfego da última sessão e acessos recentes.
+O app tem quatro abas:
 
-No celular, as abas **Conexões**, **Histórico** e **Perfil** ficam embaixo, com o **+** para parear ao lado. Em janelas maiores elas
-vão para o topo; com largura de sobra, como num tablet deitado, viram uma barra lateral, que dá para esconder.
+- **Conexões:** só os seus aparelhos. Cada cartão mostra foto ou última imagem, estado, bateria e atraso, com dois botões:
+  **Controlar** e **Só ver**. Os três pontos abrem o resto daquele aparelho: touchpad, câmera, só comandos, enviar arquivo,
+  escanear, imprimir, fazer tocar, apelido, favorito e foto. Com mais de quatro aparelhos aparecem a busca e os filtros.
+- **Recursos:** o que não é abrir um aparelho, em três grupos: **Com outro aparelho** (gaveta, pedidos, voz, prender em um app,
+  grupos e automação), **Neste aparelho** (o que os outros podem fazer aqui, navegador, papel de parede, protetor de tela e
+  leitura) e **Conexão e rede** (diagnóstico, sua rede, velocidade, atraso, baterias e compatibilidade).
+- **Histórico:** como foi cada sessão e o registro de acessos.
+- **Perfil:** bateria, espaço, memória, tempo em sessão e o uso dos últimos sete dias. Ali também se troca o nome que os
+  outros veem.
 
-O **Perfil** mostra a bateria, os aparelhos pareados e o tempo em sessão deste aparelho, com o uso
-dos últimos sete dias. Ali também se troca o nome que os outros veem.
+No celular as abas ficam embaixo, com o **+** para parear ao lado. Em janelas maiores elas vão para o topo; com largura de
+sobra, como num tablet deitado, viram uma barra lateral, que dá para esconder.
 
 Durante a sessão, o painel de opções traz zoom com pinça, touchpad (toque clica, segurar arrasta, dois dedos rolam),
 controle remoto para TV (D-pad, OK, volume), som do outro aparelho, teclado de quem controla, ponteiro de apresentação,
@@ -54,10 +58,13 @@ receber aqui as **notificações** de lá, **ler texto, links e QR Codes** da im
 e **personalizar a barra** da sessão.
 
 Também tem widget de tela inicial e botão nas Configurações Rápidas para reconectar, código de **convidado** (só ver, expira
-em 15 minutos, sem parear), trava do app com digital (vale também para o widget e os atalhos), diagnóstico de Wi-Fi e registro de acessos em **Configurações**.
+em 15 minutos, sem parear), trava do app com digital (vale também para o widget e os atalhos), diagnóstico de Wi-Fi em **Recursos > Sua rede** e registro de acessos no **Histórico**.
 
 ### Vários aparelhos
 
+- **Assistir junto:** enquanto um aparelho controla, até outros três pareados podem ver a mesma tela. Cada um precisa ser aceito por
+  quem está com o aparelho, e recebe só a imagem, sem som nem controle. Dá para tirar qualquer um na hora, e todos saem quando a
+  sessão de quem controla termina.
 - **Dois lado a lado:** no menu do cartão, **Ver com outro ao lado** abre duas sessões na mesma tela.
 - **Arrastar:** solte arquivos sobre um cartão ou sobre a imagem da sessão para enviar. Lado a lado ou em tela dividida, a alça no
   canto leva uma foto da tela para o outro aparelho ou app.
@@ -66,11 +73,11 @@ em 15 minutos, sem parear), trava do app com digital (vale também para o widget
 - **Só o som:** ouça aqui o som do outro aparelho, com a tela apagada, ou mande o seu para tocar lá.
 - **Histórico das conexões:** atraso em gráfico, dados e bateria gastos em cada sessão.
 - **Economia de bateria:** com 20% ou menos em um dos dois, a imagem fica menor e com menos quadros. Dá para deixar sempre ou nunca.
-- **Na sua rede:** a tela inicial lista roteador, impressora e outros itens que a rede anuncia, com atalho para a página deles.
+- **Sua rede:** em **Recursos**, lista roteador, impressora e outros itens que a rede anuncia, com atalho para a página deles.
 
 ### Além do espelho
 
-No menu do cartão, **Câmera, papel e mais** mostra o que o outro aparelho oferece. Os dois precisam da 0.7.0 ou mais nova, e convidados não usam nada disto.
+Os três pontos do cartão mostram o que o outro aparelho oferece. Os dois precisam da 0.7.0 ou mais nova, e convidados não usam nada disto.
 
 - **Câmera:** veja a câmera do outro aparelho, troque de lente, ligue a lanterna, tire foto e grave. Quem está com ele confirma cada vez.
 - **Só um app:** a pessoa escolhe qual app mostrar, no lugar da tela inteira. É só para ver.
@@ -79,7 +86,7 @@ No menu do cartão, **Câmera, papel e mais** mostra o que o outro aparelho ofer
 - **Escanear:** a câmera do outro aparelho fotografa as páginas e devolve um PDF.
 - **Imprimir:** mande um PDF ou uma imagem para sair na impressora que o outro aparelho alcança.
 
-Em **Configurações**:
+Em **Recursos** (o Não Perturbe fica em **Configurações**):
 
 - **Ver pelo navegador:** mostra esta tela num computador da mesma rede, com um código de seis números. Essa página **não é
   criptografada**: use só em redes de confiança. Controlar pelo navegador é uma opção à parte, desligada por padrão.
@@ -95,7 +102,7 @@ Em **Configurações**:
   **Toques à distância**.
 - **TV sem Android** (Samsung Tizen, LG webOS etc.): o Synand só consegue **detectar** a TV na rede e, se souber o endereço
   MAC, **acordá-la** com Wake-on-LAN. Não há como espelhar nem controlar essas TVs: elas não rodam o app nem oferecem esse
-  acesso. O MAC pode ser informado no cartão da TV detectada.
+  acesso. O MAC pode ser informado em **Recursos > Sua rede**.
 
 ### Permissões e por quê
 
@@ -177,12 +184,12 @@ Para gerar o APK assinado fora do GitHub, informe `SYNAND_KEYSTORE` (caminho do 
 
 A leva guardada entrou na **0.8.0**, junto das 4 rodadas do plano nível Apple/Huawei
 (`docs/PLANO-NIVEL-APPLE-HUAWEI.md`): fluidez, encostou-conectou, continuidade e identidade/confiança. A entrada é
-**Configurações → Casa e continuidade**. Aparelho em 0.7.x ignora os recursos novos (capacidade `NEXT`, protocolo continua 1);
+aba **Recursos**. Aparelho em 0.7.x ignora os recursos novos (capacidade `NEXT`, protocolo continua 1);
 convidado não recebe nenhum deles.
 
 Saíram da lista por já estarem feitos: 4 (grupos com perfil), 7 (modo cinema), 9 (automações), 12 (interfone), 14 (macros),
 17 (timer), 18 (gamepad, mouse e teclado Bluetooth), 22 (teste de velocidade), 23 (atualizar em lote), 24 (backup de fotos),
-29 (comandos de voz), 34 (pedir ajuda), 42 (tarefas agendadas), 50 (modo leitura), 52 (teste de compatibilidade),
+29 (comandos de voz), 33 (vários espectadores), 34 (pedir ajuda), 42 (tarefas agendadas), 50 (modo leitura), 52 (teste de compatibilidade),
 54 (alarme remoto), 56 (inglês), 63 (diagnóstico guiado), 79 (clipboard automático opt-in), 86 (brilho sincronizado com o
 ambiente), 109 (baixa latência), 111 (cabo priorizado), 127 (áudio de baixa latência), 164 (copiar imagem da tela remota) e
 181 (teste de toque remoto). Também saíram, feitos dentro do que o Android permite e com o limite descrito abaixo: 8, 25, 28,
@@ -196,6 +203,8 @@ Continuam na lista, mantendo o número original:
 
 Limites dos recursos concluídos depois da 0.8.0:
 
+- **Vários espectadores (33):** no máximo três além de quem controla, e só na sessão de tela inteira. Todos recebem a mesma
+  imagem, na qualidade de quem controla. Quem assiste com a 0.9.0 vê a imagem, mas com o aviso genérico de controle desligado.
 - **Reconexão:** se a rede cair, quem vê tenta voltar por 20 segundos e quem é visto mantém a captura por 30, sem mandar
   imagem a ninguém. Só o mesmo aparelho pareado retoma. Vale para a tela inteira, com esta versão nos dois lados; som, câmera,
   um app só e convidado encerram como antes, e legendas e interfone precisam ser ligados de novo.

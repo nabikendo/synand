@@ -1335,6 +1335,7 @@
     <string name="lib_bouncycastle">Bouncy Castle, criptografia</string>
     <string name="lib_desktop">Compose Desktop e JmDNS (versão para computador)</string>
     <string name="lib_ffmpeg">FFmpeg via Bytedeco, só decodificação (versão para computador)</string>
+    <string name="lib_material_glass">Material Glass (efeitos do estilo Vidro)</string>
     <string name="license_apache">Apache License 2.0</string>
     <string name="license_bouncycastle">Licença Bouncy Castle (estilo MIT)</string>
     <string name="license_mlkit">Termos do Google ML Kit</string>

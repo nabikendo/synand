@@ -104,6 +104,9 @@ Próximas versões, pelos números da lista de ideias do [README](../README.md#i
   contraste aumentado no Android, o app volta ao Expressivo, que é opaco. No emulador também: sem GPU de verdade, o desfoque saía
   preto e levava segundos por quadro. A escolha continua guardada e vale nos aparelhos. O conteúdo é desenhado direto na tela; a
   camada do desfoque guarda só uma cópia para as barras, então uma falha dela nunca apaga a tela.
+- **Efeitos do Vidro** (`LiquidExtras.kt`, adaptados do Material Glass, Apache 2.0): segurar ou arrastar na barra levanta uma gota que
+  acompanha o dedo e abre a aba onde ele soltar; o menu do **+** sai do botão como uma gota; o conteúdo perde o foco aos poucos no
+  topo. Na economia de bateria ficam de fora, e a gota e o menu também com animações reduzidas; o vidro de sempre continua.
 - **Tela inicial enxuta:** só o que está acontecendo e os aparelhos. Cada cartão tem dois botões e uma linha de estado; o que é de
   um aparelho vai para os três pontos dele, e o que não é vai para **Recursos**. Recurso novo entra num desses dois lugares.
 - **Navegação** pelo espaço da janela, não pelo tipo de aparelho, como nas orientações da Apple para iPadOS: abas embaixo até

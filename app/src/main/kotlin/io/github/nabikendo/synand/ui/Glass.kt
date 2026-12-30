@@ -1,15 +1,21 @@
 package io.github.nabikendo.synand.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import android.os.PowerManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,9 +41,11 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 
 /** O que está atrás do vidro. Guarda o desenho do conteúdo para as barras flutuantes o mostrarem desfocado. */
 class Backdrop(val layer: GraphicsLayer) {
@@ -65,6 +73,34 @@ fun Modifier.behindGlass(backdrop: Backdrop): Modifier = this
         drawContent()
         backdrop.layer.record { this@drawWithContent.drawContent() }
     }
+
+/** A mesma tela por baixo do vidro, no formato dos efeitos de LiquidExtras. */
+@Composable
+fun Backdrop.page(): GlassPage {
+    val fill = MaterialTheme.colorScheme.surfaceContainer
+    return remember(this, fill) { GlassPage(layer, fill) { origin } }
+}
+
+/** Os efeitos extras do vidro ficam de fora na economia de bateria: o vidro de sempre continua. */
+@Composable
+fun rememberLiquid(): Boolean {
+    if (LocalBackdrop.current == null) return false
+    val context = LocalContext.current
+    val power = remember(context) { context.getSystemService(PowerManager::class.java) }
+    var saving by remember { mutableStateOf(power.isPowerSaveMode) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                saving = power.isPowerSaveMode
+            }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return !saving
+}
 
 /**
  * Vidro das barras e botões flutuantes: desfoca o que está atrás, entorta a imagem perto da borda como uma

@@ -754,6 +754,7 @@ private fun capName(cap: Int): String? = when (cap) {
 private fun kindName(peer: Peer) = when (peer.kind) {
     synand.core.DeviceKind.TV -> "TV"
     synand.core.DeviceKind.TABLET -> tr(R.string.tablet)
+    synand.core.DeviceKind.COMPUTER -> tr(R.string.computador)
     else -> tr(R.string.celular)
 }
 

@@ -49,6 +49,7 @@ fun PeerSheet(peer: Peer, delayMs: Long?, health: Message.Status?, groups: List<
                                 DeviceKind.TABLET -> R.string.device_tablet
                                 DeviceKind.PHONE -> R.string.device_phone
                                 DeviceKind.UNKNOWN -> R.string.device_unknown
+                                DeviceKind.COMPUTER -> R.string.computador
                             },
                         ) + " · " + if (peer.appVersion.isNotBlank()) {
                             stringResource(R.string.synand_version, peer.appVersion)

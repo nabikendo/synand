@@ -148,7 +148,8 @@ sealed interface Message {
     data class Unknown(val type: Int) : Message
 }
 
-enum class DeviceKind { PHONE, TABLET, TV, UNKNOWN }
+/** COMPUTER vai no fim: ordinal novo, e aparelho antigo lê como UNKNOWN sem quebrar. */
+enum class DeviceKind { PHONE, TABLET, TV, UNKNOWN, COMPUTER }
 
 /** Recursos que um aparelho anuncia na apresentação. Aparelho antigo anuncia 0. */
 object Caps {

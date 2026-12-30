@@ -455,6 +455,8 @@ class ContinuityTest {
         val fake = Fake("Tablet da sala")
         openApp()
         Device.tap("Mais opções")
+        // Espera a folha abrir de verdade: rolar durante a animação já abriu o seletor de arquivos.
+        Device.waitFor("folha do aparelho") { Unit.takeIf { Device.isShowing("Enviar arquivo") } }
         Device.scrollTo("O que ele pode fazer aqui")
         Device.tap("O que ele pode fazer aqui")
         Device.waitFor("permissões") { Unit.takeIf { Device.isShowing("Ver e baixar da gaveta") } }

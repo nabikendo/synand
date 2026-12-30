@@ -1,9 +1,9 @@
 # Synand
 
-Veja e controle um aparelho Android pelo outro — celular, tablet e Android TV — pelo Wi-Fi de casa, por cabo USB-C ou
-direto entre os dois, sem roteador. O mesmo app vai nos dois aparelhos. Sem conta, sem servidor, sem depuração.
+Veja e controle um aparelho Android pelo outro — celular, tablet e Android TV — ou pelo computador Windows/Linux,
+pelo Wi-Fi de casa, por cabo USB-C ou direto entre os dois, sem roteador. Sem conta, sem servidor, sem depuração.
 
-**Requisito:** Android 13 ou mais novo. **Versão atual:** 0.10.1. Versão para Windows e Linux em planejamento.
+**Requisito:** Android 13 ou mais novo. **Versão atual:** 0.11.0, também para Windows e Linux (o PC vê e controla o Android).
 
 ## O que ele faz
 
@@ -18,7 +18,7 @@ direto entre os dois, sem roteador. O mesmo app vai nos dois aparelhos. Sem cont
 ## Instalar e atualizar
 
 1. Baixe o APK da [última versão](https://github.com/nabikendo/synand/releases/latest), em **Assets**, e instale nos dois
-   aparelhos.
+   aparelhos. No Windows ou Linux, baixe o instalador (`.exe` ou `.deb`) da mesma página.
 2. Quando sair versão nova, o próprio app avisa e atualiza depois de conferir a assinatura. Atualize os dois aparelhos:
    os recursos novos pedem a mesma versão dos dois lados, e aparelho antigo ignora o que não conhece.
 
@@ -69,6 +69,8 @@ Arquivos pedem confirmação no destino e vão para `Downloads/Synand`; capturas
 - **Ver pelo navegador** mostra a tela num computador da mesma rede, mas a página não é criptografada: só em rede de
   confiança. Controlar pelo navegador é opção à parte, desligada por padrão.
 - **VPN/Tailscale:** o Synand não cria túnel; detecta o que já está ligado e orienta conectar por ele.
+- **Computador:** por enquanto o PC vê e controla o Android; controlar o PC pelo Android ainda não. No Windows, sem
+  assinatura paga, o SmartScreen avisa "editor desconhecido" na instalação — é esperado.
 - Apps com proteção de cópia podem sair pretos ou mudos na captura, e alguns bloqueiam a captura do som.
 
 ## Ideias para o futuro
@@ -85,13 +87,14 @@ projeto em [docs/PROJETO.md](docs/PROJETO.md).
 
 - `core`: protocolo, criptografia e lógica. Kotlin puro, testado sem Android.
 - `app`: captura, vídeo, Acessibilidade e telas.
+- `desktop`: Windows e Linux (Compose Desktop), reusando o `core`.
 
 ```sh
 ./gradlew :core:test :app:assembleDebug
 python3 .github/scripts/check-texts.py
 ```
 
-O CI roda os testes em emuladores com Android 13 e 17. Cabo USB, Wi-Fi Direct, Bluetooth e som só se provam em aparelhos
+O CI roda os testes em emuladores com Android 13 e 17 e compila/testa o desktop no Windows e no Linux, gerando os instaladores. Cabo USB, Wi-Fi Direct, Bluetooth e som só se provam em aparelhos
 reais.
 
 ## Publicar uma versão

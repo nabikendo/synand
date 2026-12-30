@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Segurar o ícone: as ações de sempre. Os aparelhos pareados entram como atalhos dinâmicos. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="show_code"
+        android:enabled="true"
+        android:icon="@mipmap/shortcut_qr"
+        android:shortcutShortLabel="@string/show_code"
+        android:shortcutLongLabel="@string/show_code">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.nabikendo.synand"
+            android:targetClass="io.github.nabikendo.synand.ui.MainActivity">
+            <extra
+                android:name="synand_screen"
+                android:value="show_code" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="scan"
+        android:enabled="true"
+        android:icon="@mipmap/shortcut_scan"
+        android:shortcutShortLabel="@string/scan_code"
+        android:shortcutLongLabel="@string/scan_code">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.nabikendo.synand"
+            android:targetClass="io.github.nabikendo.synand.ui.MainActivity">
+            <extra
+                android:name="synand_screen"
+                android:value="scan" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@mipmap/shortcut_search"
+        android:shortcutShortLabel="@string/search_title"
+        android:shortcutLongLabel="@string/search_title">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.nabikendo.synand"
+            android:targetClass="io.github.nabikendo.synand.ui.MainActivity">
+            <extra
+                android:name="synand_screen"
+                android:value="search" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

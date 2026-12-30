@@ -384,7 +384,11 @@ class ViewerModel(app: Application) : AndroidViewModel(app) {
                 meter?.latency(now.latencyMs)
                 meter?.own?.sample(own.battery, own.charging)
                 if (now.battery >= 0) meter?.peer?.sample(now.battery, now.charging)
-                val saving = savesBattery(now.profile?.eco ?: graph.preferences.eco.value, own.battery, own.charging, now.battery, now.charging)
+                val saving = savesBattery(
+                    now.profile?.eco ?: graph.preferences.eco.value, own.battery, own.charging,
+                    now.battery, now.charging,
+                    powerSaver = io.github.nabikendo.synand.powerSaverOn(getApplication()),
+                )
                 status.update {
                     it.copy(fps = fps, bytes = bytesBefore + total, saving = saving, batteryUsed = meter?.own?.used, peerBatteryUsed = meter?.peer?.used)
                 }

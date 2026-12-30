@@ -63,6 +63,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import io.github.nabikendo.synand.Graph
 import io.github.nabikendo.synand.R
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.shareText
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.net.NfcPairing
 import io.github.nabikendo.synand.net.localAddresses
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +79,7 @@ import java.util.concurrent.Executors
 /** Endereço que o Android dá ao dono da rede no Wi-Fi Direct. */
 private const val DIRECT_OWNER = "192.168.49.1"
 
-/** Mostra o QR Code. A senha contida nele deixa de valer assim que a pessoa sai desta tela. */
+/** Mostra o QR Code. A senha contida nele vale uma vez só e expira em poucos minutos. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ShowCodeScreen(onBack: () -> Unit) {
@@ -112,7 +114,8 @@ fun ShowCodeScreen(onBack: () -> Unit) {
         window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            graph.pairingTokens.revoke()
+            // O código compartilhado precisa continuar valendo até expirar (poucos minutos,
+            // uma vez só); revogar ao sair mataria o link que a pessoa acabou de mandar.
         }
     }
     // Encostar os dois vale o mesmo que ler o QR Code.
@@ -135,6 +138,18 @@ fun ShowCodeScreen(onBack: () -> Unit) {
                 filterQuality = FilterQuality.None,
             )
             TouchHint()
+            val context = LocalContext.current
+            FilledTonalButton(
+                { shareText(context, tr(R.string.share_code), tr(R.string.share_code_text, code)) },
+                ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.share_code)) }
+            Text(
+                stringResource(R.string.share_code_help),
+                Modifier.widthIn(max = 480.dp).padding(horizontal = 8.dp),
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
         }
         if (starting) {
             ContainedLoadingIndicator()
@@ -361,6 +376,11 @@ fun GuestCodeScreen(onBack: () -> Unit) {
                 ),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            val context = LocalContext.current
+            FilledTonalButton(
+                { shareText(context, tr(R.string.share_code), tr(R.string.share_code_text, code)) },
+                ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.share_code)) }
             MainButton(R.string.guest_revoke, {
                 graph.guestTokens.revoke()
                 graph.host.stopGuest()

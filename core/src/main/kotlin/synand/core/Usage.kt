@@ -5,11 +5,22 @@ enum class EcoMode { OFF, AUTO, ON }
 
 private const val LOW_BATTERY = 20
 
-/** [battery] -1 é "não informada", como numa TV. */
-fun savesBattery(mode: EcoMode, battery: Int, charging: Boolean, peerBattery: Int, peerCharging: Boolean): Boolean = when (mode) {
+/**
+ * [battery] -1 é "não informada", como numa TV. A economia de bateria do Android
+ * ([powerSaver]) também conta, menos para quem desligou a economia do Synand de propósito.
+ */
+fun savesBattery(
+    mode: EcoMode,
+    battery: Int,
+    charging: Boolean,
+    peerBattery: Int,
+    peerCharging: Boolean,
+    powerSaver: Boolean = false,
+): Boolean = when (mode) {
     EcoMode.OFF -> false
     EcoMode.ON -> true
-    EcoMode.AUTO -> (battery in 0..LOW_BATTERY && !charging) || (peerBattery in 0..LOW_BATTERY && !peerCharging)
+    EcoMode.AUTO -> powerSaver ||
+        (battery in 0..LOW_BATTERY && !charging) || (peerBattery in 0..LOW_BATTERY && !peerCharging)
 }
 
 /** O que pedir ao outro aparelho: o [level] da rede, limitado pela economia quando ela está ligada. */

@@ -11,7 +11,9 @@ import synand.core.Peer
 /** Segurar o ícone do app mostra os aparelhos pareados, para abrir direto na tela deles. */
 fun publishShortcuts(context: Context, peers: List<Peer>) {
     val manager = context.getSystemService(ShortcutManager::class.java)
-    manager.dynamicShortcuts = peers.takeLast(manager.maxShortcutCountPerActivity).map { peer ->
+    // Três lugares são dos atalhos fixos (mostrar código, ler código e buscar).
+    val room = (manager.maxShortcutCountPerActivity - 3).coerceAtLeast(1)
+    manager.dynamicShortcuts = peers.takeLast(room).map { peer ->
         // O nome vem do outro aparelho, e o Android recusa atalho sem texto.
         val name = peer.displayName.ifBlank { context.getString(R.string.app_name) }
         ShortcutInfo.Builder(context, peer.fingerprint)

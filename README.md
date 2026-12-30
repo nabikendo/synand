@@ -14,6 +14,10 @@ pelo Wi-Fi de casa, por cabo USB-C ou direto entre os dois, sem roteador. Sem co
 - **Convidado** só para ver, com código que expira em 15 minutos e sem parear.
 - **TV:** controle remoto para Android TV e mostrar a tela do celular nela.
 - **Ajudas do dia a dia:** fazer tocar, alarme remoto, tarefas e automações, diagnóstico da rede e widget para reconectar.
+- **Do seu jeito:** tema claro, escuro ou AMOLED, tela rápida de 90/120 Hz quando o aparelho oferece, português ou
+  inglês, acessibilidade (texto maior, contraste, menos animações), busca global, atalhos no ícone, backup dos
+  ajustes e diagnóstico exportável sem dado pessoal. Em **Configurações > Sobre o Synand** ficam versão,
+  agradecimentos e as licenças das bibliotecas.
 
 ## Instalar e atualizar
 
@@ -40,7 +44,9 @@ Depois de parear, a conexão é automática no Wi-Fi. Sem Wi-Fi, use um cabo USB
 Tudo fica entre os seus aparelhos, na sua rede: sem conta, sem nuvem e sem servidor. A conexão é criptografada de ponta
 a ponta, e cada aparelho pareado tem as próprias permissões — comandar sem sessão aberta e ver a gaveta começam
 desligados. Recurso sensível (clipboard automático, localização, legendas, interfone, câmera) é sempre opt-in, desligado
-por padrão, e nenhum aparelho liga o opt-in do outro. Convidado só vê a tela e não usa os recursos novos.
+por padrão, e nenhum aparelho liga o opt-in do outro. Convidado só vê a tela e não usa os recursos novos. O backup
+de ajustes e o diagnóstico exportado só saem quando você manda, para onde você escolher, sem identidade, aparelhos
+pareados, nome, endereço ou rede.
 
 ## Permissões e por quê
 

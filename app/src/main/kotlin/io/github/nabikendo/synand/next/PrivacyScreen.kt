@@ -23,6 +23,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
         tr(R.string.ver_pelo_navegador) to tr(R.string.essa_pagina_nao_e_criptografada_porque),
         tr(R.string.camera_microfone_e_localizacao) to tr(R.string.cada_um_e_pedido_quando_voce),
         tr(R.string.o_que_fica_guardado_aqui) to tr(R.string.aparelhos_pareados_ajustes_registro_de_acess),
+        tr(R.string.privacy_backup_title) to tr(R.string.privacy_backup_text),
     )
     NextPage(tr(R.string.privacy_title), tr(R.string.o_que_o_synand_ve_e), onBack) {
         parts.forEach { (title, text) ->

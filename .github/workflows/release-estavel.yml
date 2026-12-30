@@ -1,4 +1,6 @@
 # Publicar = juntar na main uma versão nova em release/versao.txt, com o texto dela em release/NOTAS.md.
+# Primeiro sai o APK; depois os instaladores do computador (.exe e .deb) entram na mesma página.
+# Se a página já existe com o APK, mas sem um dos instaladores, só o que falta é incluído.
 name: Release estável
 
 on:
@@ -24,6 +26,7 @@ jobs:
     outputs:
       numero: ${{ steps.versao.outputs.numero }}
       publicar: ${{ steps.versao.outputs.publicar }}
+      instaladores: ${{ steps.versao.outputs.instaladores }}
     steps:
       - uses: actions/checkout@v5
       - name: Ver se há versão a publicar
@@ -34,9 +37,12 @@ jobs:
           versao=$(tr -d '[:space:]' < release/versao.txt)
           [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versão inválida em release/versao.txt."; exit 1; }
           echo "numero=$versao" >> "$GITHUB_OUTPUT"
-          apks=$(gh release view "v$versao" --json assets --jq '[.assets[].name | select(endswith(".apk"))] | length' || echo 0)
-          if [ "$apks" != 0 ]; then
-            echo "A versão $versao já foi publicada com o APK. Nada a fazer."
+          arquivos=$(gh release view "v$versao" --json assets --jq '.assets[].name' || true)
+          if ! grep -qx "Synand-$versao.exe" <<< "$arquivos" || ! grep -qx "synand_${versao}_amd64.deb" <<< "$arquivos"; then
+            echo "instaladores=true" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -q '\.apk$' <<< "$arquivos"; then
+            echo "A versão $versao já foi publicada com o APK."
             exit 0
           fi
           [ "$(head -1 release/NOTAS.md)" = "Synand $versao" ] || { echo "::error::A primeira linha de release/NOTAS.md deve ser \"Synand $versao\"."; exit 1; }
@@ -50,11 +56,12 @@ jobs:
 
   testes:
     needs: versao
-    if: needs.versao.outputs.publicar == 'true'
+    if: needs.versao.outputs.publicar == 'true' || needs.versao.outputs.instaladores == 'true'
     uses: ./.github/workflows/ci.yml
 
   release:
     needs: [versao, testes]
+    if: needs.versao.outputs.publicar == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -92,3 +99,35 @@ jobs:
           else
             gh release create "v$VERSAO" "Synand-$VERSAO.apk" --target "$GITHUB_SHA" "${texto[@]}"
           fi
+
+  instaladores:
+    needs: [versao, testes, release]
+    # release fica de fora quando o APK já estava na página; se ela falhar, os instaladores não entram.
+    if: >-
+      !cancelled() && needs.versao.outputs.instaladores == 'true' && needs.testes.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSAO: ${{ needs.versao.outputs.numero }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: synand-desktop-*
+          path: desktop
+          merge-multiple: true
+      - name: Incluir os instaladores do computador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          arquivos=$(gh release view "v$VERSAO" --json assets --jq '.assets[].name')
+          for arquivo in "desktop/exe/Synand-$VERSAO.exe" "desktop/deb/synand_${VERSAO}_amd64.deb"; do
+            if grep -qx "$(basename "$arquivo")" <<< "$arquivos"; then
+              echo "$(basename "$arquivo") já está na página."
+            else
+              gh release upload "v$VERSAO" "$arquivo"
+            fi
+          done

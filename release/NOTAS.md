@@ -18,7 +18,7 @@ Versão de padronização: o Synand ganhou o conjunto de ajustes e telas comuns 
 
 ## Instalar
 
-- **Android:** requer Android 13 ou mais novo. Quem já usa recebe pelo próprio app, depois da conferência da assinatura. Em aparelhos Samsung, pode ser preciso desligar o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).
+- **Android:** requer Android 13 ou mais novo; o arquivo é o `Synand-0.12.0.apk`, nos **Assets** desta versão. Quem já usa recebe pelo próprio app, depois da conferência da assinatura. Em aparelhos Samsung, pode ser preciso desligar o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).
 - **Windows e Linux:** os instaladores do desktop (`.exe` e `.deb`) acompanham esta versão nos **Assets**; a Java já vai embutida. No Windows o instalador ainda não tem assinatura paga, então o SmartScreen mostra **"editor desconhecido"** — toque em **Mais informações** e **Executar assim mesmo**. Na primeira execução, permita o acesso à rede local no firewall, senão o computador não enxerga o celular.
 
 ## Limites desta versão

@@ -1,24 +1,27 @@
-Synand 0.11.0
+Synand 0.12.0
 
-Agora o Synand também roda no computador: **Windows e Linux** veem e controlam o celular ou tablet Android, na mesma rede de casa, sem conta e sem servidor. No Android, esta versão instala por cima da 0.10.1 e continua conversando com aparelhos na 0.10.1.
+Versão de padronização: o Synand ganhou o conjunto de ajustes e telas comuns aos outros apps, sem mudar o protocolo de conexão. Instala por cima da 0.11.0, sem perder os aparelhos pareados, e continua conversando com aparelhos na 0.11.0 e na 0.10.1 — aparelho antigo só ignora o que não conhece. Para usar os recursos novos dos dois lados, atualize os dois aparelhos. Nenhuma permissão nova foi pedida.
 
-## Synand no computador
+## O que mudou
 
-- Baixe o instalador nos **Assets** desta versão: `.exe` para Windows ou `.deb` para Linux. A Java já vai embutida, não precisa instalar nada antes.
-- Ao abrir, o computador mostra um código QR: no celular, toque em **+** e **Ler código** para parear. Depois disso, ele encontra o aparelho sozinho na rede e reconecta pelo último endereço.
-- Sessão completa: imagem e som do Android, mouse (clique, arrastar, roda para rolar, botão direito volta), teclado físico digitando direto, botões **Voltar**, **Início**, **Recentes** e **Avisos**, modo só ver, qualidade Automática/Nítida/Leve e latência na tela.
-- Copiar e colar entre computador e celular, enviar arquivo e receber só com a sua confirmação, e notificações do celular durante a sessão — tudo opt-in, desligado até você ligar.
-- A identidade do computador fica salva com permissão restrita, e cada aparelho pareado continua com as próprias permissões da 0.10.1.
+- **Tela rápida 90/120 Hz**: o app e a sessão pedem a maior taxa que a tela oferece, até 120 Hz, com ajuste para desligar. Tela de 60 Hz ou economia de bateria do Android ligada não pede nada.
+- **Sobre e Agradecimentos**: em **Configurações > Sobre o Synand** ficam versão, o que o app é, agradecimentos, licenças reais das bibliotecas, link do GitHub, novidades da versão, privacidade, permissões explicadas e feedback. O desktop ganhou o mesmo nos Ajustes.
+- **Novidades ao atualizar**: aviso único depois da atualização, com link para as notas da versão.
+- **Tema**: do Android (claro/escuro), claro, escuro ou **AMOLED** preto puro, no Android e no desktop.
+- **Acessibilidade**: reduzir animações, texto maior e contraste alto dentro do app, além do que já seguia o Android.
+- **Backup e restauração dos ajustes** em arquivo escolhido por você, sem permissão nova. Identidade, aparelhos pareados, biometria e opt-ins sensíveis não vão no arquivo nem voltam dele.
+- **Diagnóstico exportável sem dado pessoal** (versões, contagens e estados; sem nome, endereço ou rede). O feedback manda esse diagnóstico junto, para o app que você escolher.
+- **Privacidade na tela** opcional, desligada por padrão: fora de capturas e da tela de recentes.
+- **Busca global** de aparelhos e telas/ajustes, **atalhos fixos no ícone** (mostrar código, ler código, buscar) e **link de pareamento compartilhável** — quem abre confirma antes de parear, nunca pareia sozinho; o código vale uma vez só e expira em poucos minutos.
+- **Idioma** português, inglês ou o do Android, nas Configurações. O desktop continua só em português.
+- **Sons e vibração configuráveis** ao parear e conectar (vibração ligada e som desligado por padrão).
 
 ## Instalar
 
-- **Android:** requer Android 13 ou mais novo. Instala por cima da 0.10.1, sem perder os aparelhos pareados. Quem já usa recebe pelo próprio app. Em aparelhos Samsung, desligue o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).
-- **Windows:** o instalador ainda não tem assinatura paga, então o SmartScreen mostra **"editor desconhecido"**. É esperado nesta fase: toque em **Mais informações** e **Executar assim mesmo**. Na primeira execução, o firewall do Windows pode pedir permissão para a rede local — permita, senão o computador não enxerga o celular.
-- **Linux:** instale o `.deb` normalmente. Se o aparelho não aparecer, confira se o firewall libera a descoberta na rede local.
+- **Android:** requer Android 13 ou mais novo. Quem já usa recebe pelo próprio app, depois da conferência da assinatura. Em aparelhos Samsung, pode ser preciso desligar o **Bloqueador automático** durante a instalação (Configurações > Segurança e privacidade).
+- **Windows e Linux:** os instaladores do desktop (`.exe` e `.deb`) acompanham esta versão nos **Assets**; a Java já vai embutida. No Windows o instalador ainda não tem assinatura paga, então o SmartScreen mostra **"editor desconhecido"** — toque em **Mais informações** e **Executar assim mesmo**. Na primeira execução, permita o acesso à rede local no firewall, senão o computador não enxerga o celular.
 
 ## Limites desta versão
 
-- Por enquanto o PC **vê e controla o Android**. Controlar o PC pelo Android ainda não existe — é uma rodada futura.
-- Ainda não há AppImage nem atualização automática do desktop; versão nova do computador se baixa aqui de novo.
-- O instalador é grande (cerca de 250 MB) porque leva a Java e os decodificadores de vídeo e som embutidos.
-- Esta versão foi testada no CI (Android 13 e 17 em emulador, e compilação/instaladores no Windows e Linux), **ainda não em computador Windows/Linux e aparelhos reais**. Se algo falhar no pareamento, na imagem ou no som, é esse o risco conhecido desta primeira versão desktop.
+- O PC continua **vendo e controlando o Android**; controlar o PC pelo Android ainda não existe. Não há AppImage nem atualização automática do desktop.
+- Esta versão foi testada no CI (Android 13 e 17 em emulador, e compilação/instaladores no Windows e Linux), **ainda não em aparelhos reais nem em computador Windows/Linux de verdade**. Tema AMOLED, taxa da tela, atalhos do ícone, link de pareamento, backup/restaurar, idioma e privacidade na tela são os pontos a conferir no uso real.

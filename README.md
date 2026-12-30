@@ -3,7 +3,7 @@
 Veja e controle um aparelho Android pelo outro — celular, tablet e Android TV — ou pelo computador Windows/Linux,
 pelo Wi-Fi de casa, por cabo USB-C ou direto entre os dois, sem roteador. Sem conta, sem servidor, sem depuração.
 
-**Requisito:** Android 13 ou mais novo. **Versão atual:** 0.11.0, também para Windows e Linux (o PC vê e controla o Android).
+**Requisito:** Android 13 ou mais novo. **Versão atual:** 0.12.0, também para Windows e Linux (o PC vê e controla o Android).
 
 ## O que ele faz
 

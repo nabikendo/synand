@@ -4,8 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,11 +63,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -73,8 +83,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.R
+import io.github.nabikendo.synand.graph
 
 /** As abas do app. */
 enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
@@ -135,19 +149,21 @@ fun BoxScope.NavBar(top: Boolean, current: Tab, onSelect: (Tab) -> Unit, pairing
         )
     }
     val corner = TransformOrigin(1f, if (top) 0f else 1f)
+    val height = if (top) TopBarHeight else BottomBarHeight
+    val liquid = rememberLiquid() && !LocalReduceAnimations.current
+    val choose = { option: PairOption ->
+        open = false
+        option.onClick()
+    }
     val menu = @Composable {
-        AnimatedVisibility(
+        if (liquid) LiquidPairMenu(open, top, height, pairing, choose) else AnimatedVisibility(
             open,
             enter = scaleIn(motion.defaultSpatialSpec(), 0.8f, corner) + fadeIn(motion.fastEffectsSpec()),
             exit = scaleOut(motion.fastSpatialSpec(), 0.9f, corner) + fadeOut(motion.fastEffectsSpec()),
         ) {
-            PairMenu(pairing) { option ->
-                open = false
-                option.onClick()
-            }
+            PairMenu(pairing, onChoose = choose)
         }
     }
-    val height = if (top) TopBarHeight else BottomBarHeight
     Column(
         Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -173,39 +189,50 @@ fun BoxScope.NavBar(top: Boolean, current: Tab, onSelect: (Tab) -> Unit, pairing
 @Composable
 private fun Tabs(current: Tab, height: Dp, inline: Boolean, modifier: Modifier, onSelect: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(modifier.height(height).barMaterial().padding(5.dp)) {
-        val width = maxWidth / Tab.entries.size
-        val position by animateDpAsState(width * current.ordinal, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "aba")
-        Box(Modifier.offset(x = position).width(width).fillMaxHeight().background(colors.primary.copy(alpha = 0.16f), CircleShape))
-        Row(Modifier.fillMaxSize().selectableGroup()) {
-            Tab.entries.forEach { tab ->
-                val selected = tab == current
-                val color by animateColorAsState(
-                    if (selected) colors.primary else colors.onSurface, MaterialTheme.motionScheme.fastEffectsSpec(), label = "cor",
-                )
-                val type = MaterialTheme.typography
-                val content = @Composable {
-                    Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = color)
-                    Text(
-                        stringResource(tab.label), color = color,
-                        style = when {
-                            inline && selected -> type.labelLargeEmphasized
-                            inline -> type.labelLarge
-                            selected -> type.labelMediumEmphasized
-                            else -> type.labelMedium
-                        },
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    val backdrop = LocalBackdrop.current
+    val droplet = rememberDroplet()
+    // Com o dedo segurando a barra, a cor passa para a aba debaixo da gota.
+    val lit = if (droplet.over >= 0) Tab.entries[droplet.over] else current
+    val liquid = rememberLiquid() && !LocalReduceAnimations.current
+    val haptics by LocalContext.current.graph.preferences.haptics.collectAsStateWithLifecycle()
+    Box(modifier.height(height)) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().dropletBar(droplet, current.ordinal, liquid, haptics) { onSelect(Tab.entries[it]) }.barMaterial().padding(5.dp),
+        ) {
+            val width = maxWidth / Tab.entries.size
+            val position by animateDpAsState(width * current.ordinal, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "aba")
+            Box(Modifier.graphicsLayer { alpha = 1f - droplet.lift }.offset(x = position).width(width).fillMaxHeight().background(colors.primary.copy(alpha = 0.16f), CircleShape))
+            Row(Modifier.fillMaxSize().selectableGroup()) {
+                Tab.entries.forEach { tab ->
+                    val selected = tab == current
+                    val color by animateColorAsState(
+                        if (tab == lit) colors.primary else colors.onSurface, MaterialTheme.motionScheme.fastEffectsSpec(), label = "cor",
                     )
-                }
-                val area = Modifier.width(width).fillMaxHeight().clip(CircleShape)
-                    .selectable(selected, role = Role.Tab) { onSelect(tab) }.padding(horizontal = 6.dp)
-                if (inline) {
-                    Row(area, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { content() }
-                } else {
-                    Column(area, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { content() }
+                    val type = MaterialTheme.typography
+                    val content = @Composable {
+                        Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = color)
+                        Text(
+                            stringResource(tab.label), color = color,
+                            style = when {
+                                inline && selected -> type.labelLargeEmphasized
+                                inline -> type.labelLarge
+                                selected -> type.labelMediumEmphasized
+                                else -> type.labelMedium
+                            },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val area = Modifier.width(width).fillMaxHeight().dropletSlot(droplet, tab.ordinal).clip(CircleShape)
+                        .selectable(selected, role = Role.Tab) { onSelect(tab) }.padding(horizontal = 6.dp)
+                    if (inline) {
+                        Row(area, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { content() }
+                    } else {
+                        Column(area, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { content() }
+                    }
                 }
             }
         }
+        if (liquid && backdrop != null) DropletLens(droplet, backdrop.page(), colors.isLight)
     }
 }
 
@@ -283,11 +310,13 @@ private fun SidebarRow(@DrawableRes icon: Int, @StringRes label: Int, selected: 
 }
 
 @Composable
-private fun PairMenu(options: List<PairOption>, onChoose: (PairOption) -> Unit) {
+private fun PairMenu(options: List<PairOption>, plain: Boolean = false, onChoose: (PairOption) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    // [plain]: sem fundo próprio, porque o vidro por trás já é o fundo.
     Surface(
         Modifier.width(260.dp), shape = MaterialTheme.shapes.extraLarge,
-        color = colors.surfaceBright, contentColor = colors.onSurface, shadowElevation = 8.dp,
+        color = if (plain) Color.Transparent else colors.surfaceBright, contentColor = colors.onSurface,
+        shadowElevation = if (plain) 0.dp else 8.dp,
     ) {
         Column(Modifier.padding(8.dp)) {
             options.forEach { option ->
@@ -302,6 +331,40 @@ private fun PairMenu(options: List<PairOption>, onChoose: (PairOption) -> Unit) 
                     Text(stringResource(option.label), style = MaterialTheme.typography.titleMedium)
                 }
             }
+        }
+    }
+}
+
+/**
+ * O menu do + no estilo Vidro: sai do botão como uma gota, os dois presos por um pescoço, e se solta ao abrir.
+ * [size] é o tamanho do botão, que fica 12 dp abaixo do menu ou, com a barra no [top], acima.
+ */
+@Composable
+private fun LiquidPairMenu(open: Boolean, top: Boolean, size: Dp, options: List<PairOption>, onChoose: (PairOption) -> Unit) {
+    val backdrop = LocalBackdrop.current ?: return
+    val motion = MaterialTheme.motionScheme
+    val colors = MaterialTheme.colorScheme
+    // Atrás do botão, que é desenhado antes quando a barra fica no topo.
+    AnimatedVisibility(open, Modifier.zIndex(-1f), enter = EnterTransition.None, exit = ExitTransition.None) {
+        val grown by transition.animateFloat({ motion.defaultSpatialSpec() }, label = "gota") { if (it == EnterExitState.Visible) 1f else 0f }
+        val fill = colors.surfaceBright.copy(alpha = 0.9f)
+        Box(
+            Modifier.liquidBodies(
+                backdrop.page(), colors.isLight, blur = 22.dp, shade = 0.22f,
+                reach = { (110.dp * (1f - grown)).coerceIn(0.dp, 44.dp) },
+            ) {
+                val p = grown.coerceIn(0f, 1f)
+                val button = size.toPx()
+                val gap = 12.dp.toPx()
+                val y = if (top) -gap - button else this.size.height + gap
+                val from = Rect(Offset(this.size.width - button, y), Size(button, button))
+                val menu = lerp(from, this.size.toRect(), p)
+                val body = GlassBody(menu, lerp(button / 2, 28.dp.toPx(), p), lerp(colors.primary, fill, (p * 2.5f).coerceAtMost(1f)))
+                // Um tiquinho menor que o botão, para não sobrar um fio em volta dele.
+                if (p >= 0.985f) listOf(body) else listOf(body, GlassBody(from.deflate(1.dp.toPx()), button / 2, colors.primary))
+            },
+        ) {
+            Box(Modifier.graphicsLayer { alpha = ((grown - 0.8f) * 5f).coerceIn(0f, 1f) }) { PairMenu(options, plain = true, onChoose) }
         }
     }
 }

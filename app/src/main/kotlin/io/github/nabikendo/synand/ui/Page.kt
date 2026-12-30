@@ -84,6 +84,7 @@ fun Page(
     val side = ((LocalWindowInfo.current.containerDpSize.width - sidebar - maxWidth) / 2).coerceAtLeast(0.dp)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        val liquid = rememberLiquid()
         Scaffold(
             Modifier.nestedScroll(scroll.nestedScrollConnection),
             containerColor = colors.surfaceContainer,
@@ -96,7 +97,10 @@ fun Page(
                 LargeFlexibleTopAppBar(
                     title = { Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.SemiBold) },
                     // No vidro não há faixa de cor: o conteúdo some aos poucos debaixo dos botões.
-                    modifier = if (!glass) Modifier else Modifier.drawBehind {
+                    modifier = if (backdrop == null) Modifier else if (liquid) {
+                        // O conteúdo perde o foco aos poucos debaixo dos botões.
+                        Modifier.progressiveBlur(backdrop.page(), enabled = true) { scroll.state.overlappedFraction }
+                    } else Modifier.drawBehind {
                         val fade = Brush.verticalGradient(0.6f to colors.surfaceContainer, 1f to Color.Transparent)
                         drawRect(fade, alpha = scroll.state.overlappedFraction.coerceIn(0f, 1f))
                     },

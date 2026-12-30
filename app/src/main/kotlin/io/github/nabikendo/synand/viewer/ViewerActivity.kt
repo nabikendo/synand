@@ -30,6 +30,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nabikendo.synand.R
+import io.github.nabikendo.synand.applyHighRefresh
+import io.github.nabikendo.synand.applyScreenPrivacy
+import io.github.nabikendo.synand.eventFeedback
 import io.github.nabikendo.synand.graph
 import io.github.nabikendo.synand.host.wholeScreenRequest
 import io.github.nabikendo.synand.ui.LockGate
@@ -58,6 +61,7 @@ class ViewerActivity : ComponentActivity() {
             return
         }
         enableEdgeToEdge()
+        applyScreenPrivacy(window, graph.preferences.screenPrivacy.value)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -87,7 +91,12 @@ class ViewerActivity : ComponentActivity() {
             // Ir para a tela inicial durante a sessão já a leva para a janela flutuante.
             LaunchedEffect(phase, state.soundOn, state.canTouch) { setPictureInPictureParams(pipParams(state)) }
             LaunchedEffect(phase) {
-                if (phase is ViewerPhase.Showing && !inPip) matchOrientation(phase.size)
+                if (phase is ViewerPhase.Showing && !inPip) {
+                    matchOrientation(phase.size)
+                    // Tela rápida para a sessão e um toque curto ao conectar, conforme os ajustes.
+                    applyHighRefresh(this@ViewerActivity)
+                    eventFeedback(this@ViewerActivity)
+                }
                 if (phase is ViewerPhase.Ended) RecordingService.stop()
                 if (phase == ViewerPhase.Ended(Ending.FINISHED)) finish()
                 // Só som: a tela pode apagar à vontade.

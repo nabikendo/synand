@@ -373,6 +373,7 @@ fun DiagnosticsScreen(
     onFix: (NextDiagnosticCheck) -> Unit,
     onBack: () -> Unit,
     onRecheck: ((NextDiagnosticCheck) -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
 ) {
     var onlyProblems by rememberSaveable { mutableStateOf(false) }
     val ok = checks.count { it.status == NextCheckStatus.OK }
@@ -415,6 +416,16 @@ fun DiagnosticsScreen(
                     Modifier.fillMaxWidth(),
                     enabled = !running,
                 )
+                if (onExport != null) {
+                    FilledTonalButton(onExport, Modifier.fillMaxWidth()) {
+                        Text(tr(R.string.diag_export))
+                    }
+                    Text(
+                        tr(R.string.diag_export_help),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 

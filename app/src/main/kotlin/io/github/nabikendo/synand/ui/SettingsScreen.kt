@@ -61,13 +61,28 @@ import androidx.lifecycle.compose.currentStateAsState
 import io.github.nabikendo.synand.AppStyle
 import io.github.nabikendo.synand.PictureQuality
 import io.github.nabikendo.synand.R
+import io.github.nabikendo.synand.TextSize
+import io.github.nabikendo.synand.ThemeMode
+import io.github.nabikendo.synand.currentRefreshRate
+import io.github.nabikendo.synand.diagnosticReport
 import io.github.nabikendo.synand.graph
+import io.github.nabikendo.synand.shareText
+import io.github.nabikendo.synand.tr
 import io.github.nabikendo.synand.host.NotificationRelay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import synand.core.SettingsBackup
 import synand.core.EcoMode
 
 @Composable
-fun SettingsScreen(onNews: () -> Unit, onPrivacy: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    onNews: () -> Unit,
+    onPrivacy: () -> Unit,
+    onAbout: () -> Unit,
+    onPermissions: () -> Unit,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val preferences = context.graph.preferences
     val style by preferences.style.collectAsStateWithLifecycle()
@@ -95,6 +110,7 @@ fun SettingsScreen(onNews: () -> Unit, onPrivacy: () -> Unit, onBack: () -> Unit
                     }
                 }
             }
+            ThemeSection()
             Column {
                 SectionTitle(R.string.picture_quality)
                 Column(Modifier.selectableGroup(), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -111,12 +127,31 @@ fun SettingsScreen(onNews: () -> Unit, onPrivacy: () -> Unit, onBack: () -> Unit
                     ChoiceItem(2, 3, EcoMode.OFF, eco, R.string.eco_never, R.string.eco_never_help, preferences::setEco)
                 }
             }
+            AccessibilitySection()
+            SoundsSection()
+            LanguageSection()
+            BackupSection()
             PrivacySection()
             DirectSection()
             MoreSection(onPrivacy)
             Column {
                 SectionTitle(R.string.to_be_controlled)
                 SetupCards(rememberSetup(), onlyPending = false)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                LinkItem(0, 4, R.drawable.ic_help, R.string.about_title, R.string.about_help, onAbout)
+                LinkItem(1, 4, R.drawable.ic_key, R.string.android_permissions, R.string.android_permissions_help, onPermissions)
+                LinkItem(2, 4, R.drawable.ic_check, R.string.diag_export, R.string.diag_export_help) {
+                    shareText(context, tr(R.string.diag_title), diagnosticReport(context))
+                }
+                LinkItem(3, 4, R.drawable.ic_send, R.string.feedback_title, R.string.feedback_help) {
+                    val version = context.graph.updater.installedVersion
+                    shareText(
+                        context,
+                        tr(R.string.feedback_subject, version),
+                        tr(R.string.feedback_intro) + diagnosticReport(context),
+                    )
+                }
             }
             Column {
                 SectionTitle(R.string.update_title)
@@ -233,6 +268,7 @@ private fun PrivacySection() {
     val sound by graph.preferences.soundOn.collectAsStateWithLifecycle()
     val blackout by graph.preferences.privacyBlackout.collectAsStateWithLifecycle()
     val shareNotifications by graph.preferences.shareNotifications.collectAsStateWithLifecycle()
+    val screenPrivacy by graph.preferences.screenPrivacy.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // A pessoa libera o acesso fora do app: confere de novo a cada volta.
@@ -249,11 +285,12 @@ private fun PrivacySection() {
         SectionTitle(R.string.privacy_section)
         val preferences = graph.preferences
         Column(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            ToggleItem(0, 5, R.drawable.ic_fingerprint, R.string.biometric_lock, R.string.biometric_lock_help, biometric, preferences::setBiometricLock)
-            ToggleItem(1, 5, R.drawable.ic_clipboard, R.string.clipboard_setting, R.string.clipboard_setting_help, clipboard, preferences::setClipboardSync)
-            ToggleItem(2, 5, R.drawable.ic_volume, R.string.sound_setting, R.string.sound_setting_help, sound, preferences::setSoundOn)
-            ToggleItem(3, 5, R.drawable.ic_watch, R.string.blackout_setting, R.string.blackout_setting_help, blackout, preferences::setPrivacyBlackout)
-            ToggleItem(4, 5, R.drawable.ic_bell, R.string.share_notifications, R.string.share_notifications_help, shareNotifications, preferences::setShareNotifications)
+            ToggleItem(0, 6, R.drawable.ic_fingerprint, R.string.biometric_lock, R.string.biometric_lock_help, biometric, preferences::setBiometricLock)
+            ToggleItem(1, 6, R.drawable.ic_clipboard, R.string.clipboard_setting, R.string.clipboard_setting_help, clipboard, preferences::setClipboardSync)
+            ToggleItem(2, 6, R.drawable.ic_volume, R.string.sound_setting, R.string.sound_setting_help, sound, preferences::setSoundOn)
+            ToggleItem(3, 6, R.drawable.ic_watch, R.string.blackout_setting, R.string.blackout_setting_help, blackout, preferences::setPrivacyBlackout)
+            ToggleItem(4, 6, R.drawable.ic_bell, R.string.share_notifications, R.string.share_notifications_help, shareNotifications, preferences::setShareNotifications)
+            ToggleItem(5, 6, R.drawable.ic_lock, R.string.screen_privacy, R.string.screen_privacy_help, screenPrivacy, preferences::setScreenPrivacy)
         }
         ContentCard {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp)) {
@@ -447,4 +484,175 @@ internal fun LinkItem(index: Int, count: Int, icon: Int, title: Int, help: Int, 
         trailingContent = { Icon(painterResource(R.drawable.ic_right), null) },
         supportingContent = { Text(stringResource(help)) },
     ) { Text(stringResource(title)) }
+}
+
+/** Claro, escuro, AMOLED ou o do Android, e a taxa rápida da tela. */
+@Composable
+private fun ThemeSection() {
+    val context = LocalContext.current
+    val preferences = context.graph.preferences
+    val themeMode by preferences.themeMode.collectAsStateWithLifecycle()
+    val highRefresh by preferences.highRefresh.collectAsStateWithLifecycle()
+    Column {
+        SectionTitle(R.string.theme_title)
+        Column(Modifier.selectableGroup(), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            ChoiceItem(0, 4, ThemeMode.SYSTEM, themeMode, R.string.theme_system, R.string.theme_system_help, preferences::setThemeMode)
+            ChoiceItem(1, 4, ThemeMode.LIGHT, themeMode, R.string.theme_light, R.string.theme_light_help, preferences::setThemeMode)
+            ChoiceItem(2, 4, ThemeMode.DARK, themeMode, R.string.theme_dark, R.string.theme_dark_help, preferences::setThemeMode)
+            ChoiceItem(3, 4, ThemeMode.AMOLED, themeMode, R.string.theme_amoled, R.string.theme_amoled_help, preferences::setThemeMode)
+        }
+        Column(Modifier.padding(top = 16.dp)) {
+            SegmentedListItem(
+                checked = highRefresh,
+                onCheckedChange = preferences::setHighRefresh,
+                shapes = ListItemDefaults.segmentedShapes(0, 1),
+                colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.card()),
+                leadingContent = { Icon(painterResource(R.drawable.ic_mirror), null, tint = MaterialTheme.colorScheme.primary) },
+                trailingContent = { Switch(highRefresh, onCheckedChange = null) },
+                supportingContent = {
+                    Text(stringResource(R.string.high_refresh_help, currentRefreshRate(context).toInt()))
+                },
+            ) { Text(stringResource(R.string.high_refresh)) }
+        }
+    }
+}
+
+/** Além do que o Android já oferece: animações, texto e contraste só neste app. */
+@Composable
+private fun AccessibilitySection() {
+    val preferences = LocalContext.current.graph.preferences
+    val reduce by preferences.reduceAnimations.collectAsStateWithLifecycle()
+    val contrast by preferences.highContrast.collectAsStateWithLifecycle()
+    val textSize by preferences.textSize.collectAsStateWithLifecycle()
+    Column {
+        SectionTitle(R.string.accessibility_section)
+        Text(
+            stringResource(R.string.accessibility_help),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            ToggleItem(0, 2, R.drawable.ic_pause, R.string.reduce_animations, R.string.reduce_animations_help, reduce, preferences::setReduceAnimations)
+            ToggleItem(1, 2, R.drawable.ic_brightness_low, R.string.high_contrast, R.string.high_contrast_help, contrast, preferences::setHighContrast)
+        }
+        Column(Modifier.padding(top = 16.dp)) {
+            SectionTitle(R.string.text_size)
+            Column(Modifier.selectableGroup(), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                ChoiceItem(0, 3, TextSize.NORMAL, textSize, R.string.text_size_normal, R.string.text_size_normal_help, preferences::setTextSize)
+                ChoiceItem(1, 3, TextSize.LARGE, textSize, R.string.text_size_large, R.string.text_size_large_help, preferences::setTextSize)
+                ChoiceItem(2, 3, TextSize.XLARGE, textSize, R.string.text_size_xlarge, R.string.text_size_xlarge_help, preferences::setTextSize)
+            }
+        }
+    }
+}
+
+/** Vibração e som ao parear e conectar. */
+@Composable
+private fun SoundsSection() {
+    val preferences = LocalContext.current.graph.preferences
+    val haptics by preferences.haptics.collectAsStateWithLifecycle()
+    val sounds by preferences.uiSounds.collectAsStateWithLifecycle()
+    Column {
+        SectionTitle(R.string.sounds_section)
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            ToggleItem(0, 2, R.drawable.ic_bell, R.string.haptics_setting, R.string.haptics_help, haptics, preferences::setHaptics)
+            ToggleItem(1, 2, R.drawable.ic_volume, R.string.ui_sounds, R.string.ui_sounds_help, sounds, preferences::setUiSounds)
+        }
+    }
+}
+
+/** Português, inglês ou o idioma do Android, guardado pelo próprio Android. */
+@Composable
+private fun LanguageSection() {
+    val context = LocalContext.current
+    val manager = remember { context.getSystemService(android.app.LocaleManager::class.java) }
+    var chosen by remember { mutableStateOf(manager.applicationLocales[0]?.language.orEmpty()) }
+    fun choose(tag: String) {
+        chosen = tag
+        manager.applicationLocales =
+            if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList()
+            else android.os.LocaleList.forLanguageTags(tag)
+    }
+    Column {
+        SectionTitle(R.string.language_title)
+        Text(
+            stringResource(R.string.language_help),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(Modifier.selectableGroup(), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            listOf("" to R.string.language_system, "pt" to R.string.language_pt, "en" to R.string.language_en)
+                .forEachIndexed { index, (tag, title) ->
+                    SegmentedListItem(
+                        selected = chosen == tag,
+                        onClick = { choose(tag) },
+                        shapes = ListItemDefaults.segmentedShapes(index, 3),
+                        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.card()),
+                        trailingContent = { RadioButton(chosen == tag, onClick = null) },
+                    ) { Text(stringResource(title)) }
+                }
+        }
+    }
+}
+
+/** Exportar e restaurar os ajustes num arquivo escolhido pela pessoa, sem permissão nova. */
+@Composable
+private fun BackupSection() {
+    val context = LocalContext.current
+    val graph = context.graph
+    val scope = rememberCoroutineScope()
+    val export = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val written = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(SettingsBackup.encode(graph.preferences.exportSettings()).toByteArray())
+                    } != null
+                }.getOrDefault(false)
+            }
+            graph.inbox.events.tryEmit(
+                tr(if (written) R.string.backup_exported else R.string.backup_invalid),
+            )
+        }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val applied = withContext(Dispatchers.IO) {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                }.getOrNull()
+                text?.let(SettingsBackup::decode)?.let { graph.preferences.importSettings(it) }
+            }
+            graph.inbox.events.tryEmit(
+                if (applied == null) tr(R.string.backup_invalid) else tr(R.string.backup_imported, applied),
+            )
+        }
+    }
+    Column {
+        SectionTitle(R.string.backup_section)
+        ContentCard {
+            Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(R.string.backup_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton({ export.launch("synand-ajustes.json") }, ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.backup_export))
+                    }
+                    FilledTonalButton(
+                        { import.launch(arrayOf("application/json", "text/plain")) },
+                        ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.backup_import)) }
+                }
+            }
+        }
+    }
 }

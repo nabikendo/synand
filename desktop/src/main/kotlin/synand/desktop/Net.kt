@@ -140,6 +140,11 @@ class DesktopGraph {
         set(value) = store.setSetting("notifications", if (value) "1" else "0")
 
     /** "auto", "nitida" ou "leve". */
+    /** Claro, escuro ou AMOLED, como no Android. */
+    var theme: String
+        get() = store.setting("theme", "escuro")
+        set(value) = store.setSetting("theme", value)
+
     var quality: String
         get() = store.setting("quality", "auto")
         set(value) = store.setSetting("quality", value)

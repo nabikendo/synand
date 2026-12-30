@@ -124,6 +124,17 @@ fun NextHubScreen(page: HubPage, chosen: String, onBack: () -> Unit) {
                     }
                 },
                 onFix = { fixDiagnostic(context, it.id) }, onBack = onBack,
+                onExport = {
+                    // Só o estado de cada checagem, sem nome de aparelho nem detalhe pessoal.
+                    val states = checks
+                        .filter { !it.id.startsWith("latencia-") }
+                        .map { "check_${it.id}" to it.status.name }
+                    io.github.nabikendo.synand.shareText(
+                        context,
+                        io.github.nabikendo.synand.tr(R.string.diag_title),
+                        io.github.nabikendo.synand.diagnosticReport(context, states),
+                    )
+                },
             )
         }
         HubPage.GROUPS -> {

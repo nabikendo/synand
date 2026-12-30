@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -96,17 +97,41 @@ private val SynandDark = darkColorScheme(
     onSurfaceVariant = Color(0xFFBFC9C4),
 )
 
+private val SynandLight = lightColorScheme(
+    primary = Color(0xFF006A5E),
+    onPrimary = Color.White,
+    secondary = Color(0xFF4A635C),
+    background = Color(0xFFF4F7F5),
+    surface = Color.White,
+    surfaceVariant = Color(0xFFDCE8E2),
+    onSurface = Color(0xFF161D1B),
+    onSurfaceVariant = Color(0xFF3F4A46),
+)
+
+private val SynandAmoled = SynandDark.copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceVariant = Color(0xFF141414),
+)
+
 @Composable
 fun SynandDesktopApp(graph: DesktopGraph, session: Session) {
-    MaterialTheme(colorScheme = SynandDark) {
+    var theme by remember { mutableStateOf(graph.theme) }
+    MaterialTheme(
+        colorScheme = when (theme) {
+            "claro" -> SynandLight
+            "amoled" -> SynandAmoled
+            else -> SynandDark
+        },
+    ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            AppContent(graph, session)
+            AppContent(graph, session) { theme = it }
         }
     }
 }
 
 @Composable
-private fun AppContent(graph: DesktopGraph, session: Session) {
+private fun AppContent(graph: DesktopGraph, session: Session, onTheme: (String) -> Unit) {
     val sessionState by session.state.collectAsState()
     var toast by remember { mutableStateOf<String?>(null) }
     var showPairing by remember { mutableStateOf(false) }
@@ -179,7 +204,7 @@ private fun AppContent(graph: DesktopGraph, session: Session) {
         PairingDialog(graph, onClose = { showPairing = false })
     }
     if (showSettings) {
-        SettingsDialog(graph, onClose = { showSettings = false })
+        SettingsDialog(graph, onTheme = onTheme, onClose = { showSettings = false })
     }
     offer?.let { incoming ->
         AlertDialog(
@@ -418,7 +443,7 @@ private fun PairingDialog(graph: DesktopGraph, onClose: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsDialog(graph: DesktopGraph, onClose: () -> Unit) {
+private fun SettingsDialog(graph: DesktopGraph, onTheme: (String) -> Unit, onClose: () -> Unit) {
     var name by remember { mutableStateOf(graph.deviceName) }
     var sound by remember { mutableStateOf(graph.soundOn) }
     var clipboard by remember { mutableStateOf(graph.clipboardSync) }
@@ -469,6 +494,46 @@ private fun SettingsDialog(graph: DesktopGraph, onClose: () -> Unit) {
                         "permissão de firewall, permita o Synand na rede privada.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text("Tema", style = MaterialTheme.typography.titleMedium)
+                var theme by remember { mutableStateOf(graph.theme) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("claro" to "Claro", "escuro" to "Escuro", "amoled" to "AMOLED").forEach { (value, label) ->
+                        FilterChip(
+                            selected = theme == value,
+                            onClick = {
+                                theme = value
+                                graph.theme = value
+                                onTheme(value)
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Text("Sobre o Synand", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Veja e controle um aparelho Android por este computador, na rede de casa. " +
+                        "Sem conta, sem servidor e sem nuvem. Desenvolvido por Nabi (nabikendo no GitHub).",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text("Agradecimentos", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "A quem testa o Synand nos aparelhos de verdade e conta o que quebrou, e aos " +
+                        "projetos abertos abaixo.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text("Licenças das bibliotecas", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Compose Desktop e JmDNS: Apache License 2.0. Kotlin e corrotinas: Apache " +
+                        "License 2.0. ZXing: Apache License 2.0. Bouncy Castle: licença Bouncy " +
+                        "Castle (estilo MIT). FFmpeg via Bytedeco, só decodificação: LGPL v3. " +
+                        "O Synand em si ainda não declarou uma licença.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = {
+                    runCatching {
+                        java.awt.Desktop.getDesktop().browse(java.net.URI("https://github.com/nabikendo/synand"))
+                    }
+                }) { Text("Código no GitHub") }
                 Text(
                     "Synand $DESKTOP_VERSION · identidade ${graph.identity.fingerprint.take(12)}…",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -124,6 +124,7 @@ fun HomeScreen(
     snackbar: SnackbarHostState,
     onSettings: () -> Unit,
     onNews: () -> Unit,
+    onSearch: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val graph = context.graph
@@ -170,7 +171,14 @@ fun HomeScreen(
     Page(
         stringResource(R.string.connections),
         // Com a barra lateral aberta, Configurações já está nela.
-        action = { if (LocalNavPlacement.current != NavPlacement.SIDE) BarButton(R.drawable.ic_settings, R.string.settings, onSettings) },
+        action = {
+            Row {
+                BarButton(R.drawable.ic_search, R.string.search_title, onSearch)
+                if (LocalNavPlacement.current != NavPlacement.SIDE) {
+                    BarButton(R.drawable.ic_settings, R.string.settings, onSettings)
+                }
+            }
+        },
         snackbar = snackbar,
         maxWidth = 1240.dp,
     ) { padding ->

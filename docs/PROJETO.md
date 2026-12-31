@@ -40,7 +40,7 @@
 9. **Além do espelho** (0.7.0): câmera, só um app, só comandos com Bluetooth de reserva, navegador, imprimir e escanear, Não Perturbe igual
    em todos, papel de parede por horário e protetor de tela.
 
-Próximas versões, pelos números da lista de ideias do [README](../README.md#ideias-para-o-futuro):
+Próximas versões, pelos números da [lista de ideias](DESENVOLVIMENTO.md#ideias-para-o-futuro):
 
 - **Sem data:** 25, mostrando só conteúdo do Synand. Estender a tela com outros apps exigiria depuração.
 

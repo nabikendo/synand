@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="192" height="192" role="img" aria-label="Ícone do Synand">
+  <rect x="18" y="18" width="72" height="72" rx="17" fill="#0F4A45"/>
+  <g transform="translate(54 54) scale(.88) translate(-54 -54)">
+    <path fill="#A8F0D8" d="M36,28H67A10,10 0 0,1 77,38V40H63A11,11 0 0,0 52,51V68H36A10,10 0 0,1 26,58V38A10,10 0 0,1 36,28Z"/>
+    <path fill="#FFD36B" fill-rule="evenodd" d="M63,45H74A7,7 0 0,1 81,52V74A7,7 0 0,1 74,81H63A7,7 0 0,1 56,74V52A7,7 0 0,1 63,45ZM66,74A1.3,1.3 0 0,0 66,76.6H71A1.3,1.3 0 0,0 71,74Z"/>
+  </g>
+</svg>

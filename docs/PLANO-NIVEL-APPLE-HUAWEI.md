@@ -2,7 +2,7 @@
 
 Objetivo: o Synand parecer mágica, como o ecossistema da Apple (Continuidade) e o da Huawei (Super Device). Não é ter mais funções: é encostou-conectou, começou num aparelho e continua no outro, nada pede configuração duas vezes.
 
-Princípio: cada rodada abaixo é polimento e continuidade, separada da lista de funções novas do README. Os números entre parênteses são os itens já guardados na lista de ideias.
+Princípio: cada rodada abaixo é polimento e continuidade, separada da [lista de ideias](DESENVOLVIMENTO.md#ideias-para-o-futuro). Os números entre parênteses são os itens já guardados na lista de ideias.
 
 ## Rodada 1 — Fluidez (a sensação)
 - Modo baixa latência (109) + medidor detalhado rede/codificação/exibição (110) + teste de toque real (181): medir antes de otimizar, meta de ponta a ponta abaixo de 80 ms em casa.

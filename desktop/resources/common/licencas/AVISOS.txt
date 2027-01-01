@@ -1,0 +1,63 @@
+Avisos de licenças de terceiros — Synand para Windows e Linux
+================================================================
+
+Estes avisos valem para as bibliotecas de terceiros que acompanham os
+instaladores do Synand para computador (.exe e .deb). Eles não mudam a
+licença do próprio Synand.
+
+FFmpeg (LGPL v3)
+----------------
+
+This software uses libraries from the FFmpeg project under the LGPLv3.
+
+O Synand para computador decodifica o vídeo (H.264) e o som (AAC) com as
+bibliotecas do FFmpeg, Copyright (c) the FFmpeg developers
+(https://ffmpeg.org/). O FFmpeg é uma marca de Fabrice Bellard, criador do
+projeto FFmpeg. O Synand não é dono do FFmpeg nem fala pelo projeto.
+
+O que vai no instalador, sem modificação nossa:
+
+- Artefato do Bytedeco: org.bytedeco:ffmpeg:8.1.2-1.5.14, nos
+  classificadores windows-x86_64 e linux-x86_64 (um por instalador).
+- É o build padrão do Bytedeco, compilado com --enable-version3 e sem
+  --enable-gpl e sem --enable-nonfree: as bibliotecas ficam sob a GNU
+  Lesser General Public License, versão 3 ou posterior (LGPL v3+). O
+  classificador "-gpl" não é usado e não há libx264: o computador só
+  decodifica, nunca codifica.
+- As bibliotecas são compartilhadas (DLLs no Windows, .so no Linux) e
+  podem ser substituídas por outra compilação compatível do FFmpeg, como
+  prevê a LGPL.
+
+Textos completos, nesta mesma pasta:
+
+- LGPL-3.0.txt — GNU Lesser General Public License, versão 3. Ela
+  incorpora os termos da GPL v3, por isso o texto dela também vai junto:
+- GPL-3.0.txt — GNU General Public License, versão 3.
+
+Código-fonte correspondente:
+
+- FFmpeg: https://ffmpeg.org/download.html (versão 8.1.2, a mesma do
+  artefato acima).
+- Receita de compilação do Bytedeco, com as versões e os patches exatos
+  deste build: https://github.com/bytedeco/javacpp-presets (pasta ffmpeg,
+  arquivo cppbuild.sh, na versão 1.5.14).
+- Artefatos originais: https://repo.maven.apache.org/maven2/org/bytedeco/ffmpeg/
+
+JavaCPP e presets do Bytedeco (Apache 2.0)
+------------------------------------------
+
+A ponte entre o Synand e o FFmpeg é o JavaCPP com os presets do Bytedeco
+(org.bytedeco:javacpp:1.5.14 e a parte Java do artefato do FFmpeg),
+distribuídos sob a Apache License 2.0. O texto completo está em
+Apache-2.0.txt, nesta mesma pasta. Código-fonte:
+https://github.com/bytedeco/javacpp e
+https://github.com/bytedeco/javacpp-presets
+
+Bibliotecas dentro do build do FFmpeg
+-------------------------------------
+
+O build padrão do Bytedeco compila estaticamente outras bibliotecas dentro
+das bibliotecas do FFmpeg (por exemplo, dav1d, libvpx, SVT-AV1, OpenSSL,
+LAME, Speex e OpenH264), cada uma sob os seus próprios termos. A lista
+completa e as versões estão na receita de compilação indicada acima
+(ffmpeg/cppbuild.sh do javacpp-presets 1.5.14).

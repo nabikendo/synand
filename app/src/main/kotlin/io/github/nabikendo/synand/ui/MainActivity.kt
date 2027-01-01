@@ -58,7 +58,7 @@ import synand.core.PairingCode
 import synand.core.shouldShowWhatsNew
 
 private enum class Screen(val tab: Tab? = null) {
-    HOME(Tab.DEVICES), TOOLS(Tab.TOOLS), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT, PRIVACY, ABOUT, PERMISSIONS, SEARCH
+    HOME(Tab.DEVICES), TOOLS(Tab.TOOLS), HISTORY(Tab.HISTORY), PROFILE(Tab.PROFILE), SHOW_CODE, SCAN, GUEST, SETTINGS, NEWS, WEB, LOOK, NEXT, PRIVACY, ABOUT, PERMISSIONS, SEARCH, GLASS_PILOT
 }
 
 /** O que um atalho do ícone ou um link de pareamento pede ao abrir o app. */
@@ -155,7 +155,7 @@ fun AppScreens() {
     }
     val goBack = {
         screen = when {
-            screen == Screen.PRIVACY || screen == Screen.ABOUT || screen == Screen.PERMISSIONS -> Screen.SETTINGS
+            screen == Screen.PRIVACY || screen == Screen.ABOUT || screen == Screen.PERMISSIONS || screen == Screen.GLASS_PILOT -> Screen.SETTINGS
             screen.tab == null -> origin
             else -> Screen.HOME
         }
@@ -314,6 +314,7 @@ fun AppScreens() {
                                 onBack = goBack,
                             )
                             Screen.PERMISSIONS -> PermissionsScreen(onBack = goBack)
+                            Screen.GLASS_PILOT -> LiquidGlassPilotScreen(onBack = goBack)
                             Screen.SEARCH -> SearchScreen(
                                 onDevice = { peer ->
                                     onboardingContext.startActivity(
@@ -348,6 +349,7 @@ fun AppScreens() {
                                 onBack = goBack,
                             )
                             else -> SettingsScreen(
+                                onGlassPilot = { open(Screen.GLASS_PILOT) },
                                 onNews = { screen = Screen.NEWS },
                                 onPrivacy = { screen = Screen.PRIVACY },
                                 onAbout = { open(Screen.ABOUT) },

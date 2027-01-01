@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,6 +78,7 @@ import synand.core.EcoMode
 
 @Composable
 fun SettingsScreen(
+    onGlassPilot: () -> Unit,
     onNews: () -> Unit,
     onPrivacy: () -> Unit,
     onAbout: () -> Unit,
@@ -109,6 +111,8 @@ fun SettingsScreen(
                         options(Modifier.weight(1f).fillMaxHeight())
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                LinkItem(0, 1, R.drawable.ic_mirror, R.string.glass_pilot_title, R.string.glass_pilot_help, onGlassPilot)
             }
             ThemeSection()
             Column {

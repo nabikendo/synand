@@ -113,7 +113,7 @@ jobs:
     env:
       VERSAO: ${{ needs.versao.outputs.numero }}
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: synand-desktop-*
           path: desktop

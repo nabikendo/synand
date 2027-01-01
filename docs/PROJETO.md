@@ -4,10 +4,10 @@
 
 | Assunto | Decisão |
 | --- | --- |
-| Aparelhos | Celular, tablet e Android TV |
-| Uso | Pessoal, instalado por APK, sem computador |
+| Aparelhos | Celular, tablet, Android TV e computador Windows/Linux |
+| Uso | Pessoal: APK no Android e instalador `.exe`/`.deb` no computador, na mesma Release |
 | Rede | Mesmo Wi-Fi, cabo USB-C ou Wi-Fi Direct |
-| Função | Ver e controlar, nos dois sentidos, um sentido por vez |
+| Função | Ver e controlar: entre Android, nos dois sentidos, um por vez; o computador por enquanto só vê e controla o Android |
 | Confirmação | A pergunta do Android aparece a cada sessão |
 | Pareamento | QR Code uma vez, depois automático |
 | Som | Vai junto, com escolha de onde sai |
@@ -39,6 +39,11 @@
 8. **Vidro e navegação** (0.6.1): Vidro com fundo liso, abas com botão + e layout próprio para tablet.
 9. **Além do espelho** (0.7.0): câmera, só um app, só comandos com Bluetooth de reserva, navegador, imprimir e escanear, Não Perturbe igual
    em todos, papel de parede por horário e protetor de tela.
+10. **Computador** (0.11.0): Synand para Windows e Linux (Compose Desktop, reusando o `core`), vendo e controlando o
+    Android pareado — vídeo H.264 e som AAC decodificados com FFmpeg, mouse e teclado físico, arquivos, copiar e colar
+    e notificações com opt-in. Desde então os instaladores `.exe` e `.deb` acompanham o APK na mesma Release (versão
+    atual: 0.13.0). Controlar o computador pelo Android continua sendo uma rodada futura. Detalhes em
+    [DESKTOP.md](DESKTOP.md).
 
 Próximas versões, pelos números da [lista de ideias](DESENVOLVIMENTO.md#ideias-para-o-futuro):
 
@@ -94,6 +99,10 @@ Próximas versões, pelos números da [lista de ideias](DESENVOLVIMENTO.md#ideia
 - **Não Perturbe e papel de parede:** cada aparelho escolhe receber. Uma mudança recebida não é reenviada, para não ficar em círculo.
 - **TV sem Android:** descoberta SSDP/UPnP (o nome vem de um pedido HTTP feito só à própria TV) e Wake-on-LAN quando há MAC conhecido ou informado. Sem controle nem espelho:
   essas TVs não executam o app.
+- **Computador:** o módulo `:desktop` reusa o `core` — mesmo protocolo v1, mesma criptografia e mesmo pareamento por QR
+  do Android — e só decodifica o vídeo e o som (FFmpeg do Bytedeco, LGPL v3, sem x264). Os instaladores levam a JVM
+  embutida e são gerados no CI, um job por sistema; o workflow de Release os anexa à página da versão. Ver
+  [DESKTOP.md](DESKTOP.md).
 
 ## Aparência
 

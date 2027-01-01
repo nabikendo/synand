@@ -31,7 +31,6 @@ Continuam na lista, com o número original:
 
 - **38.** Tradução das legendas — as legendas funcionam; a tradução ainda não tem tela.
 - **126.** Reenviar só a região da tela que mudou — o codificador já economiza, mas o Synand ainda não controla por região.
-- **191.** MCP do Hot Reload no desktop — numa rodada futura do desktop, ligar o servidor MCP experimental do Compose Multiplatform 1.12.2 para os agentes conferirem se a tela recarregou de verdade, e avaliar as APIs v2 de janela para escolher em qual monitor ela abre.
 
 O plano de polimento está em [PLANO-NIVEL-APPLE-HUAWEI.md](PLANO-NIVEL-APPLE-HUAWEI.md) e as decisões do
 projeto em [PROJETO.md](PROJETO.md).

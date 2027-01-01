@@ -51,6 +51,11 @@ compose.desktop {
             )
             packageName = "Synand"
             packageVersion = synandVersion
+            // Avisos e textos de licença do FFmpeg (LGPL v3) e do JavaCPP
+            // (Apache 2.0) dentro do instalador: tudo em resources/common
+            // entra no .exe e no .deb, na pasta de recursos do aplicativo
+            // instalado (licencas/AVISOS.txt e os textos completos).
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             description = "Veja e controle seu celular ou tablet Android pelo computador, na rede de casa."
             vendor = "Nabikendo"
             windows {

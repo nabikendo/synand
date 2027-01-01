@@ -56,8 +56,17 @@ O jpackage gera o instalador no sistema em que roda:
 
 O vídeo e o som são decodificados com FFmpeg (builds padrão do Bytedeco,
 **LGPL v3**; o classificador `-gpl` não é usado e não há x264 — o computador
-só decodifica). Ao distribuir os instaladores, acompanhar os avisos de licença
-do FFmpeg/LGPL.
+só decodifica).
+
+Os avisos acompanham os instaladores: `desktop/resources/common/licencas/`
+entra no `.exe` e no `.deb` (via `appResourcesRootDir` no
+`desktop/build.gradle.kts`) e fica na pasta de recursos do aplicativo
+instalado, com `AVISOS.txt` (o que é redistribuído, em que versão, onde está
+o código-fonte correspondente e a receita de compilação do Bytedeco) e os
+textos completos `LGPL-3.0.txt`, `GPL-3.0.txt` (a LGPL v3 incorpora a GPL v3)
+e `Apache-2.0.txt` (JavaCPP e presets do Bytedeco). Ao trocar a versão do
+FFmpeg no `gradle/libs.versions.toml`, atualizar a versão citada no
+`AVISOS.txt` na mesma mudança.
 
 ## CI e publicação dos instaladores
 

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "compose-hot-reload": {
+      "args": [
+        "--no-daemon",
+        "--quiet",
+        "--console=plain",
+        ":desktop:hotMcpServer"
+      ],
+      "command": "./gradlew"
+    }
+  }
+}

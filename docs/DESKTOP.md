@@ -26,6 +26,53 @@ Requer JDK 21.
 ./gradlew :desktop:test
 ```
 
+### Hot Reload e servidor MCP para agentes (experimental)
+
+O projeto já está no Compose Multiplatform 1.13.0, acima do 1.12.0 em que o
+servidor MCP do Compose Hot Reload entrou, e o plugin do Hot Reload vem
+embutido e ligado por padrão desde o 1.10.0 para quem tem alvo desktop —
+nenhum salto de versão foi preciso. Como o módulo `:desktop` é Kotlin/JVM
+puro (não é multiplatform), as tarefas são `:desktop:hotRun` e
+`:desktop:hotMcpServer`, sem sufixo de alvo.
+
+O `.mcp.json` na raiz do repositório aponta o cliente MCP do agente para
+essa tarefa; o agente sobe e derruba o servidor sozinho, e o servidor espera
+o aplicativo abrir e reconecta se ele reiniciar:
+
+```bash
+# Janela do desktop com Hot Reload (precisa do JetBrains Runtime; o plugin
+# foojay no settings.gradle.kts deixa o Gradle baixá-lo sozinho)
+./gradlew :desktop:hotRun
+
+# Servidor MCP, se quiser subir na mão para conferir
+./gradlew --no-daemon --quiet --console=plain :desktop:hotMcpServer
+```
+
+Com isso o agente consegue recarregar o código na janela aberta (`reload`),
+tirar foto da tela (`take_screenshot`), ler a árvore semântica
+(`get_semantic_tree`), ver os registros e exceções (`get_logs`) e simular
+clique, digitação e rolagem — ou seja, conferir se a tela recarregou de
+verdade em vez de só compilar. É experimental: nomes e parâmetros das
+ferramentas podem mudar entre versões do Compose Hot Reload. No Windows,
+se o cliente MCP não executar `./gradlew`, trocar o `command` do
+`.mcp.json` para `gradlew.bat` na cópia local. Nada disso entra nos
+instaladores nem muda o aplicativo publicado; é só ferramenta de
+desenvolvimento. Requer Kotlin 2.1.20+ (o projeto usa 2.5.0) e alvo JVM
+compatível com Java 21 ou anterior (o desktop compila para JVM 17, com
+toolchain 21).
+
+**Janela v2 (avaliada, não adotada ainda):** as APIs experimentais
+`androidx.compose.ui.window.v2` (desde o Compose 1.12.0) permitem escolher
+em qual monitor a janela abre (`initialScreenProvider`), centralizar com
+tamanho fixo (`WindowPositionProvider.CenteredOnScreen` +
+`WindowSizeProvider.Fixed`), pôr tamanho mínimo/máximo e separar o estado
+pedido do estado real da janela. A janela atual é uma só, simples
+(1180×780 em `Main.kt`), e migrar para uma API experimental só para
+centralizar não se paga agora; quando houver necessidade de abrir em outro
+monitor ou lembrar a posição, o caminho é trocar `Window`/
+`rememberWindowState` pelos equivalentes `v2` com `@OptIn(ExperimentalComposeUiApi::class)`,
+sem tocar no resto da tela.
+
 ## Gerar instaladores
 
 O jpackage gera o instalador no sistema em que roda:

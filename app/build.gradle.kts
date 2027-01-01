@@ -84,6 +84,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.zxing.core)
     implementation(libs.mlkit.text)
+    // Piloto isolado numa tela de comparação (LiquidGlassPilot.kt): Apache 2.0.
+    implementation(libs.liquidglass)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)

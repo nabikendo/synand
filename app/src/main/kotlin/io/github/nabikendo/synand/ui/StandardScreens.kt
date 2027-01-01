@@ -69,6 +69,7 @@ fun AboutScreen(onPrivacy: () -> Unit, onPermissions: () -> Unit, onBack: () -> 
         R.string.lib_desktop to R.string.license_apache,
         R.string.lib_ffmpeg to R.string.license_ffmpeg,
         R.string.lib_material_glass to R.string.license_apache,
+        R.string.lib_liquidglass to R.string.license_apache,
     )
     Page(stringResource(R.string.about_title), subtitle = stringResource(R.string.version, version), onBack = onBack) { padding ->
         Column(
